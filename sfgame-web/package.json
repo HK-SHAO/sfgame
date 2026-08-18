@@ -19,8 +19,8 @@
     "bench:moon": "cd moon && moon bench",
     "check": "bun run typecheck && bun run build && bun run test",
     "toy:doctor": "python3 ../.agents/skills/toy/scripts/toy_doctor.py dist --require-root-index",
-    "publish:toy": "bun run check && bun run toy:doctor && toy create dist --title 烧风 --slug shaofeng --json",
-    "update:toy": "bun run check && bun run toy:doctor && toy update ${TOY_ID:?需 TOY_ID 环境变量} dist --json"
+    "toy:preview": "bun run check && bun run toy:doctor && toy update ${TOY_ID:?需 TOY_ID 环境变量} dist --json",
+    "toy:update": "bun run check && bun run toy:doctor && toy update ${TOY_ID:?需 TOY_ID 环境变量} dist --yes"
   },
   "dependencies": {
     "lit": "^3.3.3"

@@ -63,11 +63,11 @@ export class SfWinOverlay extends LitElement {
             </button>
             <div class="row">
               ${this.hasNext ? html`<button class="ghost" @click=${this.onReplay}>再玩一次</button>` : nothing}
-              ${this.canShare
-                ? html`<button class="ghost share" @click=${this.onShareOpen}>${iconShare}<span>分享</span></button>`
-                : nothing}
               <button class="ghost" @click=${this.onBack}>选关</button>
             </div>
+            ${this.canShare
+              ? html`<button class="ghost share" @click=${this.onShareOpen}>${iconShare}<span>分享</span></button>`
+              : nothing}
           </div>
         </div>
         ${this.shareOpen

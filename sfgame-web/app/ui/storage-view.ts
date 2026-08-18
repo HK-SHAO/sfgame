@@ -1,6 +1,7 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { name } from '../../package.json'
+import { isToyHost } from '../toy/sdk.ts'
 import { iconBack, iconDatabase } from './icons.ts'
 import { artBg, boxReset, buttonReset, card, pageShell } from './shared-styles.ts'
 
@@ -116,7 +117,11 @@ export class SfStorage extends LitElement {
             ${this.armed === '*' ? '确认清空全部' : '清空全部数据'}
           </button>
           <p class="note">共 ${this.entries.length} 项 · ${formatBytes(total)}</p>
-          <p class="note">数据仅保存在本设备浏览器（localStorage），删除后不可恢复。</p>
+          <p class="note">
+            ${isToyHost()
+              ? '本页数据仅存本设备浏览器；登录 B站后通关进度另有云存档，本页清除后下次进入自动恢复；排行榜成绩存于平台，不受本页影响。'
+              : '数据仅保存在本设备浏览器（localStorage），删除后不可恢复。'}
+          </p>
         </div>
       </main>
     `

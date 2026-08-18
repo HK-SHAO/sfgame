@@ -29,6 +29,11 @@ test('榜位定义钉死：3 榜位 1/2/3，进度榜在先', () => {
   expect(TOY_BOARDS[2].levelCount).toBe(20)
 })
 
+test('榜位区段与关卡集同步：加关时强制提醒改 levelCount/文案', () => {
+  expect(TOY_BOARDS[0].levelCount).toBe(LEVELS.length)
+  expect(TOY_BOARDS[2].levelCount).toBe(LEVELS.length)
+})
+
 test('够格判定：零通关不报；部分通关只报进度榜；半程/全程需区段全通', () => {
   const n = LEVELS.length
   expect(n).toBe(20)

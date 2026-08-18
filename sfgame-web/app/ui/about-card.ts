@@ -87,7 +87,7 @@ export class SfAboutCard extends LitElement {
         <p class="line">作者：${author.name}</p>
         <p class="line">版本：v${version}</p>
         <div class="links">
-          <a href="https://github.com/HK-SHAO/sfgame" target="_blank" rel="noopener">开源代码</a>
+          <span class="pill-link">Github @HK-SHAO</span>
           <a href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${this.onVideoClick}>B站@烧风</a>
         </div>
         <p class="copyright">版权所有 © ${new Date().getFullYear()} HK-SHAO</p>

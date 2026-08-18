@@ -61,7 +61,7 @@
 }
 
 html {
-  font-size: calc(12.5px + min(0.7vw, 0.38vh));
+  font-size: calc(10px + min(0.56vw, 0.3vh));
 }
 
 html,

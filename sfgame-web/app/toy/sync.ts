@@ -8,19 +8,21 @@ import { CLOUD_PROGRESS_KEY, parseCloudProgress, serializeCloudProgress } from '
 import { builtinTotals, eligibleScores } from './rank.ts'
 import { isToyHost, toyCall } from './sdk.ts'
 
-// 拉云档并合入本地（只接受改进）。返回是否实际合并了条目，供 UI 提示
-export async function pullCloudProgress(): Promise<boolean> {
-  if (!isToyHost()) return false
+// 拉云档并合入本地（只接受改进）
+export async function pullCloudProgress(): Promise<void> {
+  if (!isToyHost()) return
   const data = await toyCall((t) => t.getCloudStorage([CLOUD_PROGRESS_KEY]))
   const raw = data?.[CLOUD_PROGRESS_KEY]
-  if (typeof raw !== 'string') return false
+  if (typeof raw !== 'string') return
   const entries = parseCloudProgress(raw)
-  if (!entries) return false
-  return progress.merge(entries)
+  if (!entries) return
+  progress.merge(entries)
 }
 
 // 推本地全量内置进度覆盖云端（upsert）。只在本地发生新纪录后调用，
-// 本地恒为「合并后最新」，整体覆盖即收敛，无需逐条比较
+// 本地恒为「合并后最新」，整体覆盖即收敛，无需逐条比较。
+// 已知取舍：多设备同时在线互刷纪录时全量覆盖有丢档窗口（last-writer-wins），
+// 不加推前重拉——窗口收窄不根除，榜单成绩经 submitScore 独立留存且下条纪录自愈
 export function pushCloudProgress(): void {
   if (!isToyHost()) return
   const payload = serializeCloudProgress(progress.snapshot(), BUILTIN_LEVEL_HASHES)

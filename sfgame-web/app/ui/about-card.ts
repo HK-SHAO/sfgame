@@ -94,6 +94,7 @@ export class SfAboutCard extends LitElement {
           <summary>快捷键 <span class="caret" aria-hidden="true">›</span></summary>
           <div class="keys-grid">
             <span>返回主页</span><span class="kbd-group"><kbd>Esc</kbd></span>
+            <span>光标处放热/冷源</span><span class="kbd-group"><kbd>1</kbd><kbd>2</kbd></span>
             <span>暂停 / 继续</span><span class="kbd-group"><kbd>Space</kbd><kbd>P</kbd></span>
             <span>重置关卡</span><span class="kbd-group"><kbd>R</kbd></span>
             <span>声音开关</span><span class="kbd-group"><kbd>M</kbd></span>

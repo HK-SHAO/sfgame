@@ -71,6 +71,8 @@ export class SfApp extends LitElement {
     back: () => this.backToTitle(),
     speedDown: () => this.cycleSpeed(-1),
     speedUp: () => this.cycleSpeed(1),
+    sourceDown: (d: 1 | 2) => this.gameEl?.placeDigitDown(d),
+    sourceUp: (d: 1 | 2) => this.gameEl?.placeDigitUp(d),
   }
 
   private get dev(): boolean {

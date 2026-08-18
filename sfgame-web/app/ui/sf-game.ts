@@ -107,6 +107,14 @@ export class SfGame extends LitElement {
     this.controller?.togglePause()
   }
 
+  placeDigitDown(n: 1 | 2) {
+    this.controller?.placeDigitDown(n)
+  }
+
+  placeDigitUp(n: 1 | 2) {
+    this.controller?.placeDigitUp(n)
+  }
+
   applySources(list: SourcePlacement[]) {
     this.controller?.applySources(list)
   }

@@ -149,6 +149,14 @@ export class GameController {
     this.send({ t: 'pause', v: !this.paused })
   }
 
+  placeDigitDown(n: 1 | 2) {
+    this.input.digitDown(n)
+  }
+
+  placeDigitUp(n: 1 | 2) {
+    this.input.digitUp(n)
+  }
+
   applySources(list: SourcePlacement[], silent = false) {
     this.suppressSources = silent
     this.send({ t: 'applySources', list })

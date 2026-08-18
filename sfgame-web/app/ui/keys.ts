@@ -7,6 +7,8 @@ export interface KeyHandlers {
   back(): void
   undo(): void
   redo(): void
+  sourceDown(digit: 1 | 2): void
+  sourceUp(digit: 1 | 2): void
 }
 
 function isEditOrigin(e: KeyboardEvent): boolean {
@@ -28,7 +30,7 @@ function isButtonOrigin(e: KeyboardEvent): boolean {
 export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
     if (isEditOrigin(e)) return
-    if (e.isComposing) return
+    if (e.isComposing || e.repeat) return
     const mod = e.ctrlKey || e.metaKey
     const code = e.code
     if (mod) {
@@ -64,7 +66,21 @@ export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): (
       case 'BracketRight':
         handlers.speedUp()
         break
+      case 'Digit1':
+      case 'Numpad1':
+        handlers.sourceDown(1)
+        break
+      case 'Digit2':
+      case 'Numpad2':
+        handlers.sourceDown(2)
+        break
     }
+  }
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (isEditOrigin(e)) return
+    const code = e.code
+    if (code === 'Digit1' || code === 'Numpad1') handlers.sourceUp(1)
+    else if (code === 'Digit2' || code === 'Numpad2') handlers.sourceUp(2)
   }
   const onPointerBlur = (e: MouseEvent) => {
     if (e.detail === 0) return
@@ -72,9 +88,11 @@ export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): (
     if (origin instanceof HTMLButtonElement) origin.blur()
   }
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
   window.addEventListener('click', onPointerBlur, true)
   return () => {
     window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', onKeyUp)
     window.removeEventListener('click', onPointerBlur, true)
   }
 }

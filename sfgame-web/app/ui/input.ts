@@ -31,6 +31,8 @@ export class GestureInput {
   private el: HTMLElement
   private handlers: GestureHandlers
   private pointers = new Map<number, PointerTrack>()
+  private hover: { x: number; y: number } | null = null
+  private keyTrack: PointerTrack | null = null
 
   constructor(el: HTMLElement, handlers: GestureHandlers) {
     this.el = el
@@ -39,7 +41,10 @@ export class GestureInput {
     el.addEventListener('pointermove', this.onMove)
     el.addEventListener('pointerup', this.onUp)
     el.addEventListener('pointercancel', this.onCancel)
+    el.addEventListener('pointerenter', this.onEnter)
+    el.addEventListener('pointerleave', this.onLeave)
     el.addEventListener('contextmenu', this.onContextMenu)
+    window.addEventListener('blur', this.onWinBlur)
   }
 
   destroy() {
@@ -48,20 +53,92 @@ export class GestureInput {
     el.removeEventListener('pointermove', this.onMove)
     el.removeEventListener('pointerup', this.onUp)
     el.removeEventListener('pointercancel', this.onCancel)
+    el.removeEventListener('pointerenter', this.onEnter)
+    el.removeEventListener('pointerleave', this.onLeave)
     el.removeEventListener('contextmenu', this.onContextMenu)
+    window.removeEventListener('blur', this.onWinBlur)
     for (const p of this.pointers.values()) clearTimeout(p.timer)
     this.pointers.clear()
   }
 
+  digitDown(n: 1 | 2): void {
+    const c = this.hover
+    if (!c) return
+    if (n === 2) {
+      this.cancelKeyPress()
+      this.secondaryAt(c)
+      return
+    }
+    if (this.keyTrack) return
+    const w = this.handlers.toWorld(c.x, c.y)
+    if (!w) {
+      this.handlers.denyAt('hot', c.x, c.y)
+      return
+    }
+    const source = this.handlers.hitSource(w)
+    const track: PointerTrack = {
+      startClientX: c.x,
+      startClientY: c.y,
+      world: w,
+      source,
+      moved: false,
+      longFired: false,
+      timer: 0,
+    }
+    if (source) {
+      this.handlers.sourceGrabbed(source)
+    } else {
+      this.handlers.pressStarted(w)
+      track.timer = window.setTimeout(() => {
+        track.longFired = true
+        this.handlers.longPressConfirmed(track.world, track.startClientX, track.startClientY)
+        this.handlers.pressCancelled()
+        this.keyTrack = null
+      }, LONG_PRESS_MS)
+    }
+    this.keyTrack = track
+  }
+
+  digitUp(n: 1 | 2): void {
+    if (n !== 1) return
+    const track = this.keyTrack
+    if (!track) return
+    this.keyTrack = null
+    clearTimeout(track.timer)
+    if (track.longFired) return
+    if (track.source) {
+      this.handlers.sourceReleased(track.source)
+    } else {
+      this.handlers.tap(track.world, track.startClientX, track.startClientY)
+      this.handlers.pressCancelled()
+    }
+  }
+
+  private secondaryAt(c: { x: number; y: number }) {
+    const w = this.handlers.toWorld(c.x, c.y)
+    if (!w) {
+      this.handlers.denyAt('cold', c.x, c.y)
+      return
+    }
+    const src = this.handlers.hitSource(w)
+    if (src) this.handlers.sourceReleased(src)
+    else this.handlers.secondaryTap(w, c.x, c.y)
+  }
+
+  private cancelKeyPress() {
+    const track = this.keyTrack
+    if (!track) return
+    this.keyTrack = null
+    clearTimeout(track.timer)
+    this.handlers.pressCancelled()
+  }
+
+  private onWinBlur = () => this.cancelKeyPress()
+
   private onContextMenu = (e: Event) => {
     e.preventDefault()
     const me = e as PointerEvent
-    const w = this.handlers.toWorld(me.clientX, me.clientY)
-    if (!w) {
-      this.handlers.denyAt('cold', me.clientX, me.clientY)
-      return
-    }
-    if (!this.handlers.hitSource(w)) this.handlers.secondaryTap(w, me.clientX, me.clientY)
+    this.secondaryAt({ x: me.clientX, y: me.clientY })
   }
 
   private onDown = (e: PointerEvent) => {
@@ -100,6 +177,12 @@ export class GestureInput {
   }
 
   private onMove = (e: PointerEvent) => {
+    this.hover = { x: e.clientX, y: e.clientY }
+    if (this.keyTrack) {
+      const kx = e.clientX - this.keyTrack.startClientX
+      const ky = e.clientY - this.keyTrack.startClientY
+      if (kx * kx + ky * ky >= MOVE_SLOP_PX * MOVE_SLOP_PX) this.cancelKeyPress()
+    }
     const track = this.pointers.get(e.pointerId)
     if (!track || track.moved) return
     const dx = e.clientX - track.startClientX
@@ -123,6 +206,15 @@ export class GestureInput {
       this.handlers.tap(track.world, e.clientX, e.clientY)
       this.handlers.pressCancelled()
     }
+  }
+
+  private onEnter = (e: PointerEvent) => {
+    this.hover = { x: e.clientX, y: e.clientY }
+  }
+
+  private onLeave = () => {
+    this.hover = null
+    this.cancelKeyPress()
   }
 
   private onCancel = (e: PointerEvent) => {

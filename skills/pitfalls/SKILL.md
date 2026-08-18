@@ -15,6 +15,7 @@ description: 本项目（Lit 3 + WebGL + WASM·Moonbit 数值内核 + vite/bun �
 - 滚动容器内阴影被截断/缺一截 → B5
 - 栏与下方卡片间距消失、视觉贴死 → B6
 - iOS standalone 底部白条/Safari 布局被压扁（black-translucent 后出现） → B7
+- 移动浏览器居中内容视觉下沉（上方空、下方贴浏览器栏） → B8
 - 顶部滚不回去、底部间距不可见 → A3
 - 刷新后页面/状态丢失 → C6
 - 后退/前进"没反应"、源删不掉 → C5
@@ -120,7 +121,7 @@ canvas 是 shadow root 直接子节点，不能隐式推断宿主，尺寸适配
 ## B. 布局 / 响应式 / 单位
 
 ### B1 根字号随视口缩放实现全站 rem 适配
-`html { font-size: clamp(14px, calc(12.5px + min(0.7vw, 0.38vh)), 17px) }`——宽、高双向约束，矮窗（横屏手机/小笔记本）自动收紧防纵向溢出。组件内一律 rem，不再逐屏写断点。
+`html { font-size: calc(12.5px + min(0.7vw, 0.38vh)) }`——vh 项即高度侧约束（矮窗自动收紧），不加 clamp；窄屏手机 `@media (max-width: 420px)` 收紧为 `calc(10px + min(0.56vw, 0.3vh))`（盖住 360–412 常见安卓与 iPhone 标准/mini）。组件内一律 rem，不再逐屏写断点。
 **信号**：任何新尺寸都用 rem，不用 px（px 仅保留特殊情形：发丝线、动画位移、胶囊 999px、媒体查询断点、env(safe-area)、阴影）。
 
 ### B2 纵向溢出兜底必须可滚动且不裁切
@@ -151,6 +152,12 @@ canvas 是 shadow root 直接子节点，不能隐式推断宿主，尺寸适配
 **根因**：black-translucent 下 iOS 把视图上移垫到状态栏后，`height: 100%` 对**偏移后的包含块**测量、永远矮一截，矮出的部分在底部露出 WKWebView 系统白底；`svh/dvh` 同基于该包含块救不了。`-webkit-fill-available` 对 height 的解析在 Safari 不可靠（常远小于视口），且级联靠后反而覆盖正常值。
 **修法**：根元素（html/body）高度用视口单位 `100vh`，子层百分比继承；不要堆叠 svh/dvh/fill-available。改 status-bar-style meta 后需重新“添加到主屏幕”才生效（iOS 在安装时刻快照该设置）。
 **信号**：切 black-translucent 后底部出现白条；给高度链“加兜底”后 Safari 反而变矮。
+
+### B8 移动浏览器 `100vh` 含浏览器 UI 遮挡区 → 垂直居中内容视觉下沉贴底
+**症状**：安卓 Edge/Chrome、iOS Safari 里主菜单卡片上方留白多、底部几乎贴浏览器底栏；桌面或开发者工具模拟正常。
+**根因**：移动浏览器 `100vh` = 大视口（含地址栏/底栏遮挡区），`margin: auto` 对全高居中而可见区更矮，底部留白被遮挡区吃掉；这块遮挡不走 `env(safe-area-inset-bottom)`（它只管系统手势条），加 inset 救不了。
+**修法**：根元素 `height: 100vh; height: 100dvh;` 回退链——dvh = 实际可见动态视口（Chrome/Edge 108+、Safari 15.4+），不支持的浏览器声明无效自动落回 vh。standalone 场景另见 B7。
+**信号**：移动端居中“偏了”上松下贴；桌面 devtools 不勾动态视口复现不出。
 
 ## C. URL 状态 / 撤销重做
 

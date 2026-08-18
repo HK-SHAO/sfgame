@@ -1,10 +1,10 @@
 {
-  "name": "sfgame-web",
+  "name": "sfgame-bili",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0-bili",
   "description": "烧风：太阳精灵 · 用温度创造风",
   "author": {
-    "name": "HK-SHAO",
+    "name": "烧风",
     "email": "hk-shao@outlook.com"
   },
   "type": "module",

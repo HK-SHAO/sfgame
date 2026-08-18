@@ -52,13 +52,13 @@ Solution-style 项目引用：`tsconfig.json` 仅 references；`tsconfig.app.jso
 
 ## 样式约定（本仓库特有，别写 px）
 
-- 根字号在 `app/styles.css` 随视口缩放（`calc(10px + min(0.56vw, 0.304vh))`，**无 clamp 硬限制**——字体/组件随显示尺寸等比缩放，配合密度降级保证"不可能溢出"，禁止用滚动条兜底横向溢出；px 仅限特殊情形（发丝线、动画位移、胶囊、媒体查询断点、env(safe-area)、阴影）
+- 根字号在 `app/styles.css` 随视口缩放（默认 `calc(12.5px + min(0.7vw, 0.38vh))`；窄屏手机 `@media (max-width: 420px)` 收紧为 `calc(10px + min(0.56vw, 0.3vh))`——断点盖住 360–412 常见安卓与 iPhone 标准/mini，428+ 大屏手机/平板/桌面走默认尺度），**无 clamp 硬限制**——字体/组件随显示尺寸等比缩放，配合密度降级保证"不可能溢出"，禁止用滚动条兜底横向溢出；px 仅限特殊情形（发丝线、动画位移、胶囊、媒体查询断点、env(safe-area)、阴影）
 - 间距/圆角/控件尺寸一律用 `:root` 尺寸 token（`--sp-1..6`、`--r-sm/md/lg/xl/pill`、`--ctl-h`、`--maxw-card/dialog`、`--card-pad`、`--page-pad-x/y`、`--hud-h`、`--scroll-thumb`），**禁止新散点值**；物理计算值例外（如 hud 阴影留白）
 - 圆角形状语义（Apple 语系，同类同形）：**胶囊**（`--r-pill`）= 徽章/状态 chip、短标签按钮、分段页签、开关轨道——只写 `border-radius`，不写 `corner-shape`；**正圆**（50%）= 旋钮/点状反馈——同样不写 `corner-shape`；**连续曲率**（`corner-shape: squircle`）只用于大表面与横幅（卡片/弹层/提示条，`--r-lg/xl`）且仅 Chromium 渲染、Safari 自动回落普通圆角——语义不得依赖它；`--r-sm/md` 小控件两种写法视觉等价，保留 squircle 统一写法
 - **每个 Lit 组件须自声明 `box-sizing: border-box`**（全局样式不穿透 shadow DOM，缺了会右溢）
 - 居中 + 溢出兜底用子项 `margin: auto`，禁用 `place-items: center`（溢出双向裁切）
 - **暖色背景渐变单源**：token `--bg-warm`（左上光斑）/`--bg-warm-r`（右上）定义在 `styles.css` `:root`，`html,body` 兜底携带渐变（浏览器工具栏/overscroll 露白延续渐变而非纯色带），组件内引用走 `var()`（shadow DOM 继承自定义属性），禁止内联复制渐变值
-- **安全区四向齐备**：全宽铺满的屏幕/层顶部必须带 `env(safe-area-inset-top)`（hud/.title/help-scrim/pageShell .bar/win-overlay 均已备）；根元素高度必须用视口单位 `100vh`、子层百分比继承；别叠 svh/dvh/-webkit-fill-available（Safari 解析不可靠反把布局压扁）；横屏刘海/Dynamic Island 在侧边，须同时带 left/right inset；底部 inset 是交互控件的硬下界（Home 指示条手势区），inset 之外的附加间距从简；`theme-color` 恒 = 渐变顶色 `#fff8ea`（Safari 工具栏与渐变无缝）
+- **安全区四向齐备**：全宽铺满的屏幕/层顶部必须带 `env(safe-area-inset-top)`（hud/.title/help-scrim/pageShell .bar/win-overlay 均已备）；根元素高度用 `100vh` + `100dvh` 回退链（移动浏览器 `100vh` 是含浏览器 UI 遮挡区的大视口，居中内容会视觉下沉贴底，`dvh` 才是实际可见区；子层百分比继承；别再叠 svh/-webkit-fill-available）；横屏刘海/Dynamic Island 在侧边，须同时带 left/right inset；底部 inset 是交互控件的硬下界（Home 指示条手势区），inset 之外的附加间距从简；`theme-color` 恒 = 渐变顶色 `#fff8ea`（Safari 工具栏与渐变无缝）
 - 无 PWA/SW（toy 分支整体移除：宿主无安装场景，全量 precache 会在 Toy 平台发布更新后钉旧版本）；index.html 只 preload wasm（as=fetch + crossorigin，与 bootEngine 的 fetch 同源同参数才命中）——图片不 preload：标题屏图要等引擎就绪才消费（慢网首访踩 Chrome "preload not used" 警告窗口）、?lv 深链直进关卡根本不消费
 
 ## 易错点

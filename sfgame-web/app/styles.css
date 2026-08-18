@@ -61,13 +61,20 @@
 }
 
 html {
-  font-size: calc(10px + min(0.56vw, 0.3vh));
+  font-size: calc(12.5px + min(0.7vw, 0.38vh));
+}
+
+@media (max-width: 420px) {
+  html {
+    font-size: calc(10px + min(0.56vw, 0.3vh));
+  }
 }
 
 html,
 body {
   margin: 0;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   background: var(--bg-warm);

@@ -11,6 +11,22 @@ export class SfShareSheet extends LitElement {
   @state() private canShare = false
   @state() private failed = false
 
+  override connectedCallback() {
+    super.connectedCallback()
+    window.addEventListener('keydown', this.onWindowKey, true)
+  }
+
+  override disconnectedCallback() {
+    window.removeEventListener('keydown', this.onWindowKey, true)
+    super.disconnectedCallback()
+  }
+
+  private onWindowKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.stopImmediatePropagation()
+    this.onClose()
+  }
+
   override firstUpdated() {
     void toyCall((t) => t.isSupport('share')).then((v) => {
       this.canShare = v === true

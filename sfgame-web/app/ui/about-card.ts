@@ -152,7 +152,7 @@ export class SfAboutCard extends LitElement {
                     ? html`<b class="a-name dim">获取中…</b>`
                     : this.playerAsked
                       ? html`<b class="a-name dim">未获取到B站身份</b>`
-                      : html`<button class="p-reveal" @click=${this.revealPlayer}>显示我的 B站身份</button>`
+                      : html`<button class="a-name dim reveal" @click=${this.revealPlayer}>显示我的B站身份</button>`
                   : html`<b class="a-name dim">本机玩家</b>`}
                 ${statsLine}
               </span>
@@ -341,25 +341,22 @@ export class SfAboutCard extends LitElement {
         font-weight: 600;
       }
 
-      .p-reveal {
+      .reveal {
         align-self: flex-start;
-        padding: var(--sp-0-5) var(--sp-3);
-        font-size: 0.8125rem;
-        font-weight: 600;
-        color: var(--ink);
-        background: rgba(255, 255, 255, 0.6);
-        border: 1px solid var(--glass-line);
-        border-radius: var(--r-pill);
+        padding: 0;
+        border: none;
+        background: none;
+        font-family: inherit;
+        text-align: left;
+        text-decoration: underline dotted;
+        text-decoration-color: rgba(61, 52, 39, 0.35);
+        text-underline-offset: 0.2em;
         cursor: pointer;
-        transition: background 120ms ease-out;
+        transition: color 120ms ease-out;
       }
 
-      .p-reveal:hover {
-        background: rgba(255, 255, 255, 0.9);
-      }
-
-      .p-reveal:active {
-        transform: scale(0.97);
+      .reveal:hover {
+        color: var(--ink);
       }
 
       .p-stats {

@@ -27,7 +27,7 @@ export class SfCodeSheet extends LitElement {
 
   private onWindowKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return
-    e.stopPropagation()
+    e.stopImmediatePropagation()
     this.close()
   }
 

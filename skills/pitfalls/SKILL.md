@@ -49,6 +49,8 @@ description: 本项目（Lit 3 + WebGL + WASM·Moonbit 数值内核 + vite/bun �
 - 长按弹系统菜单/双击缩放 → E1
 - 右键放错源 → E2
 - iPhone 点输入框页面被放大 → E4
+- 按钮焦点吞快捷键/Space 双触发 → E5
+- 弹窗 Esc 拦截无效/穿透退关 → E6
 - 整数秒时间判定失效 → G1
 - vitest 长模拟超时 → G3
 - 搜索类算法跑不完 → G4
@@ -356,6 +358,22 @@ iOS Safari 的 Canvas 2D 是 CPU 栅格化（D1），逐帧上万段 Path2D 描�
 **症状**：iPhone 上点输入框整个页面被放大、布局错位。
 **根因**：iOS Safari 对焦 font-size <16px 的 input/textarea 自动 zoom-in 凑可读字号（`user-scalable=no` 拦不住）。
 **修法**：输入框 `font-size: max(1rem, 16px)`——根字号低于 16px 时钉死下限，其余场景随 rem 缩放。
+
+### E5 按钮焦点与全局快捷键冲突
+
+**症状**：点过 HUD 按钮后 Space 变成再点该按钮而非暂停；或图省事把 BUTTON 列入输入源全屏蔽，导致快捷键整体失效。
+
+**根因**：UA 用 Space/Enter 激活聚焦按钮，与全局快捷键双触发；但焦点留在按钮上只该影响 Space。
+
+**修法**：快捷键层仅 Space 门控按钮焦点（让位原生激活）；另在 window 捕获 click 对指针点击的按钮 `blur()` 归位焦点（`MouseEvent.detail !== 0` 判指针；键盘激活的 click detail === 0 不 blur，键盘用户焦点流不受损）。
+
+### E6 弹窗 Esc 拦截必须 window 捕获阶段 + stopImmediatePropagation
+
+**症状**：弹窗开着按 Esc 触发全局退关/返回，或两个弹窗同时被关。
+
+**根因**：焦点在 body 时事件不经弹窗 DOM，挂 scrim 的 keydown 收不到；`stopPropagation` 不阻断同一 window 节点上的其他捕获监听器，多弹窗同时注册会连环触发。
+
+**修法**：`window.addEventListener('keydown', fn, true)` + `e.stopImmediatePropagation()`；监听随组件 connect/disconnect 成对装卸。
 
 ## F. 音频（WebAudio）
 

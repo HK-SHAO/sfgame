@@ -39,6 +39,22 @@ export class SfHud extends LitElement {
     this.helpOpen = false
   }
 
+  override connectedCallback() {
+    super.connectedCallback()
+    window.addEventListener('keydown', this.onWindowKey, true)
+  }
+
+  override disconnectedCallback() {
+    window.removeEventListener('keydown', this.onWindowKey, true)
+    super.disconnectedCallback()
+  }
+
+  private onWindowKey = (e: KeyboardEvent) => {
+    if (!this.helpOpen || e.key !== 'Escape') return
+    e.stopImmediatePropagation()
+    this.closeHelp()
+  }
+
   deny(kind: SourceKind) {
     void this.updateComplete.then(() => {
       const el = this.renderRoot.querySelector<HTMLElement>(`.chip.${kind}`)

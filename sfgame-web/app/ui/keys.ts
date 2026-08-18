@@ -16,9 +16,13 @@ function isEditOrigin(e: KeyboardEvent): boolean {
   return (
     tag === 'INPUT' ||
     tag === 'TEXTAREA' ||
-    tag === 'BUTTON' ||
     (origin instanceof HTMLElement && origin.isContentEditable)
   )
+}
+
+function isButtonOrigin(e: KeyboardEvent): boolean {
+  const origin = e.composedPath()[0]
+  return origin instanceof Element && origin.tagName === 'BUTTON'
 }
 
 export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): () => void {
@@ -42,6 +46,9 @@ export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): (
     if (!isGameScreen()) return
     switch (code) {
       case 'Space':
+        if (isButtonOrigin(e)) break
+        handlers.pause()
+        break
       case 'KeyP':
         handlers.pause()
         break
@@ -59,6 +66,15 @@ export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): (
         break
     }
   }
+  const onPointerBlur = (e: MouseEvent) => {
+    if (e.detail === 0) return
+    const origin = e.composedPath()[0]
+    if (origin instanceof HTMLButtonElement) origin.blur()
+  }
   window.addEventListener('keydown', onKeyDown)
-  return () => window.removeEventListener('keydown', onKeyDown)
+  window.addEventListener('click', onPointerBlur, true)
+  return () => {
+    window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('click', onPointerBlur, true)
+  }
 }

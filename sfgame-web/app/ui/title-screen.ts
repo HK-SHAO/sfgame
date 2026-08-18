@@ -4,11 +4,14 @@ import { customElement, property } from 'lit/decorators.js'
 import { LEVEL_ERRORS, LEVEL_GROUPS, LEVELS, LEVELS_BY_ID, isUnlocked, levelHash, levelNo } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
-import { isToyHost } from '../toy/sdk.ts'
+import { isToyHost, toyNavigateVideo } from '../toy/sdk.ts'
 import type { LevelDef } from '../game/types.ts'
 import { artBg, boxReset, buttonReset, pillLink, reduceMotion } from './shared-styles.ts'
 import { iconChevron, iconGear, iconInfo, iconLock, iconPlay, iconSparkle, iconTrophy } from './icons.ts'
 import logoUrl from '../../assets/logo-title.webp?url'
+
+const PROMO_VIDEO_BVID = 'BV1RMgW6nE72'
+const PROMO_VIDEO_URL = `https://www.bilibili.com/video/${PROMO_VIDEO_BVID}/`
 
 export function bestGrade(total: number): { cls: 'good' | 'fair' | 'poor'; emoji: string } {
   if (total > 60) return { cls: 'poor', emoji: '🐌' }
@@ -34,6 +37,14 @@ export class SfTitleScreen extends LitElement {
   }
 
   private onRank = () => this.dispatchEvent(new CustomEvent('rank'))
+
+  private onVideoClick = (e: MouseEvent) => {
+    if (!isToyHost()) return
+    e.preventDefault()
+    void toyNavigateVideo(PROMO_VIDEO_BVID).then((ok) => {
+      if (!ok) window.open(PROMO_VIDEO_URL, '_blank', 'noopener')
+    })
+  }
 
   private onAboutDown = () => {
     this.aboutTimer = window.setTimeout(() => {
@@ -163,10 +174,11 @@ export class SfTitleScreen extends LitElement {
       <div class="links">
         <a
           class="link-btn"
-          href="https://www.bilibili.com/video/BV1RMgW6nE72/"
+          href=${PROMO_VIDEO_URL}
           target="_blank"
           rel="noopener"
           aria-label="观看视频"
+          @click=${this.onVideoClick}
         >
           ${iconPlay}<span>视频</span>
         </a>

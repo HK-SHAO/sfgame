@@ -1,9 +1,12 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { author, description, version } from '../../package.json'
-import { isToyHost, toyCall } from '../toy/sdk.ts'
+import { isToyHost, toyCall, toyNavigateVideo } from '../toy/sdk.ts'
 import { boxReset, card, pillLink } from './shared-styles.ts'
 import logoUrl from '../../assets/logo-title.webp?url'
+
+const PROMO_VIDEO_BVID = 'BV1RMgW6nE72'
+const PROMO_VIDEO_URL = `https://www.bilibili.com/video/${PROMO_VIDEO_BVID}/`
 
 function formatCount(n: number): string {
   if (n >= 10000) return `${(n / 10000).toFixed(1)}万`
@@ -13,6 +16,14 @@ function formatCount(n: number): string {
 @customElement('sf-about-card')
 export class SfAboutCard extends LitElement {
   @state() private toyAuthor: ToySDK.AuthorProfile | null = null
+
+  private onVideoClick = (e: MouseEvent) => {
+    if (!isToyHost()) return
+    e.preventDefault()
+    void toyNavigateVideo(PROMO_VIDEO_BVID).then((ok) => {
+      if (!ok) window.open(PROMO_VIDEO_URL, '_blank', 'noopener')
+    })
+  }
 
   override connectedCallback() {
     super.connectedCallback()
@@ -77,7 +88,7 @@ export class SfAboutCard extends LitElement {
         <p class="line">版本：v${version}</p>
         <div class="links">
           <a href="https://github.com/HK-SHAO/sfgame" target="_blank" rel="noopener">开源代码</a>
-          <a href="https://www.bilibili.com/video/BV1RMgW6nE72/" target="_blank" rel="noopener">B站@烧风</a>
+          <a href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${this.onVideoClick}>B站@烧风</a>
         </div>
         <p class="copyright">版权所有 © ${new Date().getFullYear()} HK-SHAO</p>
       </section>

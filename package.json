@@ -2,8 +2,7 @@
   "name": "sfgame",
   "private": true,
   "workspaces": [
-    "sfgame-web",
-    "cloudflare"
+    "sfgame-web"
   ],
   "scripts": {
     "build": "bun run --cwd sfgame-web build",
@@ -11,8 +10,7 @@
     "test": "bun run --cwd sfgame-web test",
     "check": "bun run --cwd sfgame-web check",
     "publish:toy": "bun run --cwd sfgame-web publish:toy",
-    "update:toy": "bun run --cwd sfgame-web update:toy",
-    "deploy": "bun run check && bun run --cwd cloudflare deploy"
+    "update:toy": "bun run --cwd sfgame-web update:toy"
   },
   "devDependencies": {
     "@types/bun": "latest"

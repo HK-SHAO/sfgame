@@ -36,7 +36,7 @@ export class SfShareSheet extends LitElement {
           ${this.qr
             ? html`<img class="qr" src=${this.qr} alt="关卡二维码" />`
             : html`<div class="qr blank">${this.failed ? '二维码暂不可用' : '生成中…'}</div>`}
-          <p class="hint">扫码在手机打开本关，或分享给好友挑战你的摆法</p>
+          <p class="hint">扫码在手机打开本关，或分享给好友</p>
           <div class="actions">
             ${this.canShare
               ? html`<button class="primary" @click=${this.onShare}>分享到 B站</button>`

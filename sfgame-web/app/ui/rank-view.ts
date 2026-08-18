@@ -119,7 +119,7 @@ export class SfRank extends LitElement {
                       ? html`<p class="empty">${iconTrophy}<span>还没有人上榜，快去通关抢首名</span></p>`
                       : this.items.map((it) => this.renderRow(it))}
               </section>
-              <p class="note">通关新纪录时自动上报 · ${this.board.desc}</p>
+              <p class="note">刷新纪录时自动上报当前榜单</p>
             `}
       </main>
     `
@@ -129,7 +129,7 @@ export class SfRank extends LitElement {
     if (this.loading) return nothing
     const fmt = (score: number) => formatBoardScore(this.board.key, score)
     if (this.myRank === null) {
-      return html`<section class="mine"><span>登录 B站账号后，新纪录会自动上榜并可在此查看我的名次</span></section>`
+      return html`<section class="mine"><span>登录 B站账号后，新纪录会自动上榜，并可在此查看自己的名次</span></section>`
     }
     return html`<section class="mine self">
       <b>我的名次</b>

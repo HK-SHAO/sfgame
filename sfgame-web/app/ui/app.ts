@@ -3,7 +3,6 @@ import { customElement, query, state } from 'lit/decorators.js'
 import { keyed } from 'lit/directives/keyed.js'
 import { fb } from '../core/feedback.ts'
 import { bgm } from '../core/bgm.ts'
-import { analytics } from '../core/analytics.ts'
 import { LEVELS, LEVELS_BY_ID, LEVEL_GROUPS, nextLevel, levelHash } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { onNewRecord, pullCloudProgress } from '../toy/sync.ts'
@@ -53,7 +52,6 @@ export class SfApp extends LitElement {
   private disposeKeys: (() => void) | null = null
   private urlSubs: (() => void)[] = []
   private activeLevelHash = ''
-  private lastStartLevel: LevelDef | null = null
 
   @query('sf-game') private gameEl!: SfGame
   @query('sf-hud') private hudEl!: SfHud
@@ -139,10 +137,6 @@ export class SfApp extends LitElement {
     if (s.level) {
       this.activeLevel = s.level
       this.activeLevelHash = levelHash(urlState.get('lv')) ?? ''
-    }
-    if (s.screen === 'game' && s.level && s.level !== this.lastStartLevel) {
-      this.lastStartLevel = s.level
-      this.emitLevelStart(s.level)
     }
     this.initialSources = s.sources
     if (s.screen !== 'game' && this.rate !== 1) {
@@ -291,32 +285,7 @@ export class SfApp extends LitElement {
       time: this.hud.time,
       extra: this.hud.extra,
     })
-    if (lv !== null && 'id' in lv) this.emitLevelComplete(this.winRank === 0)
     if (this.winRank === 0 && !this.dev) onNewRecord()
-  }
-
-  private emitLevelStart(level: LevelDef) {
-    if (this.dev) return
-    analytics.emit({
-      type: 'level_start',
-      payload: { levelId: level.id, levelName: level.name },
-    })
-  }
-
-  private emitLevelComplete(newRecord: boolean) {
-    if (this.dev) return
-    analytics.emit({
-      type: 'level_complete',
-      payload: {
-        levelId: this.activeLevel.id,
-        levelName: this.activeLevel.name,
-        time: this.hud.time,
-        extra: this.hud.extra,
-        sources: this.hud.sources,
-        totalTime: this.hud.time + this.hud.extra,
-        newRecord,
-      },
-    })
   }
 
   private syncDevTools() {

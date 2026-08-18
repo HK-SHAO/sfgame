@@ -46,16 +46,16 @@ export class SfCodeSheet extends LitElement {
           @click=${(e: Event) => e.stopPropagation()}
         >
           <h2>关卡码</h2>
-          <p class="tip">长按全选即可复制；粘贴或修改后点「应用」，还原关卡与摆法。</p>
-          <textarea
-            rows="3"
+          <p class="tip">全选复制分享给他人；修改后应用，还原关卡状态。</p>
+          <input
+            type="text"
             spellcheck="false"
             autocapitalize="off"
             autocomplete="off"
             aria-label="关卡码文本"
             .value=${this.value}
             @input=${this.onInput}
-          ></textarea>
+          />
           ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
           <div class="actions">
             <button class="ghost" @click=${this.close}>关闭</button>
@@ -117,10 +117,10 @@ export class SfCodeSheet extends LitElement {
         text-align: center;
       }
 
-      textarea {
+      input {
         display: block;
         width: 100%;
-        padding: var(--sp-3);
+        padding: var(--sp-2-5) var(--sp-3);
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         /* ≥16px：iOS 聚焦输入框防自动放大 */
         font-size: max(1rem, 16px);
@@ -130,13 +130,13 @@ export class SfCodeSheet extends LitElement {
         border: 1px solid var(--glass-line);
         border-radius: var(--r-md);
         corner-shape: squircle;
-        resize: none;
-        overflow-wrap: anywhere;
-        user-select: text;
-        -webkit-user-select: text;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        user-select: all;
+        -webkit-user-select: all;
       }
 
-      textarea:focus {
+      input:focus {
         outline: 2px solid rgba(255, 90, 60, 0.5);
         outline-offset: -1px;
       }

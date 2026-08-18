@@ -24,12 +24,12 @@ SKILL.md 的补充：只含创作之外的工程信息。新手创作只读 SKIL
 cd sfgame-web
 # 挂机红线：150s 无操作，必须不通关（确定性，单样本即够；调参/remix 后必须重跑）
 bun run scripts/run-level.ts levels/level-N.json --sim 150
-# 可解性精验（解格式 = x-y-kind，如 20-29.3-h；与 URL s= 参数同构）
-bun run scripts/run-level.ts levels/level-N.json --verify 20-29.3-h,50-21.3-h
+# 可解性精验（解格式 = x,y,kind，如 20,29.3,h；与 URL s= 参数同构，项间 `_`）
+bun run scripts/run-level.ts levels/level-N.json --verify 20,29.3,h_50,21.3,h
 # 解法搜索：多目标 GA（必须通关 → 总耗时最短）；--kinds h 只搜热源；--solve-cap 90
 bun run scripts/run-level.ts levels/level-N.json --solve --kinds h
 # 解精炼：以已知解为种子坐标下降（--refine-cap/--refine-ms 限预算）；种子格式同 --verify
-bun run scripts/run-level.ts levels/level-N.json --refine 20-29.3-h
+bun run scripts/run-level.ts levels/level-N.json --refine 20,29.3,h
 # 全量已知解回归（改物理/关卡后跑，应全通关）
 bun run scripts/run-level.ts levels/level-N.json --verify-known
 # 参数扫描（挂机对 temp/风扇功率非单调，破坏挂机须全档验证）
@@ -54,4 +54,4 @@ bun run scripts/tune-scan.ts levels/level-N.json
 ## URL 形态
 
 - `?lv=N`（顺序号）/ `?lv=slug`（id）/ `?lv=<base64url JSON>`（内联 DIY 关卡；判别 = 先 slug 后 JSON，见 `app/game/state.ts`）
-- `?s=x-y-kind_x-y-kind…`：直达解（1 位小数、整数去 .0，编码与 `known-solutions.ts` 的 `solutionUrl()` 同构）
+- `?s=x,y,kind_x,y,kind…`：直达解（1 位小数、整数去 .0，编码与 `known-solutions.ts` 的 `solutionUrl()` 同构）

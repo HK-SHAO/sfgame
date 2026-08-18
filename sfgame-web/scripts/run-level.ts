@@ -2,7 +2,8 @@
 // 打印与参数解析全在 CLI 层；搜索算法本体在 solve-ga（遗传）与 solve-refine（坐标下降），评估原语/worker 池在 solve-lib
 import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
-import { KNOWN_SOLUTIONS, solutionUrl } from './known-solutions.ts'
+import { KNOWN_SOLUTIONS } from './known-solutions.ts'
+import { sourceItem } from '../app/game/state.ts'
 import { geneticSolve } from './solve-ga.ts'
 import { REFINE_STEPS, refineSolution } from './solve-refine.ts'
 import {
@@ -34,19 +35,23 @@ const levelFile = resolve(file)
 const level = loadLevel(levelFile)
 console.log(`关卡 ${level.id}「${level.name}」 ${level.world.w}×${level.world.h} 预算 热${level.budget.hot}/冷${level.budget.cold}`)
 
-// —— 通用工具：解析/打印（CLI 专属）——
+// —— 通用工具：解析/打印（与游戏 state.ts 的 s 编码同源：项内逗号、项间 `_`）——
 function parseSources(raw: string): SourceTuple[] {
-  return raw
-    .split(',')
-    .filter((part) => part.length > 0)
-    .map((part) => {
-      const [xs, ys, ks] = part.split('-')
-      return [Number(xs), Number(ys), ks === 'c' ? 'cold' : 'hot'] as SourceTuple
-    })
+  const out: SourceTuple[] = []
+  for (const part of raw.split('_')) {
+    if (!part) continue
+    const p = sourceItem.decode(part)
+    if (!p) {
+      console.error(`无法解析摆法项：${part}`)
+      process.exit(1)
+    }
+    out.push([p.x, p.y, p.kind])
+  }
+  return out
 }
 
-function srcComma(src: SourceTuple[]): string {
-  return src.map((s) => `${+s[0].toFixed(1)}-${+s[1].toFixed(1)}-${s[2][0]}`).join(',')
+function srcText(src: SourceTuple[]): string {
+  return src.map((s) => sourceItem.encode({ x: s[0], y: s[1], kind: s[2] })).join('_')
 }
 
 function fmt(m: CandidateMetric): string {
@@ -91,7 +96,7 @@ function cmdVerifyKnown() {
     console.log(`关卡 ${level.id} 未登记已知解`)
   } else {
     const m = evalCandidate(level, known.src, { dt: FINE_DT, cap: 120 }, engine)
-    console.log(`已知解（${known.src.length === 0 ? '无源' : solutionUrl(known.src)}）：${fmt(m)}`)
+    console.log(`已知解（${known.src.length === 0 ? '无源' : srcText(known.src)}）：${fmt(m)}`)
     if (m.won) {
       const now = totalTime(m)
       const reg = known.total
@@ -139,12 +144,12 @@ async function cmdSolve() {
   })
   if (best && best.m.won) {
     const fine = evalCandidate(level, best.src, { dt: FINE_DT, cap: 120 }, engine)
-    console.log(`[solve] 最优（${workers} worker 并行）：${srcComma(best.src)}`)
+    console.log(`[solve] 最优（${workers} worker 并行）：${srcText(best.src)}`)
     console.log(`[solve] 粗筛 ${fmt(best.m)} → 精验 ${fmt(fine)}`)
     if (hall.length > 1) {
       console.log('[solve] 候选榜（按质量排序，可逐一 --verify --robust 复核）：')
       hall.forEach((h, i) => {
-        console.log(`  #${i + 1} ${srcComma(h.src)} → ${fmt(h.m)}`)
+        console.log(`  #${i + 1} ${srcText(h.src)} → ${fmt(h.m)}`)
       })
     }
   } else {
@@ -176,7 +181,7 @@ async function cmdRefine() {
       }
     },
     onImprove: (step, c) => {
-      console.log(`[refine] 步长 ${step} 改进：${solutionUrl(c.src)} → ${fmtTotal(c.src, c.m)}`)
+      console.log(`[refine] 步长 ${step} 改进：${srcText(c.src)} → ${fmtTotal(c.src, c.m)}`)
     },
   })
   console.log(`[refine] 完成：${evalCount} 次评估 · ${(elapsedMs / 1000).toFixed(0)}s · 步长 ${REFINE_STEPS.join('/')}`)
@@ -185,8 +190,7 @@ async function cmdRefine() {
   } else {
     console.log(`[refine] 总耗时 ${totalTime(base.m).toFixed(1)}s → ${totalTime(cur.m).toFixed(1)}s`)
   }
-  console.log(`[refine] 最优摆法（URL s= 形态）：${solutionUrl(cur.src)}`)
-  console.log(`[refine] 最优摆法（--verify 逗号形态）：${srcComma(cur.src)}`)
+  console.log(`[refine] 最优摆法（--verify / URL s= 同形态）：${srcText(cur.src)}`)
 }
 
 await initBackend()

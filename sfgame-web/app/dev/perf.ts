@@ -42,6 +42,8 @@ export class SfPerf extends LitElement {
     :host {
       display: block;
       color-scheme: light;
+      font-variant-ligatures: no-common-ligatures;
+      font-variant-numeric: lining-nums tabular-nums;
     }
 
     .lines {

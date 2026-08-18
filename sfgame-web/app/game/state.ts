@@ -9,17 +9,19 @@ export const num = (v: number) => {
   return s.endsWith('.0') ? s.slice(0, -2) : s
 }
 
-// sources 列表项 "x-y-k"（k: h/c）；`-` 与 `_` 均为 URL 免编码字符，全程零百分号转义
+// sources 列表项 "x,y,k"（k: h/c）：项内逗号、项间 `_`，与负号/小数点零冲突；
+// `,` `_` 在 query 内均合法原样字符（逗号还原见 url-state 的 buildUrl），全程零百分号转义
 export const sourceItem: UrlStateListCodec<SourcePlacement> = {
   encode(s) {
-    return `${num(s.x)}-${num(s.y)}-${s.kind === 'hot' ? 'h' : 'c'}`
+    return `${num(s.x)},${num(s.y)},${s.kind === 'hot' ? 'h' : 'c'}`
   },
   decode(raw) {
-    const [xs, ys, ks] = raw.split('-')
-    const x = Number(xs)
-    const y = Number(ys)
+    const parts = raw.split(',')
+    if (parts.length !== 3 || parts.some((p) => p === '')) return null
+    const x = Number(parts[0])
+    const y = Number(parts[1])
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-    const kind = ks === 'h' ? 'hot' : ks === 'c' ? 'cold' : null
+    const kind = parts[2] === 'h' ? 'hot' : parts[2] === 'c' ? 'cold' : null
     return kind ? { x, y, kind } : null
   },
 }
@@ -55,21 +57,23 @@ export const lvCodec: UrlStateCodec<LvValue> = {
   },
 }
 
+// s = sources 摆法：URL 参数与关卡码共用同一 list codec（项间 `_`）
+export const sCodec = codecs.list<SourcePlacement>([], sourceItem, '_')
+
 export const urlState = new UrlState({
   lv: lvCodec,
-  // s = sources 摆法（1 字符：分享 URL 短）
-  s: codecs.list<SourcePlacement>([], sourceItem, '_'),
+  s: sCodec,
   v: codecs.enum<AppView>('title', ['dev', 'storage', 'about', 'rank']),
   dev: codecs.bool(false),
 })
 
-// 关卡码：Toy iframe 内 URL 不可见/不可改，状态改以文本码形态分享与回填。
-// 编码与 URL 参数逐位同源（lv/s codec 直出），无第二套语义
+// 关卡码：Toy iframe 内 URL 不可见/不可改，状态以文本码分享与回填。
+// 单 token 形态 `<lv>[:<s>]`，与 URL 参数同一套 codec 直出，无第二套语义
 export function encodeStateCode(): string {
   const lv = lvCodec.encode(urlState.get('lv'))
   if (!lv) return ''
-  const sources = urlState.get('s')
-  return sources.length > 0 ? `lv=${lv}&s=${sources.map((p) => sourceItem.encode(p)).join('_')}` : `lv=${lv}`
+  const s = sCodec.encode(urlState.get('s'))
+  return s ? `${lv}:${s}` : lv
 }
 
 export interface StateCode {
@@ -77,22 +81,16 @@ export interface StateCode {
   sources: SourcePlacement[]
 }
 
-// 宽容解析：可带 ?/ 空白，分隔符 & 与空白均可；lv 必填，s 缺省即空摆法
+// 宽容于传输而非宽容于语义：剥空白（聊天换行/空格）；s 段非空却解析不出任何项判为坏码，
+// 避免静默落「空摆法」误导玩家
 export function decodeStateCode(raw: string): StateCode | null {
-  const parts = raw.trim().replace(/^\?/, '').split(/[&\s]+/).filter((p) => p !== '')
-  let lv: LvValue = null
-  let sources: SourcePlacement[] = []
-  for (const part of parts) {
-    const eq = part.indexOf('=')
-    if (eq <= 0) return null
-    const key = part.slice(0, eq)
-    const value = part.slice(eq + 1)
-    if (key === 'lv') lv = lvCodec.decode(value)
-    else if (key === 's') sources = sCodec.decode(value)
-    else return null
-    if (key === 'lv' && lv === null) return null
-  }
-  return lv ? { lv, sources } : null
+  const text = raw.replace(/\s+/g, '')
+  if (!text) return null
+  const sep = text.indexOf(':')
+  const lv = lvCodec.decode(sep < 0 ? text : text.slice(0, sep))
+  if (!lv) return null
+  const sRaw = sep < 0 ? '' : text.slice(sep + 1)
+  const sources = sCodec.decode(sRaw)
+  if (sRaw && sources.length === 0) return null
+  return { lv, sources }
 }
-
-const sCodec = codecs.list<SourcePlacement>([], sourceItem, '_')

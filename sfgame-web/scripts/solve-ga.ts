@@ -1,6 +1,7 @@
 // 遗传算法搜索引擎（run-level --solve）：精英保留 + 锦标赛选择 + 均匀交叉 + 邻域变异，worker 并行评估；连续停滞重随机重启。
 // 纯搜索无 I/O：进度经 onStatus 回调上报，打印归 CLI
 import { better, spotGrid, WorkerPool, type CandidateMetric, type SourceTuple } from './solve-lib.ts'
+import { sourceItem } from '../app/game/state.ts'
 import type { LevelDef } from '../app/game/types.ts'
 
 const POP = 32
@@ -107,7 +108,7 @@ function perturbSeed(seed: SourceTuple[], spots: SourceTuple[], rng: () => numbe
 }
 
 function srcKey(src: SourceTuple[]): string {
-  return src.map((s) => `${s[0]}-${s[1]}-${s[2][0]}`).join(',')
+  return src.map((s) => sourceItem.encode({ x: s[0], y: s[1], kind: s[2] })).join('_')
 }
 
 function addToHall(hall: GaEntry[], entry: GaEntry) {

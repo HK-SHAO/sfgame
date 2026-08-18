@@ -2,8 +2,8 @@ import { LitElement, css, html, type PropertyValues } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
 import { formatPenalty, formatTime } from '../game/timer.ts'
-import { boxReset } from './shared-styles.ts'
-import { iconChevron } from './icons.ts'
+import { boxReset, buttonReset } from './shared-styles.ts'
+import { iconShare } from './icons.ts'
 
 @customElement('sf-status')
 export class SfStatusBar extends LitElement {
@@ -42,15 +42,16 @@ export class SfStatusBar extends LitElement {
         <span class="lv"><span class="no">${this.cached.lv}</span> ${this.cached.name}</span>
         <span class="t">用时 ${this.cached.t}</span>
         <span class="p">罚时 ${this.cached.p}</span>
+        <button class="code" @click=${this.onCode} aria-label="关卡码：查看、复制或应用当前摆法">
+          ${iconShare}
+        </button>
       </span>
-      <button class="code" @click=${this.onCode} aria-label="关卡码：查看、复制或应用当前摆法">
-        关卡码${iconChevron}
-      </button>
     `
   }
 
   static styles = [
     boxReset,
+    buttonReset,
     css`
     :host {
       text-autospace: normal;
@@ -60,10 +61,6 @@ export class SfStatusBar extends LitElement {
       bottom: calc(var(--sp-2) + env(safe-area-inset-bottom, 0px));
       transition: bottom 180ms ease-out;
       z-index: 3;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--sp-2);
       width: max-content;
       max-width: min(94%, 36rem);
       padding: var(--sp-2) var(--page-pad-x);
@@ -87,7 +84,7 @@ export class SfStatusBar extends LitElement {
 
     .row {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       gap: var(--sp-4);
       font-weight: 600;
       white-space: nowrap;
@@ -119,30 +116,23 @@ export class SfStatusBar extends LitElement {
       pointer-events: auto;
       display: inline-flex;
       align-items: center;
-      gap: var(--sp-1);
-      padding: var(--sp-1) var(--sp-3);
-      font-size: 0.75rem;
-      font-weight: 600;
+      justify-content: center;
+      margin: calc(var(--sp-2) * -1) calc(var(--sp-1) * -1) calc(var(--sp-2) * -1)
+        calc(var(--sp-2) * -1);
+      padding: var(--sp-2);
       color: var(--ink-soft);
-      background: rgba(255, 255, 255, 0.5);
-      border: 1px solid var(--glass-line);
-      border-radius: var(--r-pill);
+      background-clip: content-box;
+      border-radius: 50%;
       transition: background 120ms ease-out, color 120ms ease-out;
     }
 
     .code:hover {
-      background: rgba(255, 255, 255, 0.85);
       color: var(--ink);
     }
 
-    .code:active {
-      transform: scale(0.97);
-    }
-
     .code svg {
-      width: 0.75rem;
-      height: 0.75rem;
-      transform: rotate(-90deg);
+      width: 1rem;
+      height: 1rem;
     }
   `,
   ]

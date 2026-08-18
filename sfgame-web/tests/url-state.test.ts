@@ -203,6 +203,11 @@ test('浏览器源：pushState 带 sf 标记、replaceState 保留/不污染标�
   const src = createBrowserSource(win)
   src.pushState(new URLSearchParams('level=2'))
   expect(history.at(-1)).toEqual({ state: { sf: true }, url: '/play?level=2' })
+  // 逗号还原原样（分享 URL 零百分号）；%2C 形态回读解析同值
+  src.pushState(new URLSearchParams('s=1,2,h'))
+  expect(history.at(-1)?.url).toBe('/play?s=1,2,h')
+  win.location.search = '?s=1%2C2%2Ch'
+  expect(src.getParams().get('s')).toBe('1,2,h')
   // 应用条目上 replace 保留标记；文档条目（无标记）不被污染
   win.history.state = { sf: true }
   src.replaceState(new URLSearchParams('level=3'))

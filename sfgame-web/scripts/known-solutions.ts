@@ -34,7 +34,7 @@ export const KNOWN_SOLUTIONS: Record<string, KnownSolution> = {
   'chuan-tang': { src: [[66, 46, 'cold'], [70, 19.8, 'hot'], [70, 27.8, 'hot']], time: 37.2, groundTime: 9.9, total: 59.1 },
 }
 
-// s= URL 直达参数（如 ?lv=1&s=46-49.3-h）：复用游戏 URL 编码（坐标 1 位小数、整数去 .0）
+// s= URL 直达参数（如 ?lv=luo-yu&s=46,49.3,h）：复用游戏 URL 编码（坐标 1 位小数、整数去 .0）
 export function solutionUrl(src: SourceTuple[]): string {
   return src.map((s) => sourceItem.encode({ x: s[0], y: s[1], kind: s[2] })).join('_')
 }

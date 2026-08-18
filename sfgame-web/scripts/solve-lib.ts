@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { GROUND_PENALTY_RATE, SOURCE_PENALTY } from '../app/game/timer.ts'
+import { sourceItem } from '../app/game/state.ts'
 import { levelFromJson, parseLevelText } from '../app/game/level-format.ts'
 import { LevelSimulation } from '../app/game/simulation.ts'
 import type { LevelDef } from '../app/game/types.ts'
@@ -133,7 +134,7 @@ export function verifyRobustness(level: LevelDef, sources: SourceTuple[], cap = 
       const perturbed = sources.map((s, j) => (j === i ? [x + dx, y + dy, k] as SourceTuple : s))
       const r = evalCandidate(level, perturbed, { dt: FINE_DT, cap }, engine)
       if (r.won) ok++
-      else failed.push(`${x + dx}-${y + dy}-${k === 'hot' ? 'h' : 'c'}`)
+      else failed.push(sourceItem.encode({ x: x + dx, y: y + dy, kind: k }))
     }
   }
   return { ok, total: sources.length * moves.length, failed }

@@ -241,7 +241,9 @@ export function createBrowserSource(win: UrlStateWindow | undefined): UrlStateSo
     }
   }
   const buildUrl = (params: URLSearchParams) => {
-    const q = params.toString()
+    // toString 按 form-urlencoded 转义逗号；`,` 是 RFC 3986 sub-delims，query 内合法原样字符，
+    // 还原保分享 URL 零百分号；回读 URLSearchParams 对原样/%2C 两种形态解析同值
+    const q = params.toString().replace(/%2C/g, ',')
     return (q ? `${win.location.pathname}?${q}` : win.location.pathname) + win.location.hash
   }
   return {

@@ -69,7 +69,7 @@ Solution-style 项目引用：`tsconfig.json` 仅 references；`tsconfig.app.jso
 
 - 零操作挂机不能通关：抵达圆（虚线圆 = 检测圆）内滑行与飞行同等计数，故各关卡挂机轨迹必须不穿过任何抵达圆（设计红线，新关卡须用 `run-level.ts --sim` 自查；#18 起不再设自动回归）。**解法不随关卡文件发布**（免翻代码作弊）：只记最佳过关耗时（progress.ts：单条最佳、与关卡内容 FNV hash 绑定、localStorage 持久化），不记录解摆法、进关不预置
 - 求解器偏好（`run-level.ts --solve` 离线工具，产物不入库）：只比**总耗时**（通关时间 + 源罚 4s/个 + 贴地罚 1s/s，罚时与游戏同源见 `app/game/timer.ts`；贴地罚时是软成本，爬行解自动吃亏，无硬性飞行门槛），坐标 1 位小数（URL 可放置），鲁棒性 ≥75%（求解口径见 `.agents/skills/level-design/ENGINEERING.md`）
-- 右键 = 放冷源（命中源则移除）：`input.ts` 的 `onDown` 只处理 `e.button === 0`，右键走 contextmenu。键盘等价：`1` = 左键（点放热源/移除命中源、长按放冷源）、`2` = 右键，作用于指针悬停位置，语义与鼠标路径逐一复刻（`GestureInput.digitDown/Up`），光标离画布即失效
+- 右键 = 放冷源（命中源则移除）：`input.ts` 的 `onDown` 只处理 `e.button === 0`，右键走 contextmenu（touch 的 contextmenu 是长按原生事件必须拦截，触摸冷源恒走长按手势，见 pitfalls E7）。键盘等价：`1` = 左键（点放热源/移除命中源、长按放冷源）、`2` = 右键，作用于指针悬停位置，语义与鼠标路径逐一复刻（`GestureInput.digitDown/Up`），光标离画布即失效
 
 ## 验证策略
 

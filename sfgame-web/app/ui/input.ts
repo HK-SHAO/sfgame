@@ -33,6 +33,7 @@ export class GestureInput {
   private pointers = new Map<number, PointerTrack>()
   private hover: { x: number; y: number } | null = null
   private keyTrack: PointerTrack | null = null
+  private touchLongAt = 0
 
   constructor(el: HTMLElement, handlers: GestureHandlers) {
     this.el = el
@@ -138,6 +139,7 @@ export class GestureInput {
   private onContextMenu = (e: Event) => {
     e.preventDefault()
     const me = e as PointerEvent
+    if (me.pointerType === 'touch' || (me.pointerType === undefined && Date.now() - this.touchLongAt < LONG_PRESS_MS)) return
     this.secondaryAt({ x: me.clientX, y: me.clientY })
   }
 
@@ -168,6 +170,7 @@ export class GestureInput {
       this.handlers.pressStarted(w)
       track.timer = window.setTimeout(() => {
         track.longFired = true
+        if (e.pointerType === 'touch') this.touchLongAt = Date.now()
         this.handlers.longPressConfirmed(track.world, track.startClientX, track.startClientY)
         this.handlers.pressCancelled()
         this.pointers.delete(e.pointerId)

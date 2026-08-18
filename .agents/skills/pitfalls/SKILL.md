@@ -51,6 +51,7 @@ description: 本项目（Lit 3 + WebGL + WASM·Moonbit 数值内核 + vite/bun �
 - iPhone 点输入框页面被放大 → E4
 - 按钮焦点吞快捷键/Space 双触发 → E5
 - 弹窗 Esc 拦截无效/穿透退关 → E6
+- 触摸长按放的源被秒删 → E7
 - 整数秒时间判定失效 → G1
 - vitest 长模拟超时 → G3
 - 搜索类算法跑不完 → G4
@@ -374,6 +375,14 @@ iOS Safari 的 Canvas 2D 是 CPU 栅格化（D1），逐帧上万段 Path2D 描�
 **根因**：焦点在 body 时事件不经弹窗 DOM，挂 scrim 的 keydown 收不到；`stopPropagation` 不阻断同一 window 节点上的其他捕获监听器，多弹窗同时注册会连环触发。
 
 **修法**：`window.addEventListener('keydown', fn, true)` + `e.stopImmediatePropagation()`；监听随组件 connect/disconnect 成对装卸。
+
+### E7 触摸长按与原生 contextmenu 双触发
+
+**症状**：手机长按放冷源成功，但手指未及时抬起时刚放的源立刻被删；桌面右键一切正常。
+
+**根因**：移动端无右键，长按到 UA 阈值（~500ms）会再派发原生 `contextmenu`——若把它当右键语义处理（命中即删），恰好命中长按刚放下的源。长按计时（380ms）必然早于原生事件，冲突不可避。
+
+**修法**：`contextmenu` 里 `pointerType === 'touch'` 直接拦截（触摸冷源恒走长按手势）；旧引擎 touch contextmenu 可能无 pointerType，兼容兜底 = 触摸长按确认后记时间戳，窗口内的无类型 contextmenu 一并吞掉。
 
 ## F. 音频（WebAudio）
 

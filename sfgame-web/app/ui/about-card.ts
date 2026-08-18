@@ -22,6 +22,7 @@ export class SfAboutCard extends LitElement {
   @state() private toyAuthor: ToySDK.AuthorProfile | null = null
   @state() private player: ToySDK.UserProfileResp | null = null
   @state() private playerAsked = false
+  @state() private playerPending = false
 
   private onVideoClick = (e: MouseEvent) => {
     if (!isToyHost()) return
@@ -31,12 +32,13 @@ export class SfAboutCard extends LitElement {
     })
   }
 
-  // getUserProfile 首次调用需用户手势触发（平台弹数据确认），绝不自动调
   private revealPlayer = () => {
     if (this.player || this.playerAsked) return
     fb.uiClick()
     this.playerAsked = true
+    this.playerPending = true
     void toyCall((t) => t.getUserProfile()).then((r) => {
+      this.playerPending = false
       if (r) this.player = r
     })
   }
@@ -146,9 +148,11 @@ export class SfAboutCard extends LitElement {
               <span class="a-avatar blank" aria-hidden="true"></span>
               <span class="a-meta">
                 ${isToyHost()
-                  ? this.playerAsked
-                    ? html`<b class="a-name dim">未获取到 B站身份</b>`
-                    : html`<button class="p-reveal" @click=${this.revealPlayer}>显示我的 B站身份</button>`
+                  ? this.playerPending
+                    ? html`<b class="a-name dim">获取中…</b>`
+                    : this.playerAsked
+                      ? html`<b class="a-name dim">未获取到B站身份</b>`
+                      : html`<button class="p-reveal" @click=${this.revealPlayer}>显示我的 B站身份</button>`
                   : html`<b class="a-name dim">本机玩家</b>`}
                 ${statsLine}
               </span>

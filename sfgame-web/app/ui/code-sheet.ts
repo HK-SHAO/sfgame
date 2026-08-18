@@ -16,11 +16,19 @@ export class SfCodeSheet extends LitElement {
   override connectedCallback() {
     super.connectedCallback()
     this.value = this.code
+    window.addEventListener('keydown', this.onWindowKey, true)
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback()
     this.alive = false
+    window.removeEventListener('keydown', this.onWindowKey, true)
+  }
+
+  private onWindowKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    this.close()
   }
 
   protected override firstUpdated(_changed: PropertyValues) {
@@ -145,7 +153,6 @@ export class SfCodeSheet extends LitElement {
         width: 100%;
         padding: var(--sp-2-5) var(--sp-3);
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        /* ≥16px：iOS 聚焦输入框防自动放大 */
         font-size: max(1rem, 16px);
         line-height: 1.6;
         color: var(--ink);

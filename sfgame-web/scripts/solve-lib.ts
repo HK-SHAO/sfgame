@@ -121,7 +121,7 @@ export interface RobustnessResult {
   failed: string[]
 }
 
-// 扰动鲁棒性：每个源 8 邻域 ±1 位移后重跑，通关占比 ≥75%（6/8）才算宽容好上手（G7）；失败按 x-y-k 罗列
+// 扰动鲁棒性：每个源 8 邻域 ±1 位移后重跑，通关占比 ≥75%（6/8）才算宽容好上手（G7）；失败按 x,y,k 罗列
 export function verifyRobustness(level: LevelDef, sources: SourceTuple[], cap = 120, engine?: EngineHandle): RobustnessResult {
   const moves = [
     [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1],

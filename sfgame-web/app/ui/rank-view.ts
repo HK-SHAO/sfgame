@@ -63,7 +63,6 @@ export class SfRank extends LitElement {
       toyCall((t) => t.getMyRank(req)),
     ]).then(([items, mine]) => {
       if (gen !== this.gen) return
-      // 保留 null：toyCall 失败落 null 与「成功但空榜 []」分开，各自走不同提示
       this.items = items
       this.myRank = mine
       this.loading = false

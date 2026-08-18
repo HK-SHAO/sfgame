@@ -48,6 +48,7 @@ description: 本项目（Lit 3 + WebGL + WASM·Moonbit 数值内核 + vite/bun �
 - 切后台回前台无声 → F2
 - 长按弹系统菜单/双击缩放 → E1
 - 右键放错源 → E2
+- iPhone 点输入框页面被放大 → E4
 - 整数秒时间判定失效 → G1
 - vitest 长模拟超时 → G3
 - 搜索类算法跑不完 → G4
@@ -350,6 +351,11 @@ iOS Safari 的 Canvas 2D 是 CPU 栅格化（D1），逐帧上万段 Path2D 描�
 
 ### E3 长按判定用定时器 + 位移阈值
 长按达阈值即确认（380ms），位移超过 slop（14px）取消；pointercancel 清理所有轨道与定时器。
+
+### E4 iOS 聚焦字号 <16px 的输入框自动放大页面
+**症状**：iPhone 上点输入框整个页面被放大、布局错位。
+**根因**：iOS Safari 对焦 font-size <16px 的 input/textarea 自动 zoom-in 凑可读字号（`user-scalable=no` 拦不住）。
+**修法**：输入框 `font-size: max(1rem, 16px)`——根字号低于 16px 时钉死下限，其余场景随 rem 缩放。
 
 ## F. 音频（WebAudio）
 

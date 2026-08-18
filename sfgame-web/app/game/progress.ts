@@ -88,6 +88,7 @@ export function createBrowserStorage(): ProgressStorage {
 export class PlayerProgress {
   private storage: ProgressStorage
   private data: ProgressJson
+  private listeners = new Set<() => void>()
 
   constructor(storage: ProgressStorage) {
     this.storage = storage
@@ -101,8 +102,38 @@ export class PlayerProgress {
     if (prev && prev.total <= full.total) return -1
     this.data.levels[levelHash] = full
     this.trimInline()
-    this.storage.set(JSON.stringify(this.data))
+    this.commit()
     return 0
+  }
+
+  // 云档合并：只接受 total 更小的条目（慢的不覆盖快的）。返回是否有改进落入本地
+  merge(entries: Readonly<Record<string, { time: number; extra: number }>>): boolean {
+    let changed = false
+    for (const [hash, e] of Object.entries(entries)) {
+      if (!Number.isFinite(e.time) || e.time < 0 || !Number.isFinite(e.extra) || e.extra < 0) continue
+      const total = e.time + e.extra
+      const prev = this.data.levels[hash]
+      if (prev && prev.total <= total) continue
+      this.data.levels[hash] = { time: e.time, extra: e.extra, total, at: Date.now() }
+      changed = true
+    }
+    if (changed) this.commit()
+    return changed
+  }
+
+  // 只读快照（标题屏进度/云存档序列化消费）；调用方不得改写
+  snapshot(): Readonly<Record<string, ScoreEntry>> {
+    return this.data.levels
+  }
+
+  subscribe(cb: () => void): () => void {
+    this.listeners.add(cb)
+    return () => this.listeners.delete(cb)
+  }
+
+  private commit() {
+    this.storage.set(JSON.stringify(this.data))
+    for (const cb of this.listeners) cb()
   }
 
   // 内联 DIY 关卡条目无上限会撑爆 localStorage 配额：超限按写入时间修剪最旧的非内置条目（内置进度永不动）

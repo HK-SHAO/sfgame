@@ -6,7 +6,7 @@
 
 注释从简：代码永远看不出来的"为什么"——物理原理、不变量、协议细节、校准过的常数取舍。禁止写复述代码的文档块（函数签名、循环流程、"+1 计数"之类）。4 行以上文档注释块若只有一行有用信息，缩成一行。删除注释比添加注释更受欢迎。
 
-**打包面零注释**：HTML/CSS/Lit（`app/ui/`、`app/dev/`、`app/main.ts`、`index.html`、`app/styles.css`）一律不写注释——代码与 token 命名自明，"为什么"沉淀到本文件与 `skills/pitfalls/SKILL.md`（如 svg tag 见 A13、样式失效见 A12）。注释只允许出现在无头层（`app/core|game|sim|render|wasm/`、`moon/`、`scripts/`、`tests/`）。
+**打包面零注释**：HTML/CSS/Lit（`app/ui/`、`app/dev/`、`app/main.ts`、`index.html`、`app/styles.css`）一律不写注释——代码与 token 命名自明，"为什么"沉淀到本文件与 `skills/pitfalls/SKILL.md`（如 svg tag 见 A13、样式失效见 A12）。注释只允许出现在无头层（`app/core|game|sim|render|wasm|toy/`、`moon/`、`scripts/`、`tests/`）。
 
 ## 仓库布局
 
@@ -26,6 +26,7 @@
 - 新增长模拟测试必须传显式超时第三参数（vitest 默认 5s）
 - 关卡工具：`bun run scripts/run-level.ts levels/level-N.json --verify … --solve … --sim N`（物理内核恒为 WASM·Moonbit 内核；设计口径见 `skills/level-design/SKILL.md`，工具链见 `skills/level-design/ENGINEERING.md`）
 - `bun run test` 不编译 wasm：vitest 的 tests/setup.ts 预热 WASM 引擎，缺产物即抛错（产物 gitignore）——先 `bun run build:wasm`，或跑过一次 build/dev/check 产物即恒在；直跑 `vitest run`（不经脚本）同理
+- Toy 发布：`bun run publish:toy` = check → toy_doctor 内容预检 → `toy create dist`（首发，slug `shaofeng` 写死——发布后不可改）；`bun run update:toy` = 同链路过 `toy update <id> dist`（需 `TOY_ID` 环境变量）。两者均**不带 `--yes`**：只上传包体生成 preview_url，不提交审核——提交是 toy skill 两段式闸门（见 `.agents/skills/toy/SKILL.md` 铁律 2），人工看过预览后同参数手动补 `--yes`
 
 ## 类型配置
 
@@ -33,12 +34,13 @@ Solution-style 项目引用：`tsconfig.json` 仅 references；`tsconfig.app.jso
 
 ## 架构边界
 
-分层不变量：`app/core/`、`app/game/`、`app/sim/` 无 DOM，可在 node 无头测试（tests 只 import game/sim/core、render/batch 与 wasm/engine 预热；core 的浏览器面必须可注入，如 url-state 的 URL 源）。DOM 仅在 `app/ui/`（玩家界面）与 `app/dev/`（开发者工具）；`app/render/` 是 WebGL 渲染层，其中 `batch.ts` 为纯计算可无头测试。
+分层不变量：`app/core/`、`app/game/`、`app/sim/`、`app/toy/` 无 DOM，可在 node 无头测试（tests 只 import game/sim/core/toy、render/batch 与 wasm/engine 预热；core 的浏览器面必须可注入，如 url-state 的 URL 源）。DOM 仅在 `app/ui/`（玩家界面）与 `app/dev/`（开发者工具）；`app/render/` 是 WebGL 渲染层，其中 `batch.ts` 为纯计算可无头测试。
 
 - `app/wasm/` — WASM 引擎引导与实例化（单实例 = 单内存；产物 `app/wasm/sfengine.wasm`，gitignore）。流体+顶点批+示踪三内核同模块，场/示踪由 worker 逐 tick 拷贝随 frame 消息 transfer 送出（`bilinearSample` 与 wasm 采样语义同构、f32 容差内一致；拷贝成本计入 tickMs，governor 降级决策见真实耗时）。无 COOP/COEP 头与跨域隔离依赖（SAB 零拷贝快路径已于 2026-08 整体移除——收益仅 ~0.5ms/帧且 WebView/非 COI 环境零覆盖，见 pitfalls I13 终章），任意静态托管可部署（HTTP/内网 IP 等价运行）；worker 运行期崩溃经 onFatal 事件走明示屏而非静默冻结
 - `moon/` — Moonbit 数值内核模块（AssemblyScript 已于 2026-08 迁出），wasm 单目标：根包流体/顶点批/示踪三内核只编 wasm（foreign_library 零 import、静态内存零运行期分配 min=max 钉死容量——增长会 detach 宿主视图、FixedArray 数据区首地址经导出函数交宿主建零拷贝 view，非文档化 ABI 由 tests/engine-wasm.test.ts canary 握手守护；**网格上限单点在 `moon/grid.mbt`（256×160，JS 镜像 `app/game/grid-limits.ts`，canary 双向钉死，schema 校验与内核同源）**）。SDF 表达式求值器为纯 TS（`app/game/sdf.ts`，f64 + 跨平台位级一致：不用 Math.hypot 改 sqrt(a²+b²)，trig/exp 走原生 Math 由 f32 场存储抹平 ulp 差；语义基线 tests/sdf-golden.json）。数值基线：tests/engine-golden.test.ts（引擎 FNV hash）与 tests/sdf-golden.json（sdf 确定性算术逐位网格）
 - `app/sim/` — 物理内核（欧拉流体网格、纸飞机质点、示踪粒子、云）。纸飞机物理参数归口 `bodies.ts`（全游戏唯一刚体，不按实例配置）：悬停风速 HOVER_WIND = gravity/dragK 是"风 vs 重力孰大"唯一调参口径；接触解算 = 法向投影 + 切向库仑摩擦（μ=0.3，摩擦角 ≈16.7°：切向重力生效，比摩擦角陡的坡无风下滑、垂直墙不可穿透），落地不弹跳；无墙——地形 SDF 是唯一边界，全域有定义天然延展，飞机可上天/飞出地图，飞丢即玩家自担。地形 = `terrain.ts` 烘焙场（加载期把 `terrain.sdf` 表达式烘焙到流体同规格网格，单一事实源：流体固体掩码经 `setTerrain` 注入、飞机碰撞/放源吸附、示踪粒子 2D 采样、渲染逐顶点着色采样同一份场；SDF 表达式内核 = 纯 TS `app/game/sdf.ts`（f64，跨平台位级一致：原语皆精确距离 + min/max/smin/smax 组合，可表达洞穴/悬挑；距离用 sqrt(a²+b²) 而非 Math.hypot——后者 V8/JSC 末位不一致；trig/exp 用原生 Math，跨引擎 ≤1 ulp 经 f32 场存储抹平，语义漂移由 sdf-golden 近似容差守护））。流体内核为 WASM 唯一实现（Moonbit 内核，f32 存储 / f64 中间量——精度优先，混沌流场下位漂移需钉死；GS 用 f64x2 双格 SIMD 位精确加速（拆分子文件 `moon/fluid_simd.mbt`，白盒测试钉死与标量逐位等价；无实体纯空域关卡由内核在 build_air_lists 门控自动转标量——该全 bulk 路径在 JSC 误编译，见 pitfalls I8））：`fluid.ts`（FluidLike 接口 + WasmFluid 门面 + createFluid 工厂，可注入引擎实例），数值源码在 `moon/`；内核加载失败在 main.ts 明示无法运行，绝不静默回退。数值输出由 tests/engine-golden.test.ts 的 golden hash 钉死在迁移基线——混沌流场下位漂移会改变已录通关耗时的可复现性，改物理必须先人工确认再更新基线。环境风 = 预烘焙位流基场（地形变更时解一次 Laplace，贴地绕流/顺坡爬升）× 强度，采样时线性叠加，不进 step 流水线（潮汐 = 强度时间序列，线性叠加保幅保相）。流体域 = 地图外扩边距（`FLUID_MARGIN=10` 世界单位，左/右/上；世界↔网格换算含 origin 偏移，地形烘焙场与 `bilinearSample` 均须带）+ 边距带 sponge 吸收层（外流能量就地衰减，防封闭盒熵增）；vorticity confinement 已移除（=0，反耗散风格化项，人工搅动源）——冷热源是熵整形装置（冷减热增），不削弱。模拟整体运行在专用 worker（`sim-worker.ts`，位于 app/sim 下但为 worker 上下文：postMessage + 自建 wasm 实例，无 window/document，无 DOM 边界不破）：主线程只发消息、消费帧快照渲染（协议与跨线程着色常数单源在 `worker-protocol.ts`）；引擎实例跨关卡复用（fluid_init 全量复位已保证安全）
 - `app/game/` — 无头关卡逻辑：`simulation.ts`（LevelSimulation）、`state.ts`（URL 状态 schema 单例：lv/s/v/dev）、`levels.ts`（关卡加载/分组/解锁 + lv 双形态解析 + 关卡内容 hash）、`progress.ts`（通关记录：每关最佳总耗时与关卡 hash 绑定）
+- `app/toy/` — B站 Toy 平台适配层（无头纯逻辑可无头测试）：`sdk.ts` 宿主判定（pathname 含 `/toy/` 或 `?toy` 联调后门）+ SDK 动态注入——只在 Toy 宿主加载（其他部署零请求），toyCall 统一吞错落 null（登录态/网络/环境失败全静默降级，绝不破坏游戏）；`rank.ts` 榜位设计：平台固定 3 榜位 = 进度（通关数）/半程（1–10 关总耗时）/全程（1–20 关总耗时），耗时取负厘秒上报——服务端只留历史最高分即留最快，速通榜需区段全通才报；`cloud.ts` 云档载荷 `hash:time:extra` 逗号连接（只同步内置 20 关，满载 ~450B < 1KB 上限，任一条目非法整体拒绝）；`sync.ts` 编排：启动拉云档 merge 只接受改进，新纪录 = 唯一上报口（submitScore 首次弹平台确认，只在新纪录时触发不重复打扰）。消费面：`ui/rank-view.ts`（v=rank 排行榜页）、`ui/share-sheet.ts`（win-overlay 分享 = App 内 share + 跨端二维码 getQrCode，仅内置关卡可分享）、about 作者卡（getAuthorProfile）。克制取舍：不用 getUserProfile（首次弹确认；榜单行自带昵称头像）、跳过摄像头/麦克风/存相册。dist 直接作 Toy 包（`base:'./'` 相对路径已就绪，发布 slug 不可改，预检用 `.agents/skills/toy/scripts/toy_doctor.py`）
 - `app/ui/` — `app.ts` 根组件（声明式装配 + syncScreen 从 URL 推导屏幕，dev 面板生命周期在此）、`sf-game.ts` 画布宿主（firstUpdated 建 GameController、disconnectedCallback 销毁，事件外发 hudchange/deny/sourceschange）。`controller.ts` 只发消息驱动模拟 worker 并消费其帧快照渲染（快照协议与跨线程常数见 `app/sim/worker-protocol.ts`）；hitSource 用快照镜像复刻同值判定（SOURCE_HIT_RADIUS）
 - `app/render/` — `render.ts`（场景 → 顶点批组装 + 遮挡契约：太阳光晕最背景，气流粒子轨迹与太阳盘面在云后——云遮粒子与日芒、又被地面遮挡；纸飞机与其拖尾在画面顶层，不被地面遮挡，画在旗/源/风扇之后；地形 = marching squares 固体填充：烘焙格心 SDF 场每关上传顶点批内核一次，每帧按视域单调用切 d=0 等值线（格内线性插值，矢量级锐边，鞍点拆独立三角、越界格钳场外推延展；地表色=旧描边色按 SDF 深度指数渐近混向原填充色，特征长度 GROUND_DEPTH_LEN=8））、`gl.ts`（WebGL 薄层：单程序单缓冲、上下文状态幂等）、`batch.ts`（顶点批门面，数值实现在 `moon/batch.mbt`，静态容量零分配，可无头测试）
 - `app/dev/` — ?dev=1 开发者工具：面板 + 性能块 + 关卡 JSON 编辑器（默认折叠）+ 开发者页面，由 app 持有跨关卡重建延续；dev 会话不进入 GA 上报（无限源/倍速会污染正式漏斗与转化率）

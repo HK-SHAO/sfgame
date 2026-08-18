@@ -4,14 +4,16 @@ import { keyed } from 'lit/directives/keyed.js'
 import { fb } from '../core/feedback.ts'
 import { bgm } from '../core/bgm.ts'
 import { analytics } from '../core/analytics.ts'
-import { LEVELS, LEVEL_GROUPS, nextLevel, levelHash } from '../game/levels.ts'
+import { LEVELS, LEVELS_BY_ID, LEVEL_GROUPS, nextLevel, levelHash } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
+import { onNewRecord, pullCloudProgress } from '../toy/sync.ts'
 import { SfGame, type DenyDetail, type UnsupportedDetail } from './sf-game.ts'
 import type { SfHud } from './hud.ts'
 import { DevTools } from '../dev/devtools.ts'
 import './unsupported'
 import '../dev/dev-menu'
 import './storage-view'
+import './rank-view'
 import './win-overlay'
 import './title-screen'
 import './about-screen'
@@ -89,6 +91,7 @@ export class SfApp extends LitElement {
     super.connectedCallback()
     this.bindUrlState()
     this.bindKeys()
+    void pullCloudProgress()
   }
 
   override disconnectedCallback() {
@@ -217,6 +220,10 @@ export class SfApp extends LitElement {
     this.openView('about')
   }
 
+  private openRank() {
+    this.openView('rank')
+  }
+
   private toggleDev(e: CustomEvent<boolean>) {
     this.persistedDev = e.detail
     saveDev(e.detail)
@@ -285,6 +292,7 @@ export class SfApp extends LitElement {
       extra: this.hud.extra,
     })
     if (lv !== null && 'id' in lv) this.emitLevelComplete(this.winRank === 0)
+    if (this.winRank === 0 && !this.dev) onNewRecord()
   }
 
   private emitLevelStart(level: LevelDef) {
@@ -342,6 +350,8 @@ export class SfApp extends LitElement {
         return this.renderStorage()
       case 'about':
         return this.renderAbout()
+      case 'rank':
+        return this.renderRank()
       default:
         return this.renderTitle()
     }
@@ -356,6 +366,7 @@ export class SfApp extends LitElement {
       @create=${this.onCreate}
       @dev-page=${this.openDev}
       @about=${this.openAbout}
+      @rank=${this.openRank}
     ></sf-title-screen>`
   }
 
@@ -374,6 +385,10 @@ export class SfApp extends LitElement {
 
   private renderAbout() {
     return html`<sf-about @back=${this.goBack}></sf-about>`
+  }
+
+  private renderRank() {
+    return html`<sf-rank @back=${this.goBack}></sf-rank>`
   }
 
   private renderGame() {
@@ -418,6 +433,7 @@ export class SfApp extends LitElement {
               .bestTotal=${bestTotal}
               .rank=${this.winRank}
               .hasNext=${hasNext}
+              .levelId=${LEVELS_BY_ID.has(this.activeLevel.id) ? this.activeLevel.id : ''}
               @next=${this.playNext}
               @replay=${this.actions.restart}
               @back=${this.actions.back}

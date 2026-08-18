@@ -24,7 +24,7 @@ export const sourceItem: UrlStateListCodec<SourcePlacement> = {
   },
 }
 
-export type AppView = 'title' | 'dev' | 'storage' | 'about'
+export type AppView = 'title' | 'dev' | 'storage' | 'about' | 'rank'
 
 // lv 双形态：{ id } = 内置关卡 slug（URL 直传零转义）；{ json } = 内联关卡文本（base64url，编辑器压入）。
 // 判别 = 先 slug 后 JSON 的 fallback：slug 字符集（小写字母/数字/连字符）先验命中即归属内置，
@@ -59,6 +59,6 @@ export const urlState = new UrlState({
   lv: lvCodec,
   // s = sources 摆法（1 字符：分享 URL 短）
   s: codecs.list<SourcePlacement>([], sourceItem, '_'),
-  v: codecs.enum<AppView>('title', ['dev', 'storage', 'about']),
+  v: codecs.enum<AppView>('title', ['dev', 'storage', 'about', 'rank']),
   dev: codecs.bool(false),
 })

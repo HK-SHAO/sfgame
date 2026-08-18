@@ -106,6 +106,20 @@ export const iconSparkle = outlineIcon(2, svg`
   <path d="M12 4.5Q11.07 12.93 19.5 12Q11.07 11.07 12 19.5Q12.93 11.07 4.5 12Q12.93 12.93 12 4.5z" />
 `)
 
+export const iconTrophy = outlineIcon(2, svg`
+  <path d="M8 4.5h8v4.5a4 4 0 0 1-8 0V4.5z" />
+  <path d="M8 6H5.2a2.8 2.8 0 0 0 3 3.4" />
+  <path d="M16 6h2.8a2.8 2.8 0 0 1-3 3.4" />
+  <path d="M12 13v3.5" />
+  <path d="M8.8 19.5h6.4" />
+`, false)
+
+export const iconShare = outlineIcon(2, svg`
+  <path d="M12 13V4" />
+  <path d="M8.8 7.2 12 4l3.2 3.2" />
+  <path d="M7.5 10.5H6A1.5 1.5 0 0 0 4.5 12v6A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 10.5h-1.5" />
+`, false)
+
 export const iconPause = fillIcon(svg`
   <rect x="5.5" y="4.5" width="4.5" height="15" rx="1.5" />
   <rect x="14" y="4.5" width="4.5" height="15" rx="1.5" />

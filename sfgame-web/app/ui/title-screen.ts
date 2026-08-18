@@ -4,9 +4,10 @@ import { customElement, property } from 'lit/decorators.js'
 import { LEVEL_ERRORS, LEVEL_GROUPS, LEVELS, LEVELS_BY_ID, isUnlocked, levelHash, levelNo } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
+import { isToyHost } from '../toy/sdk.ts'
 import type { LevelDef } from '../game/types.ts'
 import { artBg, boxReset, buttonReset, pillLink, reduceMotion } from './shared-styles.ts'
-import { iconChevron, iconGear, iconInfo, iconLock, iconPlay, iconSparkle } from './icons.ts'
+import { iconChevron, iconGear, iconInfo, iconLock, iconPlay, iconSparkle, iconTrophy } from './icons.ts'
 import logoUrl from '../../assets/logo-title.webp?url'
 
 export function bestGrade(total: number): { cls: 'good' | 'fair' | 'poor'; emoji: string } {
@@ -25,6 +26,14 @@ export class SfTitleScreen extends LitElement {
   }
 
   private aboutTimer: number | null = null
+  private offProgress: (() => void) | null = null
+
+  override connectedCallback() {
+    super.connectedCallback()
+    this.offProgress = progress.subscribe(() => this.requestUpdate())
+  }
+
+  private onRank = () => this.dispatchEvent(new CustomEvent('rank'))
 
   private onAboutDown = () => {
     this.aboutTimer = window.setTimeout(() => {
@@ -48,6 +57,8 @@ export class SfTitleScreen extends LitElement {
   override disconnectedCallback() {
     if (this.aboutTimer !== null) clearTimeout(this.aboutTimer)
     this.aboutTimer = null
+    this.offProgress?.()
+    this.offProgress = null
     super.disconnectedCallback()
   }
 
@@ -162,6 +173,11 @@ export class SfTitleScreen extends LitElement {
         <button class="link-btn" @click=${this.onCreate} aria-label="关卡创作">
           ${iconSparkle}<span>创作</span>
         </button>
+        ${isToyHost()
+          ? html`<button class="link-btn" @click=${this.onRank} aria-label="排行榜">
+              ${iconTrophy}<span>排行</span>
+            </button>`
+          : nothing}
         ${!this.dev
           ? html`<button
               class="link-btn"

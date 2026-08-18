@@ -1,7 +1,10 @@
 import { LitElement, css, html, nothing } from 'lit'
-import { customElement, property } from 'lit/decorators.js'
+import { customElement, property, state } from 'lit/decorators.js'
 import { SOURCE_PENALTY, formatTime } from '../game/timer.ts'
+import { isToyHost } from '../toy/sdk.ts'
 import { boxReset, buttonReset } from './shared-styles.ts'
+import { iconShare } from './icons.ts'
+import './share-sheet'
 
 @customElement('sf-win-overlay')
 export class SfWinOverlay extends LitElement {
@@ -13,11 +16,23 @@ export class SfWinOverlay extends LitElement {
   @property({ attribute: false }) bestTotal: number | undefined = undefined
   @property({ attribute: false }) rank = -1
   @property({ attribute: false }) hasNext = false
+  @property({ attribute: false }) levelId = ''
+  @state() private shareOpen = false
 
   private onMain = () =>
     this.dispatchEvent(new CustomEvent(this.hasNext ? 'next' : 'replay'))
   private onReplay = () => this.dispatchEvent(new CustomEvent('replay'))
   private onBack = () => this.dispatchEvent(new CustomEvent('back'))
+  private onShareOpen = () => {
+    this.shareOpen = true
+  }
+  private onShareClose = () => {
+    this.shareOpen = false
+  }
+
+  private get canShare(): boolean {
+    return this.levelId !== '' && isToyHost()
+  }
 
   protected override render() {
     const groundPenalty = this.extra - this.sources * SOURCE_PENALTY
@@ -48,10 +63,16 @@ export class SfWinOverlay extends LitElement {
             </button>
             <div class="row">
               ${this.hasNext ? html`<button class="ghost" @click=${this.onReplay}>再玩一次</button>` : nothing}
+              ${this.canShare
+                ? html`<button class="ghost share" @click=${this.onShareOpen}>${iconShare}<span>分享</span></button>`
+                : nothing}
               <button class="ghost" @click=${this.onBack}>选关</button>
             </div>
           </div>
         </div>
+        ${this.shareOpen
+          ? html`<sf-share-sheet .path=${`index.html?lv=${this.levelId}`} @close=${this.onShareClose}></sf-share-sheet>`
+          : nothing}
       </div>
     `
   }
@@ -195,6 +216,18 @@ export class SfWinOverlay extends LitElement {
     .ghost {
       background: var(--ink-wash);
       color: var(--ink);
+    }
+
+    .ghost.share {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sp-1-5);
+    }
+
+    .ghost.share svg {
+      width: var(--icon-sm);
+      height: var(--icon-sm);
     }
 
     @keyframes pop {

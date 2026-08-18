@@ -87,3 +87,40 @@ test('内联条目修剪：超 50 条按写入时间裁最旧（内置 hash 永�
   expect(inline.length).toBe(50) // 最旧 1 条被裁
   expect(data.levels[builtin]).toBeDefined() // 内置条目不动（即使 at 最旧）
 })
+
+test('云档 merge：只接受改进（total 更小），慢的不覆盖；变更持久化并通知订阅', () => {
+  const { storage, raw } = memStorage()
+  const p = new PlayerProgress(storage)
+  p.record('h1', { time: 20, extra: 0, at: 1 })
+
+  let notified = 0
+  const off = p.subscribe(() => notified++)
+
+  expect(p.merge({ h1: { time: 30, extra: 0 } })).toBe(false) // 更慢：拒绝
+  expect(p.merge({ h1: { time: 15, extra: 0 } })).toBe(true) // 更快：落入
+  expect(p.best('h1')?.total).toBe(15)
+  expect(p.merge({ h2: { time: 5, extra: 1 } })).toBe(true) // 新关卡：落入
+  expect(p.best('h2')?.total).toBe(6)
+  expect(p.merge({ h3: { time: -1, extra: 0 }, h4: { time: Number.NaN, extra: 0 } })).toBe(false) // 非法条目跳过
+  expect(notified).toBe(2)
+  off()
+
+  // 变更已写存储：重新加载同值
+  const q = new PlayerProgress(storage)
+  expect(q.best('h1')?.total).toBe(15)
+  expect(q.best('h2')?.total).toBe(6)
+  expect(raw()).not.toBeNull()
+})
+
+test('snapshot 反映全部条目，subscribe 返回注销函数', () => {
+  const { storage } = memStorage()
+  const p = new PlayerProgress(storage)
+  expect(Object.keys(p.snapshot())).toEqual([])
+  p.record('h1', { time: 3, extra: 0, at: 1 })
+  expect(p.snapshot().h1?.total).toBe(3)
+  let n = 0
+  const off = p.subscribe(() => n++)
+  off()
+  p.record('h2', { time: 4, extra: 0, at: 2 })
+  expect(n).toBe(0)
+})

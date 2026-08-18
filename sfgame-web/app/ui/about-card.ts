@@ -1,11 +1,27 @@
-import { LitElement, css, html } from 'lit'
-import { customElement } from 'lit/decorators.js'
+import { LitElement, css, html, nothing } from 'lit'
+import { customElement, state } from 'lit/decorators.js'
 import { author, description, version } from '../../package.json'
+import { isToyHost, toyCall } from '../toy/sdk.ts'
 import { boxReset, card, pillLink } from './shared-styles.ts'
 import logoUrl from '../../assets/logo-title.webp?url'
 
+function formatCount(n: number): string {
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`
+  return String(n)
+}
+
 @customElement('sf-about-card')
 export class SfAboutCard extends LitElement {
+  @state() private toyAuthor: ToySDK.AuthorProfile | null = null
+
+  override connectedCallback() {
+    super.connectedCallback()
+    if (!isToyHost()) return
+    void toyCall((t) => t.getAuthorProfile()).then((r) => {
+      if (r && r.status === 'ok' && r.data) this.toyAuthor = r.data
+    })
+  }
+
   protected override render() {
     return html`
       <section class="card about">
@@ -43,6 +59,19 @@ export class SfAboutCard extends LitElement {
           </div>
         </details>
         <div class="divider" role="separator"></div>
+        ${this.toyAuthor
+          ? html`
+              <div class="author">
+                ${this.toyAuthor.avatar ? html`<img class="a-avatar" src=${this.toyAuthor.avatar} alt="" />` : nothing}
+                <span class="a-meta">
+                  <b class="a-name">${this.toyAuthor.nickname}</b>
+                  ${this.toyAuthor.sign ? html`<span class="a-sign">${this.toyAuthor.sign}</span>` : nothing}
+                </span>
+                <span class="a-fans">粉丝 ${formatCount(this.toyAuthor.follower)}</span>
+              </div>
+              <div class="divider" role="separator"></div>
+            `
+          : nothing}
         <p class="line">${description}</p>
         <p class="line">作者：${author.name}</p>
         <p class="line">版本：v${version}</p>
@@ -169,6 +198,54 @@ export class SfAboutCard extends LitElement {
       .divider {
         margin: var(--sp-3) 0;
         border-top: 1px solid rgba(61, 52, 39, 0.08);
+      }
+
+      .author {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        margin: 0 0 0;
+      }
+
+      .a-avatar {
+        flex: none;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        object-fit: cover;
+        background: rgba(61, 52, 39, 0.08);
+      }
+
+      .a-meta {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        text-align: left;
+      }
+
+      .a-name {
+        font-size: 0.875rem;
+        font-weight: 700;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .a-sign {
+        font-size: 0.75rem;
+        color: var(--ink-soft);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .a-fans {
+        flex: none;
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-soft);
       }
 
       .about .line {

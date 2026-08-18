@@ -16,8 +16,9 @@ import './rank-view'
 import './win-overlay'
 import './title-screen'
 import './about-screen'
+import './code-sheet'
 import './hud.ts'
-import { urlState, type AppView } from '../game/state.ts'
+import { urlState, lvCodec, encodeStateCode, type AppView, type StateCode } from '../game/state.ts'
 import { loadDev, saveDev } from '../game/dev-mode.ts'
 import { screenFromUrl, type Screen, type ScreenState } from '../game/screen.ts'
 import type { HudState, LevelDef, SourcePlacement } from '../game/types.ts'
@@ -47,6 +48,7 @@ export class SfApp extends LitElement {
   @state() private rate = 1
   @state() private persistedDev = loadDev()
   @state() private urlDev = urlState.get('dev')
+  @state() private codeOpen = false
   private winRank = -1
   private devTools: DevTools | null = null
   private disposeKeys: (() => void) | null = null
@@ -271,6 +273,21 @@ export class SfApp extends LitElement {
     else urlState.set('s', e.detail)
   }
 
+  private openCodeSheet() {
+    this.codeOpen = true
+  }
+
+  private applyCode(e: CustomEvent<StateCode>) {
+    const code = e.detail
+    const lvChanged = lvCodec.encode(urlState.get('lv')) !== lvCodec.encode(code.lv)
+    urlState.set('lv', code.lv)
+    if (code.sources.length === 0) urlState.clear('s')
+    else urlState.set('s', code.sources)
+    if (lvChanged) this.applyScreen(screenFromUrl())
+    else this.gameEl?.applySources(code.sources)
+    this.codeOpen = false
+  }
+
   private onUnsupported(e: CustomEvent<UnsupportedDetail>) {
     const el = document.createElement('sf-unsupported')
     el.reason = e.detail?.reason ?? 'fatal'
@@ -378,6 +395,7 @@ export class SfApp extends LitElement {
             @deny=${this.onDeny}
             @sourceschange=${this.onSourcesChange}
             @unsupported=${this.onUnsupported}
+            @code=${this.openCodeSheet}
           ></sf-game>`,
         )}
 
@@ -407,6 +425,13 @@ export class SfApp extends LitElement {
               @replay=${this.actions.restart}
               @back=${this.actions.back}
             ></sf-win-overlay>`
+          : nothing}
+        ${this.codeOpen
+          ? html`<sf-code-sheet
+              .code=${encodeStateCode()}
+              @apply=${this.applyCode}
+              @close=${() => (this.codeOpen = false)}
+            ></sf-code-sheet>`
           : nothing}
       </main>
     `

@@ -1,7 +1,11 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { author, description, version } from '../../package.json'
+import { LEVELS, levelHash } from '../game/levels.ts'
+import { progress } from '../game/progress.ts'
+import { formatTime } from '../game/timer.ts'
 import { isToyHost, toyCall, toyNavigateVideo } from '../toy/sdk.ts'
+import { fb } from '../core/feedback.ts'
 import { boxReset, card, pillLink } from './shared-styles.ts'
 import logoUrl from '../../assets/logo-title.webp?url'
 
@@ -16,6 +20,8 @@ function formatCount(n: number): string {
 @customElement('sf-about-card')
 export class SfAboutCard extends LitElement {
   @state() private toyAuthor: ToySDK.AuthorProfile | null = null
+  @state() private player: ToySDK.UserProfileResp | null = null
+  @state() private playerAsked = false
 
   private onVideoClick = (e: MouseEvent) => {
     if (!isToyHost()) return
@@ -23,6 +29,31 @@ export class SfAboutCard extends LitElement {
     void toyNavigateVideo(PROMO_VIDEO_BVID).then((ok) => {
       if (!ok) window.open(PROMO_VIDEO_URL, '_blank', 'noopener')
     })
+  }
+
+  // getUserProfile 首次调用需用户手势触发（平台弹数据确认），绝不自动调
+  private revealPlayer = () => {
+    if (this.player || this.playerAsked) return
+    fb.uiClick()
+    this.playerAsked = true
+    void toyCall((t) => t.getUserProfile()).then((r) => {
+      if (r) this.player = r
+    })
+  }
+
+  private playStats(): { done: number; total: number } {
+    let done = 0
+    let total = 0
+    for (const l of LEVELS) {
+      const h = levelHash({ id: l.id })
+      if (!h) continue
+      const b = progress.best(h)
+      if (b) {
+        done++
+        total += b.total
+      }
+    }
+    return { done, total }
   }
 
   override connectedCallback() {
@@ -83,6 +114,7 @@ export class SfAboutCard extends LitElement {
               <div class="divider" role="separator"></div>
             `
           : nothing}
+        ${this.renderPlayer()}
         <p class="line">${description}</p>
         <p class="line">作者：${author.name}</p>
         <p class="line">版本：v${version}</p>
@@ -92,6 +124,37 @@ export class SfAboutCard extends LitElement {
         </div>
         <p class="copyright">版权所有 © ${new Date().getFullYear()} HK-SHAO</p>
       </section>
+    `
+  }
+
+  private renderPlayer() {
+    const stats = this.playStats()
+    const statsLine = html`<span class="p-stats"
+      >通关 ${stats.done}/${LEVELS.length} · 最佳总耗时 ${formatTime(stats.total)}</span
+    >`
+    return html`
+      <div class="player">
+        ${this.player
+          ? html`
+              ${this.player.avatar ? html`<img class="a-avatar" src=${this.player.avatar} alt="" />` : nothing}
+              <span class="a-meta">
+                <b class="a-name">${this.player.nickname}</b>
+                ${statsLine}
+              </span>
+            `
+          : html`
+              <span class="a-avatar blank" aria-hidden="true"></span>
+              <span class="a-meta">
+                ${isToyHost()
+                  ? this.playerAsked
+                    ? html`<b class="a-name dim">未获取到 B站身份</b>`
+                    : html`<button class="p-reveal" @click=${this.revealPlayer}>显示我的 B站身份</button>`
+                  : html`<b class="a-name dim">本机玩家</b>`}
+                ${statsLine}
+              </span>
+            `}
+      </div>
+      <div class="divider" role="separator"></div>
     `
   }
 
@@ -254,6 +317,48 @@ export class SfAboutCard extends LitElement {
 
       .a-fans {
         flex: none;
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-soft);
+      }
+
+      .player {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+      }
+
+      .a-avatar.blank {
+        background: rgba(61, 52, 39, 0.12);
+      }
+
+      .a-name.dim {
+        color: var(--ink-soft);
+        font-weight: 600;
+      }
+
+      .p-reveal {
+        align-self: flex-start;
+        padding: var(--sp-0-5) var(--sp-3);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.6);
+        border: 1px solid var(--glass-line);
+        border-radius: var(--r-pill);
+        cursor: pointer;
+        transition: background 120ms ease-out;
+      }
+
+      .p-reveal:hover {
+        background: rgba(255, 255, 255, 0.9);
+      }
+
+      .p-reveal:active {
+        transform: scale(0.97);
+      }
+
+      .p-stats {
         font-size: 0.75rem;
         font-variant-numeric: tabular-nums;
         color: var(--ink-soft);

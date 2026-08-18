@@ -62,3 +62,37 @@ export const urlState = new UrlState({
   v: codecs.enum<AppView>('title', ['dev', 'storage', 'about', 'rank']),
   dev: codecs.bool(false),
 })
+
+// 关卡码：Toy iframe 内 URL 不可见/不可改，状态改以文本码形态分享与回填。
+// 编码与 URL 参数逐位同源（lv/s codec 直出），无第二套语义
+export function encodeStateCode(): string {
+  const lv = lvCodec.encode(urlState.get('lv'))
+  if (!lv) return ''
+  const sources = urlState.get('s')
+  return sources.length > 0 ? `lv=${lv}&s=${sources.map((p) => sourceItem.encode(p)).join('_')}` : `lv=${lv}`
+}
+
+export interface StateCode {
+  lv: LvValue
+  sources: SourcePlacement[]
+}
+
+// 宽容解析：可带 ?/ 空白，分隔符 & 与空白均可；lv 必填，s 缺省即空摆法
+export function decodeStateCode(raw: string): StateCode | null {
+  const parts = raw.trim().replace(/^\?/, '').split(/[&\s]+/).filter((p) => p !== '')
+  let lv: LvValue = null
+  let sources: SourcePlacement[] = []
+  for (const part of parts) {
+    const eq = part.indexOf('=')
+    if (eq <= 0) return null
+    const key = part.slice(0, eq)
+    const value = part.slice(eq + 1)
+    if (key === 'lv') lv = lvCodec.decode(value)
+    else if (key === 's') sources = sCodec.decode(value)
+    else return null
+    if (key === 'lv' && lv === null) return null
+  }
+  return lv ? { lv, sources } : null
+}
+
+const sCodec = codecs.list<SourcePlacement>([], sourceItem, '_')

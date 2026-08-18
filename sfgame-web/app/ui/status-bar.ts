@@ -1,7 +1,9 @@
 import { LitElement, css, html, type PropertyValues } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import { fb } from '../core/feedback.ts'
 import { formatPenalty, formatTime } from '../game/timer.ts'
 import { boxReset } from './shared-styles.ts'
+import { iconChevron } from './icons.ts'
 
 @customElement('sf-status')
 export class SfStatusBar extends LitElement {
@@ -29,6 +31,11 @@ export class SfStatusBar extends LitElement {
     return true
   }
 
+  private onCode = () => {
+    fb.uiClick()
+    this.dispatchEvent(new Event('code', { bubbles: true, composed: true }))
+  }
+
   protected override render() {
     return html`
       <span class="row">
@@ -36,6 +43,9 @@ export class SfStatusBar extends LitElement {
         <span class="t">用时 ${this.cached.t}</span>
         <span class="p">罚时 ${this.cached.p}</span>
       </span>
+      <button class="code" @click=${this.onCode} aria-label="关卡码：查看、复制或应用当前摆法">
+        关卡码${iconChevron}
+      </button>
     `
   }
 
@@ -103,6 +113,36 @@ export class SfStatusBar extends LitElement {
     .p {
       color: var(--ink-soft);
       font-weight: 500;
+    }
+
+    .code {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-1);
+      padding: var(--sp-1) var(--sp-3);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      background: rgba(255, 255, 255, 0.5);
+      border: 1px solid var(--glass-line);
+      border-radius: var(--r-pill);
+      transition: background 120ms ease-out, color 120ms ease-out;
+    }
+
+    .code:hover {
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--ink);
+    }
+
+    .code:active {
+      transform: scale(0.97);
+    }
+
+    .code svg {
+      width: 0.75rem;
+      height: 0.75rem;
+      transform: rotate(-90deg);
     }
   `,
   ]

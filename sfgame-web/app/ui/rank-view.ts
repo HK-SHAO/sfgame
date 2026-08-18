@@ -63,7 +63,8 @@ export class SfRank extends LitElement {
       toyCall((t) => t.getMyRank(req)),
     ]).then(([items, mine]) => {
       if (gen !== this.gen) return
-      this.items = items ?? []
+      // 保留 null：toyCall 失败落 null 与「成功但空榜 []」分开，各自走不同提示
+      this.items = items
       this.myRank = mine
       this.loading = false
     })
@@ -177,6 +178,8 @@ export class SfRank extends LitElement {
         border-radius: var(--r-lg);
         corner-shape: squircle;
         background: rgba(255, 255, 255, 0.4);
+        backdrop-filter: var(--blur-glass);
+        -webkit-backdrop-filter: var(--blur-glass);
         border: 1px solid rgba(255, 255, 255, 0.7);
         color: var(--ink-soft);
         transition: background 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out;
@@ -228,6 +231,8 @@ export class SfRank extends LitElement {
         color: var(--ink-soft);
         text-align: center;
         background: rgba(255, 253, 248, 0.55);
+        backdrop-filter: var(--blur-glass);
+        -webkit-backdrop-filter: var(--blur-glass);
         border: 1px solid var(--glass-line);
         border-radius: var(--r-lg);
         corner-shape: squircle;
@@ -331,13 +336,18 @@ export class SfRank extends LitElement {
       }
 
       .note {
-        max-width: var(--maxw-card);
-        margin: 0 auto;
-        padding: 0 var(--sp-4) var(--sp-4);
+        max-width: max-content;
+        margin: 0 auto var(--sp-2);
+        padding: var(--sp-1-5) var(--sp-4);
         font-size: 0.75rem;
         line-height: 1.6;
         color: var(--ink-soft);
         text-align: center;
+        background: rgba(255, 253, 248, 0.62);
+        backdrop-filter: var(--blur-glass);
+        -webkit-backdrop-filter: var(--blur-glass);
+        border: 1px solid var(--glass-line);
+        border-radius: var(--r-pill);
       }
     `,
   ]

@@ -63,6 +63,7 @@ description: 本项目（Lit 3 + WebGL + WASM·Moonbit 数值内核 + vite/bun �
 - 挂进宿主元素的覆盖层元素"消失"（getBoundingClientRect 全 0/视口外）→ A9
 - CSS/样式改了却不生效（Lit 模板里写了 `//` 注释） → A12
 - 图标/SVG 空白不渲染、DevTools 编辑后恢复（嵌套 html 模板做 svg 子内容） → A13
+- 玻璃面文字发虚、插画背景上不可读（半透明面缺 backdrop blur） → A14
 - 想用 wasm/代码生成/Worker 加速、移动端"应该更慢"的想当然 → I1、I5
 - run-level --verify/--solve 输出"通关 0.0s · 路程 NaN" → I8（bun 运行时 WASM·SIMD 误执行，先验过 vitest）
 - 只有 iOS Safari 卡、其他平台都好 → I6（Metal 后端渲染路径）
@@ -332,6 +333,11 @@ iOS Safari 的 Canvas 2D 是 CPU 栅格化（D1），逐帧上万段 Path2D 描�
 **根因**：外层 lit `html` 模板内再嵌套 `html` 模板做 SVG 子内容时，内层经普通 `<template>` 在 **HTML 上下文**解析，子元素落 HTML 命名空间——SVG 渲染器拒绝绘制 HTML 命名空间的图形元素。
 **修法**：SVG 内层一律用 lit 的 **`svg` tag**（解析时以 `<svg>` 包装再解包，子元素落 SVG 命名空间），外层保留 `html` 全量 svg 字面量；或 `unsafeSVG`。
 **验证**：全树 namespaceURI 无 badNamespaces + 像素暗度与原版逐像素一致（CDP/MCP 数值化探测，见 H1）。
+
+### A14 半透明面直铺插画/动态背景不带模糊 → 文字混入背景不可读
+**症状**：页签/提示条等玻璃面在插画封面背景上文字发虚，纯渐变背景下勉强可读——同组件在不同页面可读性不一致。
+**根因**：半透明底（rgba 低不透明度）的可读性全靠 backdrop 模糊抹平背景对比；页面背景是插画（artBg）而非纯渐变时对比波动大得多，无模糊直接混色。
+**修法**：半透明面 + `backdrop-filter: var(--blur-glass)`（含 `-webkit-` 前缀）成对出现；唯一豁免 = 嵌套在已模糊容器内（子面只做浅叠加不重复模糊）。新增直铺背景的面时逐一核对，别只抄相邻面的 background。
 
 ## E. 手势 / 移动端
 

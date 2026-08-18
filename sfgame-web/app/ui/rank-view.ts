@@ -142,7 +142,7 @@ export class SfRank extends LitElement {
   private renderRow(it: ToySDK.RankItem) {
     const medal = it.rank <= 3 ? ` m${it.rank}` : ''
     return html`
-      <div class="row">
+      <div class="row${medal}">
         <span class="rank${medal}">${it.rank}</span>
         ${it.avatar
           ? html`<img class="avatar" src=${it.avatar} alt="" loading="lazy" />`
@@ -274,15 +274,53 @@ export class SfRank extends LitElement {
       }
 
       .rank.m1 {
-        color: #c08a17;
+        color: #d99a06;
+      }
+
+      .row.m1 .nick {
+        font-weight: 700;
+        color: #a9720a;
       }
 
       .rank.m2 {
-        color: #8a8f98;
+        color: #7f8ea1;
+      }
+
+      .row.m2 .nick {
+        font-weight: 700;
+        color: #67788d;
       }
 
       .rank.m3 {
-        color: #b0713c;
+        color: #bd6f32;
+      }
+
+      .row.m3 .nick {
+        font-weight: 700;
+        color: #a05a24;
+      }
+
+      @supports ((background-clip: text) or (-webkit-background-clip: text)) {
+        .rank.m1,
+        .rank.m2,
+        .rank.m3 {
+          font-size: 1.0625rem;
+          background-clip: text;
+          -webkit-background-clip: text;
+          color: transparent;
+        }
+
+        .rank.m1 {
+          background-image: linear-gradient(165deg, #ffe27a, #f7a600 55%, #ffcf48);
+        }
+
+        .rank.m2 {
+          background-image: linear-gradient(165deg, #f6f9fd, #9fb0c4 55%, #e3eaf3);
+        }
+
+        .rank.m3 {
+          background-image: linear-gradient(165deg, #ffc392, #cf6f2c 55%, #f5a468);
+        }
       }
 
       .avatar {
@@ -296,6 +334,27 @@ export class SfRank extends LitElement {
 
       .avatar.blank {
         display: block;
+      }
+
+      .row.m1 .avatar {
+        box-shadow:
+          inset 0 0 0 2px rgba(255, 255, 255, 0.92),
+          0 0 0 2px #f2a71b,
+          0 0 0.75rem rgba(242, 167, 27, 0.5);
+      }
+
+      .row.m2 .avatar {
+        box-shadow:
+          inset 0 0 0 2px rgba(255, 255, 255, 0.92),
+          0 0 0 2px #9fb0c4,
+          0 0 0.75rem rgba(129, 148, 170, 0.45);
+      }
+
+      .row.m3 .avatar {
+        box-shadow:
+          inset 0 0 0 2px rgba(255, 255, 255, 0.92),
+          0 0 0 2px #d0793a,
+          0 0 0.75rem rgba(208, 121, 58, 0.45);
       }
 
       .nick {

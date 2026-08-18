@@ -76,6 +76,15 @@ export function encodeStateCode(): string {
   return s ? `${lv}:${s}` : lv
 }
 
+// 当前状态的 URL query 形态（lv=…&s=…，不含 v/dev 等视图参数）：
+// Toy getQrCode 只能编码本 Toy 内页面 + query，扫码端经深链直达同一状态
+export function stateQuery(): string {
+  const lv = lvCodec.encode(urlState.get('lv'))
+  if (!lv) return ''
+  const s = sCodec.encode(urlState.get('s'))
+  return s ? `lv=${lv}&s=${s}` : `lv=${lv}`
+}
+
 export interface StateCode {
   lv: LvValue
   sources: SourcePlacement[]

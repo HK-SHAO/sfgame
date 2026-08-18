@@ -1,7 +1,8 @@
-import { LitElement, css, html, nothing } from 'lit'
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
-import { decodeStateCode, type StateCode } from '../game/state.ts'
+import { decodeStateCode, stateQuery, type StateCode } from '../game/state.ts'
+import { isToyHost, toyCall } from '../toy/sdk.ts'
 import { boxReset, buttonReset } from './shared-styles.ts'
 
 @customElement('sf-code-sheet')
@@ -9,10 +10,25 @@ export class SfCodeSheet extends LitElement {
   @property({ type: String }) code = ''
   @state() private value = ''
   @state() private error = ''
+  @state() private qr = ''
+  private alive = true
 
   override connectedCallback() {
     super.connectedCallback()
     this.value = this.code
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback()
+    this.alive = false
+  }
+
+  protected override firstUpdated(_changed: PropertyValues) {
+    const q = stateQuery()
+    if (!isToyHost() || !q) return
+    void toyCall((t) => t.getQrCode({ path: `index.html?${q}`, size: 256 })).then((r) => {
+      if (this.alive && r) this.qr = r.base64
+    })
   }
 
   private close = () => {
@@ -55,7 +71,14 @@ export class SfCodeSheet extends LitElement {
             aria-label="关卡码文本"
             .value=${this.value}
             @input=${this.onInput}
-          />
+          />${this.qr
+            ? html`
+                <div class="qr">
+                  <img src=${this.qr} alt="二维码：扫码在手机打开当前摆法" width="256" height="256" />
+                  <p>扫码在手机接力此摆法</p>
+                </div>
+              `
+            : nothing}
           ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
           <div class="actions">
             <button class="ghost" @click=${this.close}>关闭</button>
@@ -139,6 +162,28 @@ export class SfCodeSheet extends LitElement {
       input:focus {
         outline: 2px solid rgba(255, 90, 60, 0.5);
         outline-offset: -1px;
+      }
+
+      .qr {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--sp-1-5);
+        margin-top: var(--sp-3);
+      }
+
+      .qr img {
+        width: 8rem;
+        height: 8rem;
+        background: #fff;
+        border-radius: var(--r-md);
+        corner-shape: squircle;
+      }
+
+      .qr p {
+        margin: 0;
+        font-size: 0.75rem;
+        color: var(--ink-soft);
       }
 
       .err {

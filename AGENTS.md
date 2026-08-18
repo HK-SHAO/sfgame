@@ -6,11 +6,11 @@
 
 注释从简：代码永远看不出来的"为什么"——物理原理、不变量、协议细节、校准过的常数取舍。禁止写复述代码的文档块（函数签名、循环流程、"+1 计数"之类）。4 行以上文档注释块若只有一行有用信息，缩成一行。删除注释比添加注释更受欢迎。
 
-**打包面零注释**：HTML/CSS/Lit（`app/ui/`、`app/dev/`、`app/main.ts`、`index.html`、`app/styles.css`）一律不写注释——代码与 token 命名自明，"为什么"沉淀到本文件与 `skills/pitfalls/SKILL.md`（如 svg tag 见 A13、样式失效见 A12）。注释只允许出现在无头层（`app/core|game|sim|render|wasm|toy/`、`moon/`、`scripts/`、`tests/`）。
+**打包面零注释**：HTML/CSS/Lit（`app/ui/`、`app/dev/`、`app/main.ts`、`index.html`、`app/styles.css`）一律不写注释——代码与 token 命名自明，"为什么"沉淀到本文件与 `.agents/skills/pitfalls/SKILL.md`（如 svg tag 见 A13、样式失效见 A12）。注释只允许出现在无头层（`app/core|game|sim|render|wasm|toy/`、`moon/`、`scripts/`、`tests/`）。
 
 ## 仓库布局
 
-- `skills/`（含 `pitfalls/SKILL.md` 避坑手册、`level-design/SKILL.md` 关卡创作指南 + `level-design/ENGINEERING.md` 工程补充）与仓库同仓；`level-design/` 实体在 `sfgame-web/public/skills/level-design/`（仓库根 `skills/level-design` 与关卡 `levels/level.schema.json` 均为符号链接），随 Vite publicDir 原样进 dist——dev 编辑器（?dev）的创作指南链接指向这份随包文档；.md 的 charset 由 `scripts/vite-plugins/md-utf8.ts` 插件在 dev/preview 补（见 pitfalls I11）
+- `.agents/skills/`（pi 项目级 skill 目录，随仓分发）：`pitfalls/SKILL.md` 避坑手册为实体、`level-design/` 关卡创作指南（SKILL.md + ENGINEERING.md）为符号链接 → `sfgame-web/public/skills/level-design/`；`level-design/` 实体随 Vite publicDir 原样进 dist——dev 编辑器（?dev）的创作指南链接指向这份随包文档（关卡 `levels/level.schema.json` 亦为符号链接）；.md 的 charset 由 `scripts/vite-plugins/md-utf8.ts` 插件在 dev/preview 补（见 pitfalls I11）
 - web 版本 app 源代码在 `sfgame-web/`，路径常需加上这个前缀
 
 ## 命令（以 package.json 为准）
@@ -24,7 +24,7 @@
 - `bun run test:moon` = moon 模块单元/白盒测试（wasm 引擎包，含 ffi 寻址约定与内核不变量）
 - `bun run bench:moon` = 内核性能基线（moon bench；分阶段基准见 `moon/bench_wbtest.mbt`：满网格流体步 ≈3.7ms(min)/4.2ms(mean, σ≈1.1) @ 256×160 = 平流 MacCormack 58% + GS 28% + 其余 14%——分阶段为单场基准，全流水线 ×3 折算；GS f64x2 双格 SIMD + buoyancy 双格 SIMD；无地形纯空域路径由内核门控自动转标量——JSC 对该路径的 gs_pair 误编译已被语义层隔离，见 pitfalls I8）
 - 新增长模拟测试必须传显式超时第三参数（vitest 默认 5s）
-- 关卡工具：`bun run scripts/run-level.ts levels/level-N.json --verify … --solve … --sim N`（物理内核恒为 WASM·Moonbit 内核；设计口径见 `skills/level-design/SKILL.md`，工具链见 `skills/level-design/ENGINEERING.md`）
+- 关卡工具：`bun run scripts/run-level.ts levels/level-N.json --verify … --solve … --sim N`（物理内核恒为 WASM·Moonbit 内核；设计口径见 `.agents/skills/level-design/SKILL.md`，工具链见 `.agents/skills/level-design/ENGINEERING.md`）
 - `bun run test` 不编译 wasm：vitest 的 tests/setup.ts 预热 WASM 引擎，缺产物即抛错（产物 gitignore）——先 `bun run build:wasm`，或跑过一次 build/dev/check 产物即恒在；直跑 `vitest run`（不经脚本）同理
 - Toy 发布：`bun run publish:toy` = check → toy_doctor 内容预检 → `toy create dist`（首发，slug `shaofeng` 写死——发布后不可改）；`bun run update:toy` = 同链路过 `toy update <id> dist`（需 `TOY_ID` 环境变量）。两者均**不带 `--yes`**：只上传包体生成 preview_url，不提交审核——提交是 toy skill 两段式闸门（见 `.agents/skills/toy/SKILL.md` 铁律 2），人工看过预览后同参数手动补 `--yes`
 
@@ -63,12 +63,12 @@ Solution-style 项目引用：`tsconfig.json` 仅 references；`tsconfig.app.jso
 
 ## 易错点
 
-实踩并验证过的坑全录在 `skills/pitfalls/SKILL.md`（按「症状 → 条目」索引：A Lit/shadow、B 布局/单位、C URL 状态、D 渲染性能、E 手势、F 音频、G 模拟/测试、H 调试方法）。**改布局/状态/性能前先查它；踩到新坑按该 skill 的扩展约定回写**（分类追加 `### Xn` + 快速检索补一行）。其中高发三项：shadow DOM 的 box-sizing（A2）、grid 百分比循环（A4）、绝对定位居中 shrink-to-fit（B4）。
+实踩并验证过的坑全录在 `.agents/skills/pitfalls/SKILL.md`（按「症状 → 条目」索引：A Lit/shadow、B 布局/单位、C URL 状态、D 渲染性能、E 手势、F 音频、G 模拟/测试、H 调试方法）。**改布局/状态/性能前先查它；踩到新坑按该 skill 的扩展约定回写**（分类追加 `### Xn` + 快速检索补一行）。其中高发三项：shadow DOM 的 box-sizing（A2）、grid 百分比循环（A4）、绝对定位居中 shrink-to-fit（B4）。
 
 ## 玩法不变量（回归测试守护，别破坏）
 
 - 零操作挂机不能通关：抵达圆（虚线圆 = 检测圆）内滑行与飞行同等计数，故各关卡挂机轨迹必须不穿过任何抵达圆（设计红线，新关卡须用 `run-level.ts --sim` 自查；#18 起不再设自动回归）。**解法不随关卡文件发布**（免翻代码作弊）：只记最佳过关耗时（progress.ts：单条最佳、与关卡内容 FNV hash 绑定、localStorage 持久化），不记录解摆法、进关不预置
-- 求解器偏好（`run-level.ts --solve` 离线工具，产物不入库）：只比**总耗时**（通关时间 + 源罚 4s/个 + 贴地罚 1s/s，罚时与游戏同源见 `app/game/timer.ts`；贴地罚时是软成本，爬行解自动吃亏，无硬性飞行门槛），坐标 1 位小数（URL 可放置），鲁棒性 ≥75%（求解口径见 `skills/level-design/ENGINEERING.md`）
+- 求解器偏好（`run-level.ts --solve` 离线工具，产物不入库）：只比**总耗时**（通关时间 + 源罚 4s/个 + 贴地罚 1s/s，罚时与游戏同源见 `app/game/timer.ts`；贴地罚时是软成本，爬行解自动吃亏，无硬性飞行门槛），坐标 1 位小数（URL 可放置），鲁棒性 ≥75%（求解口径见 `.agents/skills/level-design/ENGINEERING.md`）
 - 右键 = 放冷源（命中源则移除）：`input.ts` 的 `onDown` 只处理 `e.button === 0`，右键走 contextmenu。键盘等价：`1` = 左键（点放热源/移除命中源、长按放冷源）、`2` = 右键，作用于指针悬停位置，语义与鼠标路径逐一复刻（`GestureInput.digitDown/Up`），光标离画布即失效
 
 ## 验证策略

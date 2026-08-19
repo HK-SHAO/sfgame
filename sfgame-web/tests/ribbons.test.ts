@@ -5,7 +5,7 @@ import {
   TRAIL_TEX_COLS, packPoint,
 } from '../app/render/ribbons.ts'
 
-// 着色器解码镜像：(hi*256+lo) × SPAN/65535 + MIN（ribbons.ts unpackCoord 同式）
+// 着色器解码镜像：(hi*256+lo) × SPAN/65535 + MIN（独立复写 GLSL 解码式，守护打包与着色器语义同构）
 const shaderDecode = (hi: number, lo: number) => (hi * 256 + lo) * (PACK_SPAN / 65535) + PACK_MIN
 
 describe('ribbon 点纹理打包', () => {

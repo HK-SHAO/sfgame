@@ -662,13 +662,49 @@ export class Renderer {
 
   private static tmpAir = { x: 0, y: 0 }
 
-  private drawTracers(b: MeshBatch, view: RenderView) {
-    const v = view.views
-    if (!v) return
-    const { tracerX, tracerY, life, maxLife, trailX, trailY, trailT, trailN } = v
+  // 每粒子外观两路径单源（包络/温度着色/阵风/头线 alpha，与 particles.ts envelope 同源）；
+  // static tmp 免每帧分配；低于可见阈值返回 false（调用方跳过）
+  private static tmpTint = { env: 0, gust: 1, headAlpha: 0, lineAlpha: 0, cr: 0, cg: 0, cb: 0 }
+  private tracerTint(view: RenderView, i: number): boolean {
+    const v = view.views!
     const t = view.terrain
     const air = Renderer.tmpAir
     const amb = view.ambient
+    const age = v.maxLife[i] - v.life[i]
+    const env = Math.min(1, age / TRACER_FADE_IN, v.life[i] / TRACER_FADE_OUT)
+    if (env <= VISIBLE_ALPHA) return false
+    // 零拷贝采样：直读共享内存流体场（环境风 = 基场×强度，与 wasm 采样同构）；
+    // 着色用总温度 = 场温 + 环境偏置（与内核 sampleTemp/浮力同一事实源）
+    const temp =
+      bilinearSample(
+        v.u, v.v, v.t, v.fxU, v.fxV, t.nx, t.ny, t.cell, t.originX, t.originY,
+        amb.x, amb.y, v.tracerX[i], v.tracerY[i], air,
+      ) + amb.t
+    const sp2 = air.x * air.x + air.y * air.y
+    const u = Math.tanh(Math.abs(temp) / AIR_SOFT)
+    const to = temp >= 0 ? HOT : COLD
+    const o = Renderer.tmpTint
+    o.env = env
+    o.gust = GUST_BASE + GUST_BOOST * Math.min(1, Math.sqrt(sp2) / GUST_FULL_SPEED)
+    o.headAlpha = mix(HEAD_ALPHA_AMBIENT, HEAD_ALPHA_STRONG, u) * env
+    o.lineAlpha = mix(LINE_ALPHA_AMBIENT, LINE_ALPHA_COLORED, u)
+    o.cr = mix(AIR_AMBIENT[0], to[0], u)
+    o.cg = mix(AIR_AMBIENT[1], to[1], u)
+    o.cb = mix(AIR_AMBIENT[2], to[2], u)
+    return true
+  }
+
+  // 示踪线带逐点 alpha 两路径严格镜像：时间淡出×包络×阵风先钳 1 再×线透明度×尾段渐变
+  private tracerPointAlpha(time: number, t0: number, k: number): number {
+    const o = Renderer.tmpTint
+    const a = fadeRetention(time, t0, TRAIL_FADE_T) * o.env * o.gust
+    return a > 0 ? Math.min(1, a) * o.lineAlpha * tailFade(k, TRACER_TAIL_SEGS) : 0
+  }
+
+  private drawTracers(b: MeshBatch, view: RenderView) {
+    const v = view.views
+    if (!v) return
+    const { tracerX, tracerY, trailX, trailY, trailT, trailN } = v
     // 可见粒子直写内核批量缓冲（定长记录），末尾单调用 tessellate：每帧跨界从 ~800 次降到 1 次
     const buf = b.tracerData
     const stride = b.tracerStride
@@ -678,45 +714,24 @@ export class Renderer {
     const trailLen = TRAIL_LEN
     let m = 0
     for (let i = 0; i < TRACER_COUNT && m < cap; i++) {
-      // 粒子包络（与 particles.ts envelope 同源）：出生渐入、临死渐出
-      const age = maxLife[i] - life[i]
-      const env = Math.min(1, age / TRACER_FADE_IN, life[i] / TRACER_FADE_OUT)
-      if (env <= VISIBLE_ALPHA) continue
-      // 零拷贝采样：直读共享内存流体场（环境风 = 基场×强度，与 wasm 采样同构）；
-      // 着色用总温度 = 场温 + 环境偏置（与内核 sampleTemp/浮力同一事实源）
-      const temp =
-        bilinearSample(
-          v.u, v.v, v.t, v.fxU, v.fxV, t.nx, t.ny, t.cell, t.originX, t.originY,
-          amb.x, amb.y, tracerX[i], tracerY[i], air,
-        ) + amb.t
-      const sp2 = air.x * air.x + air.y * air.y
-      const u = Math.tanh(Math.abs(temp) / AIR_SOFT)
-      const to = temp >= 0 ? HOT : COLD
-      const cr = mix(AIR_AMBIENT[0], to[0], u)
-      const cg = mix(AIR_AMBIENT[1], to[1], u)
-      const cb = mix(AIR_AMBIENT[2], to[2], u)
-      const headAlpha = mix(HEAD_ALPHA_AMBIENT, HEAD_ALPHA_STRONG, u) * env
-      const lineAlpha = mix(LINE_ALPHA_AMBIENT, LINE_ALPHA_COLORED, u)
-
+      if (!this.tracerTint(view, i)) continue
+      const o = Renderer.tmpTint
       const off = m * stride
-      buf[off] = cr
-      buf[off + 1] = cg
-      buf[off + 2] = cb
-      buf[off + 4] = headAlpha
+      buf[off] = o.cr
+      buf[off + 1] = o.cg
+      buf[off + 2] = o.cb
+      buf[off + 4] = o.headAlpha
       let np = 0
       // 头点占末位：拖尾点最多 maxPts−1（写入钳制，与内核 b_tracers 的读取钳制成对）
       const n = Math.min(trailN[i], maxPts - 1)
       if (n > 0) {
-        const gust = GUST_BASE + GUST_BOOST * Math.min(1, Math.sqrt(sp2) / GUST_FULL_SPEED)
         const base = i * trailLen
         for (let k = 0; k < n; k++) {
           const po = off + 5 + np * 3
           buf[po] = trailX[base + k]
           buf[po + 1] = trailY[base + k]
           // trailT 以 sim 时间写入，淡出用同钟读，避免倍速下与 wall clock 漂移
-          const a = fadeRetention(view.time, trailT[base + k], TRAIL_FADE_T) * env * gust
-          const tail = tailFade(k, TRACER_TAIL_SEGS)
-          buf[po + 2] = a > 0 ? Math.min(1, a) * lineAlpha * tail : 0
+          buf[po + 2] = this.tracerPointAlpha(view.time, trailT[base + k], k)
           np++
         }
       }
@@ -732,48 +747,31 @@ export class Renderer {
     b.tracers(m, TRACER_LINE_WIDTH, TRACER_HEAD_RADIUS)
   }
 
-  // ribbon 路径示踪数据组装（drawTracers 的打包镜像）：per-point 只存时间淡出×尾段渐变（8bit），
-  // 包络/阵风/线宽透明度折入实例 alphaScale（float 无量化损失）；返回可见行数
+  // ribbon 路径示踪数据组装（drawTracers 的打包镜像）：per-point alpha 与回落路径严格同式（8bit 量化），
+  // 实例 alphaScale 恒 1（预留槽）；返回可见行数
   private fillTracerRibbons(gl: GlRenderer, view: RenderView): number {
     const v = view.views
     if (!v) {
       gl.updateTracerRibbons(this.tracerTexData, this.tracerInst, 0)
       return 0
     }
-    const { tracerX, tracerY, life, maxLife, trailX, trailY, trailT, trailN } = v
-    const t = view.terrain
-    const air = Renderer.tmpAir
-    const amb = view.ambient
+    const { tracerX, tracerY, trailX, trailY, trailT, trailN } = v
     const tex = this.tracerTexData
     const inst = this.tracerInst
     let m = 0
     for (let i = 0; i < TRACER_COUNT; i++) {
-      const age = maxLife[i] - life[i]
-      const env = Math.min(1, age / TRACER_FADE_IN, life[i] / TRACER_FADE_OUT)
-      if (env <= VISIBLE_ALPHA) continue
-      const temp =
-        bilinearSample(
-          v.u, v.v, v.t, v.fxU, v.fxV, t.nx, t.ny, t.cell, t.originX, t.originY,
-          amb.x, amb.y, tracerX[i], tracerY[i], air,
-        ) + amb.t
-      const sp2 = air.x * air.x + air.y * air.y
-      const u = Math.tanh(Math.abs(temp) / AIR_SOFT)
-      const to = temp >= 0 ? HOT : COLD
-      const cr = mix(AIR_AMBIENT[0], to[0], u)
-      const cg = mix(AIR_AMBIENT[1], to[1], u)
-      const cb = mix(AIR_AMBIENT[2], to[2], u)
-      const headAlpha = mix(HEAD_ALPHA_AMBIENT, HEAD_ALPHA_STRONG, u) * env
-      const lineAlpha = mix(LINE_ALPHA_AMBIENT, LINE_ALPHA_COLORED, u)
-      const gust = GUST_BASE + GUST_BOOST * Math.min(1, Math.sqrt(sp2) / GUST_FULL_SPEED)
-
+      if (!this.tracerTint(view, i)) continue
+      const o = Renderer.tmpTint
       const rowBase = m * TRACER_ROW_BYTES
       let np = 0
       const n = Math.min(trailN[i], TRAIL_LEN)
       if (n > 0) {
         const base = i * TRAIL_LEN
         for (let k = 0; k < n; k++) {
-          const fade = fadeRetention(view.time, trailT[base + k], TRAIL_FADE_T) * tailFade(k, TRACER_TAIL_SEGS)
-          packPoint(tex, rowBase + np * POINT_BYTES, trailX[base + k], trailY[base + k], fade)
+          packPoint(
+            tex, rowBase + np * POINT_BYTES, trailX[base + k], trailY[base + k],
+            this.tracerPointAlpha(view.time, trailT[base + k], k),
+          )
           np++
         }
       }
@@ -784,11 +782,11 @@ export class Renderer {
       const io = m * INSTANCE_FLOATS
       inst[io] = m
       inst[io + 1] = np
-      inst[io + 2] = env * gust * lineAlpha
-      inst[io + 3] = headAlpha
-      inst[io + 4] = cr
-      inst[io + 5] = cg
-      inst[io + 6] = cb
+      inst[io + 2] = 1
+      inst[io + 3] = o.headAlpha
+      inst[io + 4] = o.cr
+      inst[io + 5] = o.cg
+      inst[io + 6] = o.cb
       inst[io + 7] = 0
       m++
     }

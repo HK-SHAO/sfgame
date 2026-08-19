@@ -44,8 +44,3 @@ export function packPoint(out: Uint8Array, o: number, x: number, y: number, alph
   out[o + 6] = 0
   out[o + 7] = 0
 }
-
-// 与顶点着色器解码同式（镜像守护见 tests/ribbons.test.ts）
-export function unpackCoord(hi: number, lo: number): number {
-  return (hi * 256 + lo) / PACK_SCALE + PACK_MIN
-}

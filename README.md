@@ -26,13 +26,13 @@
 - 没有敌人，没有倒计时——只有风，和你想去的方向<br>
   <i>No enemies, no countdown — just wind, and wherever you want to go.</i>
 
-## 20 段旅程 · 20 Journeys
+## 25 段旅程 · 25 Journeys
 
-四个篇章：长风、焚风、烈风、罡风。
-<i>Four chapters: Long Wind, Foehn, Gale, and Squall.</i>
+五个篇章：长风、焚风、烈风、罡风、彩风。
+<i>Five chapters: Long Wind, Foehn, Gale, Squall, and Colored Wind.</i>
 
-从第一缕风到越过天堑——燃烧的篝火、顺坡滑落的冷气、摇头的风扇、起伏的潮汐，还有初霜与灼原的极端气候。
-<i>From the first breeze to the great divide — crackling fires, cold air spilling downhill, swaying fans, breathing tides, and the extremes of frost and scorching heat.</i>
+从第一缕风到越过天堑——燃烧的篝火、顺坡滑落的冷气、摇头的风扇、起伏的潮汐，还有初霜与灼原的极端气候，以及彩风篇里摇曳的气球。
+<i>From the first breeze to the great divide — crackling fires, cold air spilling downhill, swaying fans, breathing tides, the extremes of frost and scorching heat, and the swaying balloons of the Colored Wind.</i>
 
 风不是魔法，而是温度的翻译。每一关都是一场可以亲手摆弄的物理小实验。
 <i>Wind is not magic; it is temperature, translated. Each level is a small physics experiment you can toy with by hand.</i>

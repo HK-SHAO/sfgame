@@ -70,7 +70,7 @@ export class SfCodeSheet extends LitElement {
           @click=${(e: Event) => e.stopPropagation()}
         >
           <h2>关卡码</h2>
-          <p class="tip">全选复制分享给他人；修改后应用，还原关卡状态。</p>
+          <p class="tip">复制分享给他人；修改后应用，还原关卡状态。</p>
           <input
             type="text"
             spellcheck="false"
@@ -160,10 +160,6 @@ export class SfCodeSheet extends LitElement {
         border: 1px solid var(--glass-line);
         border-radius: var(--r-md);
         corner-shape: squircle;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        user-select: all;
-        -webkit-user-select: all;
       }
 
       input:focus {

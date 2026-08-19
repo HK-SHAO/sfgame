@@ -48,7 +48,7 @@ Solution-style 项目引用：`tsconfig.json` 仅 references；`tsconfig.app.jso
 
 ## 拖尾约定（2026-08 起）
 
-所有轨迹/拖尾——纸飞机拖尾（`sim/trail.ts`）与示踪粒子短轨迹（`sim/particles.ts`）——一律**随时间淡出**（存留 = 1 − 距写入时刻 / fadeTime），不随路程。淡出公式与常数（`PLANE_TRAIL_FADE=6s`、`TRAIL_FADE_T=5s`）统一定义在 `sim/trail.ts`；采样仍按路程等距。物体停住时旧轨迹同样老化消失。
+所有轨迹/拖尾——纸飞机拖尾（`sim/trail.ts`）与示踪粒子短轨迹（`sim/particles.ts`）——一律**随时间淡出**（存留 = 1 − 距写入时刻 / fadeTime），不随路程。淡出公式与常数（`PLANE_TRAIL_FADE=6s`、`TRAIL_FADE_T=5s`）统一定义在 `sim/trail.ts`；采样仍按路程等距。物体停住时旧轨迹同样老化消失。渲染侧统一 **Catmull-Rom 中点细分**抹平快速转向的折角（过原采样点）：飞机拖尾在渲染层（drawPlaneTrail，先裁可见窗再细分，超内核暂存区回落原折线）、示踪拖尾在内核 `b_tracers`（同法，2np−1≤49 点恒在暂存区内）；细分后 tessellate 顶点数增加，tracers golden 基线已相应重基线（golden-core.ts 注释）。
 
 ## 样式约定（本仓库特有，别写 px）
 
@@ -70,7 +70,8 @@ Solution-style 项目引用：`tsconfig.json` 仅 references；`tsconfig.app.jso
 - 零操作挂机不能通关：抵达圆（虚线圆 = 检测圆）内滑行与飞行同等计数，故各关卡挂机轨迹必须不穿过任何抵达圆（设计红线，新关卡须用 `run-level.ts --sim` 自查；#18 起不再设自动回归）。**解法不随关卡文件发布**（免翻代码作弊）：只记最佳过关耗时（progress.ts：单条最佳、与关卡内容 FNV hash 绑定、localStorage 持久化），不记录解摆法、进关不预置
 - 求解器偏好（`run-level.ts --solve` 离线工具，产物不入库）：只比**总耗时**（通关时间 + 源罚 4s/个 + 贴地罚 1s/s，罚时与游戏同源见 `app/game/timer.ts`；贴地罚时是软成本，爬行解自动吃亏，无硬性飞行门槛），坐标 1 位小数（URL 可放置），鲁棒性 ≥75%（求解口径见 `.agents/skills/level-design/ENGINEERING.md`）
 - 右键 = 放冷源（命中源则移除）：`input.ts` 的 `onDown` 只处理 `e.button === 0`，右键走 contextmenu（touch 的 contextmenu 是长按原生事件必须拦截，触摸冷源恒走长按手势，见 pitfalls E7）。键盘等价：`1` = 左键（点放热源/移除命中源、长按放冷源）、`2` = 右键，作用于指针悬停位置，语义与鼠标路径逐一复刻（`GestureInput.digitDown/Up`），光标离画布即失效
-- 气球 = 锚定障碍不是目标（协议 `balloons[]` + 可选 `balloonGate: true` 门控：全爆才揭示并判定 goals）：状态机在 `simulation.ts`（风摆弹簧采样 `fluid.sampleVelocity` 含 ambient；撞爆反推 BURST_KICK 沿球心→飞机）；主线程反馈靠快照 diff alive 翻转（彩纸/音效/震动），气球绘制在遮挡链 pass1（云与地形遮它）、未揭示 goals 画幽灵虚线圆；挂机红线对 gate 关额外要求：撞爆部分/全部气球后的挂机轨迹仍不得入圆
+- 气球 = 锚定障碍不是目标（协议 `balloons[]` + 可选 `balloonGate: true` 门控：全爆才揭示并判定 goals）：状态机在 `simulation.ts`（风摆弹簧采样 `fluid.sampleVelocity` 含 ambient；撞爆反推 BURST_KICK 沿球心→飞机）；主线程反馈靠快照 diff alive 翻转（彩纸/音效/震动），气球绘制在遮挡链 pass1（云与地形遮它）、未揭示 goals 画幽灵虚线圆；挂机红线对 gate 关额外要求：撞爆部分/全部气球后的挂机轨迹仍不得入圆。视觉系留细节（快照携带锚点 ax/ay）：绳向 = 锚点−球心混入重力下垂、身姿沿绳向限幅微倾，全部由风摆物理驱动无假动画
+- Toy 榜单兼容（`app/toy/rank.ts`）：平台每用户每榜位只存标量最高分，速通榜区段**冻结在历史口径**（半程 1–10 / 全程 1–20）——区段若随加关扩张，旧成绩的少关总和会永远压住新玩家；加关只扩展进度榜（单调不破坏旧数据），改区段 = 破坏存量可比性，测试 canary 钉死冻结值
 
 ## 验证策略
 

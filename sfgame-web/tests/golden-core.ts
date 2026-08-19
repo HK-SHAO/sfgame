@@ -90,7 +90,8 @@ export interface BatchGolden {
 export const BATCH_GOLDEN: BatchGolden = {
   mix: { count: 1545, hash: 'e038f6ec' },
   terrain: { count: 1302, hash: '3450fc3b' },
-  tracers: { count: 720, hash: '697bc98f' },
+  // 2026-08-19 重基线：示踪拖尾 Catmull-Rom 中点细分抹平折角——渲染 tessellate 有意变更，动力学未动
+  tracers: { count: 1080, hash: 'b298e0a5' },
 }
 
 export const TRACER_GOLDEN = {

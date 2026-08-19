@@ -243,7 +243,7 @@ function buildSnapshot(): FrameSnapshot {
     plane: { x: sim.plane.x, y: sim.plane.y, angle: sim.plane.angle },
     sources: sim.sources.map(toSourceView),
     visited: sim.visited.slice(),
-    balloons: sim.balloons.map((b) => ({ x: b.x + b.ox, y: b.y + b.oy, r: b.r, alive: b.alive, poppedAt: b.poppedAt })),
+    balloons: sim.balloons.map((b) => ({ x: b.x + b.ox, y: b.y + b.oy, ax: b.x, ay: b.y, r: b.r, alive: b.alive, poppedAt: b.poppedAt })),
     goalsRevealed: sim.revealed,
     time: sim.time,
     extra: totalPenaltySeconds(sim.sources.length, sim.groundedTime),

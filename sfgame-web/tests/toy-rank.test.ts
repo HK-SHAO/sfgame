@@ -25,13 +25,15 @@ test('时间↔分数：厘秒取负双向往返，越界钳在平台量程内',
 test('榜位定义钉死：3 榜位 1/2/3，进度榜在先', () => {
   expect(TOY_BOARDS.map((b) => b.board)).toEqual([1, 2, 3])
   expect(TOY_BOARDS[0].key).toBe('progress')
-  expect(TOY_BOARDS[1].levelCount).toBe(15)
-  expect(TOY_BOARDS[2].levelCount).toBe(25)
+  expect(TOY_BOARDS[1].levelCount).toBe(10)
+  expect(TOY_BOARDS[2].levelCount).toBe(20)
 })
 
-test('榜位区段与关卡集同步：加关时强制提醒改 levelCount/文案', () => {
+test('榜位区段：进度榜随关卡集同步；速通榜区段冻结在历史口径（平台只存最高分，扩段会压死新玩家）', () => {
   expect(TOY_BOARDS[0].levelCount).toBe(LEVELS.length)
-  expect(TOY_BOARDS[2].levelCount).toBe(LEVELS.length)
+  // 冻结值即线上历史上报口径，改动 = 破坏存量数据可比性，须慎重（加关只进进度榜）
+  expect(TOY_BOARDS[1].levelCount).toBe(10)
+  expect(TOY_BOARDS[2].levelCount).toBe(20)
 })
 
 test('够格判定：零通关不报；部分通关只报进度榜；半程/全程需区段全通', () => {
@@ -46,17 +48,17 @@ test('够格判定：零通关不报；部分通关只报进度榜；半程/全�
   expect(eligibleScores(partial)).toEqual([{ board: 1, score: 2 }])
 
   const half = Array(n).fill(undefined)
-  for (let i = 0; i < 15; i++) half[i] = 5
+  for (let i = 0; i < 10; i++) half[i] = 5
   expect(eligibleScores(half)).toEqual([
-    { board: 1, score: 15 },
-    { board: 2, score: timeToScore(75) },
+    { board: 1, score: 10 },
+    { board: 2, score: timeToScore(50) },
   ])
 
   const full = Array(n).fill(5)
   expect(eligibleScores(full)).toEqual([
     { board: 1, score: 25 },
-    { board: 2, score: timeToScore(75) },
-    { board: 3, score: timeToScore(125) },
+    { board: 2, score: timeToScore(50) },
+    { board: 3, score: timeToScore(100) },
   ])
 })
 

@@ -111,7 +111,28 @@ test('terrainBake 对齐烘焙场：格心锚点（gridAnchor）下等值线与�
   expect(minY).toBeCloseTo(10, 5)
 })
 
-test('tracers 批量：单调用输出与 polylineFade + disc 逐顶点一致', () => {
+// 与内核同法的 Catmull-Rom 中点细分（(−P0+9P1+9P2−P3)/16，邻居钳制）：等价性对照用
+function subdivide(xs: number[], ys: number[], fs: number[]): { pts: number[]; fades: number[] } {
+  const n = xs.length
+  const pts: number[] = []
+  const fades: number[] = []
+  for (let k = 0; k < n; k++) {
+    if (k > 0) {
+      const k0 = k >= 2 ? k - 2 : 0
+      const k3 = k + 1 < n ? k + 1 : n - 1
+      pts.push(
+        (-xs[k0] + xs[k - 1] * 9 + xs[k] * 9 - xs[k3]) / 16,
+        (-ys[k0] + ys[k - 1] * 9 + ys[k] * 9 - ys[k3]) / 16,
+      )
+      fades.push((fs[k - 1] + fs[k]) / 2)
+    }
+    pts.push(xs[k], ys[k])
+    fades.push(fs[k])
+  }
+  return { pts, fades }
+}
+
+test('tracers 批量：单调用输出与 polylineFade + disc 逐顶点一致（含中点细分）', () => {
   const b = new MeshBatch()
   const buf = b.tracerData
   // 单粒子定长记录：3 点（2 拖尾 + 头部）
@@ -121,8 +142,9 @@ test('tracers 批量：单调用输出与 polylineFade + disc 逐顶点一致', 
   buf[8] = 2; buf[9] = 0; buf[10] = 0.5
   buf[11] = 4; buf[12] = 0; buf[13] = 0.8
   b.tracers(1, 0.5, 0.3)
+  const s = subdivide([0, 2, 4], [0, 0, 0], [0.1, 0.5, 0.8])
   const ref = new MeshBatch()
-  ref.polylineFade(new Float32Array([0, 0, 2, 0, 4, 0]), 6, 0.5, 1, 0, 0, new Float32Array([0.1, 0.5, 0.8]))
+  ref.polylineFade(new Float32Array(s.pts), s.pts.length, 0.5, 1, 0, 0, new Float32Array(s.fades))
   ref.disc(4, 0, 0.3, 0.3, 0, 10, 1, 0, 0, 0.8)
   expect(b.count).toBe(ref.count)
   for (let k = 0; k < b.count; k++) expect(vertex(b, k)).toEqual(vertex(ref, k))

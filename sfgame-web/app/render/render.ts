@@ -90,6 +90,13 @@ const BALLOON_COLORS: readonly RGB[] = [
   rgb(96, 164, 234),
 ]
 export const balloonColor = (i: number): RGB => BALLOON_COLORS[i % BALLOON_COLORS.length]
+// 系留细节（物理驱动无假动画）：锚点−球心混入重力下垂定倾角（摆动时朝锚点微倾、静息竖直），
+// 绳刚性系在球底沿身轴伸出，与球同摆零相对位移
+const BALLOON_STRING_DROP = 0.4 // 倾角方向的重力下垂混入量（半径分数）
+const BALLOON_STRING_LEN = 0.8 // 绳长（半径分数），尾端渐隐
+const BALLOON_STRING_WIDTH = 0.16 // 绳线宽（世界单位）
+const BALLOON_TILT_K = 0.6 // 倾角 = 绳偏角×系数
+const BALLOON_TILT_MAX = 0.3 // 倾角上限（弧度）
 // gate 未揭示时的幽灵提示透明度与揭示弹入时长（sim 钟，暂停同步冻结）
 const GHOST_ALPHA = 0.13
 const GOAL_REVEAL_S = 0.4
@@ -98,6 +105,8 @@ const TRACER_LINE_WIDTH = 0.3
 const TRACER_HEAD_RADIUS = 0.3
 const PLANE_TRAIL_TAIL_SEGS = 8
 const PLANE_TRAIL_WIDTH = 0.36
+// 折线单次调用点数上限 = 内核暂存区 pts_cap/2（moon/batch.mbt）；超限回落原折线不越界
+const POLYLINE_PTS_MAX = 1024
 const SOURCE_POP_RATE = 9
 const SOURCE_GLOW_RADIUS = 4.8
 const SOURCE_CORE_RADIUS = 1.15
@@ -447,20 +456,50 @@ export class Renderer {
     this.flagT.fill(-Infinity)
   }
 
-  // 气球（锚定障碍）：椭圆球体 + 高光 + 垂线细绳；位置已含风摆偏移（物理驱动，无假动画）。
+  // 气球（锚定障碍）：椭圆球体 + 高光 + 系留细绳；位置已含风摆偏移（物理驱动，无假动画）。
   // 爆后不画（彩纸接管消失瞬间）；爆反馈由 controller diff 快照触发
+  private stringPts = new Float32Array(4)
+  private stringFade = new Float32Array(2)
+
   private drawBalloons(b: MeshBatch, view: RenderView) {
     const list = view.balloons
     for (let i = 0; i < list.length; i++) {
       const bl = list[i]
       if (!bl.alive) continue
       const c = balloonColor(i)
+      // 倾角方向 = 锚点−球心混入下垂（静息时竖直；摆动时朝隐形锚点微倾）
+      let sx = bl.ax - bl.x
+      let sy = bl.ay - bl.y + bl.r * BALLOON_STRING_DROP
+      const sm = Math.sqrt(sx * sx + sy * sy)
+      if (sm > 0) {
+        sx /= sm
+        sy /= sm
+      } else {
+        sx = 0
+        sy = 1
+      }
+      const rot = Math.min(BALLOON_TILT_MAX, Math.max(-BALLOON_TILT_MAX, Math.atan2(sx, sy) * BALLOON_TILT_K))
+      const cos = Math.cos(rot)
+      const sin = Math.sin(rot)
       const rx = bl.r * 0.92
       const ry = bl.r * 1.08
-      b.disc(bl.x, bl.y, rx, ry, 0, 28, ...c, 0.95)
-      b.disc(bl.x - rx * 0.32, bl.y - ry * 0.38, rx * 0.2, ry * 0.28, -0.5, 12, ...PAPER, 0.5)
-      // 细绳：球底竖直垂下（重力方向），随球体摆动自然位移
-      b.stroke(bl.x, bl.y + ry * 0.92, bl.x, bl.y + ry * 0.92 + bl.r * 0.7, 0.09, ...INK_DARK, 0.4, false)
+      b.disc(bl.x, bl.y, rx, ry, rot, 28, ...c, 0.95)
+      // 高光随球体一起倾转（局部偏移旋转）
+      const hx = -rx * 0.32
+      const hy = -ry * 0.38
+      b.disc(bl.x + hx * cos - hy * sin, bl.y + hx * sin + hy * cos, rx * 0.2, ry * 0.28, rot - 0.5, 12, ...PAPER, 0.5)
+      // 细绳：刚性系在球底（身轴末端），沿身轴绷直伸出随球同摆，自上而下渐隐
+      const kx = bl.x - sin * ry * 0.94
+      const ky = bl.y + cos * ry * 0.94
+      const pts = this.stringPts
+      pts[0] = kx
+      pts[1] = ky
+      pts[2] = kx - sin * bl.r * BALLOON_STRING_LEN
+      pts[3] = ky + cos * bl.r * BALLOON_STRING_LEN
+      const fade = this.stringFade
+      fade[0] = 0.42
+      fade[1] = 0
+      b.polylineFade(pts, 4, BALLOON_STRING_WIDTH, INK_DARK[0], INK_DARK[1], INK_DARK[2], fade)
     }
   }
 
@@ -653,38 +692,70 @@ export class Renderer {
     b.tracers(m, TRACER_LINE_WIDTH, TRACER_HEAD_RADIUS)
   }
 
-  // 拖尾scratch：逐点坐标与 alpha（含追加的飞机位点），生命周期内只增不缩，每帧零分配
+  // 拖尾scratch：可见窗原点 + 细分点两套缓冲，生命周期内只增不缩，每帧零分配
   private trailPts = new Float32Array(0)
   private trailFade = new Float32Array(0)
+  private trailSmooth = new Float32Array(0)
+  private trailSmoothFade = new Float32Array(0)
 
   // 单条折线带（miter 接头）+ 逐点线性 alpha：无逐段恒定 alpha 的阶梯突变、无平头接头缺口；
-  // 尾端空间淡出与时间淡出取小，最旧端 alpha 恒为 0，消失如融化而非切断
+  // 尾端空间淡出与时间淡出取小，最旧端 alpha 恒为 0，消失如融化而非切断。
+  // Catmull-Rom 中点细分：快速大幅转向时每 tick 仅一点、折角尖锐——相邻段中点插入
+  // （(−P0+9P1+9P2−P3)/16，过原采样点）抹平折线感
   private drawPlaneTrail(b: MeshBatch, view: RenderView) {
     const trail = view.planeTrail
     const n = trail.count
     if (n === 0) return
-    const m = n + 1
-    if (this.trailPts.length < m * 2) {
-      this.trailPts = new Float32Array(m * 2)
-      this.trailFade = new Float32Array(m)
+    // 可见窗：两种淡出均随 k 单调不降，裁去头部 alpha≈0 的点（免无效 tessellate）
+    let s = 0
+    while (
+      s < n &&
+      Math.min(fadeRetention(trail.time, trail.tt[s], PLANE_TRAIL_FADE), tailFade(s, PLANE_TRAIL_TAIL_SEGS)) <= VISIBLE_ALPHA
+    ) s++
+    const v = n - s + 1 // 可见采样点 + 追加的飞机位点
+    if (v < 2) return
+    if (this.trailPts.length < v * 2) {
+      this.trailPts = new Float32Array(v * 2)
+      this.trailFade = new Float32Array(v)
+      this.trailSmooth = new Float32Array((v * 2 - 1) * 2)
+      this.trailSmoothFade = new Float32Array(v * 2 - 1)
     }
     const pts = this.trailPts
     const fade = this.trailFade
-    let any = false
-    // 批量遍历：快照数组即 Trail 迭代序（worker 已按回绕序导出），免 xAt/yAt/tAt 取模
-    for (let k = 0; k < n; k++) {
-      pts[k * 2] = trail.tx[k]
-      pts[k * 2 + 1] = trail.ty[k]
-      const f = Math.min(fadeRetention(trail.time, trail.tt[k], PLANE_TRAIL_FADE), tailFade(k, PLANE_TRAIL_TAIL_SEGS))
-      fade[k] = 0.5 * f
-      if (f > VISIBLE_ALPHA) any = true
+    for (let k = 0; k < n - s; k++) {
+      const j = s + k
+      pts[k * 2] = trail.tx[j]
+      pts[k * 2 + 1] = trail.ty[j]
+      fade[k] = 0.5 * Math.min(fadeRetention(trail.time, trail.tt[j], PLANE_TRAIL_FADE), tailFade(j, PLANE_TRAIL_TAIL_SEGS))
     }
-    if (!any) return
     const p = view.plane
-    pts[n * 2] = p.x
-    pts[n * 2 + 1] = p.y
-    fade[n] = fade[n - 1]
-    b.polylineFade(pts, m * 2, PLANE_TRAIL_WIDTH, TRAIL_INK[0], TRAIL_INK[1], TRAIL_INK[2], fade)
+    pts[(v - 1) * 2] = p.x
+    pts[(v - 1) * 2 + 1] = p.y
+    fade[v - 1] = fade[v - 2]
+    const m = v * 2 - 1
+    if (m > POLYLINE_PTS_MAX) {
+      // 防御：细分超暂存区则回落原折线（可见窗上限下理论不可达）
+      b.polylineFade(pts, v * 2, PLANE_TRAIL_WIDTH, TRAIL_INK[0], TRAIL_INK[1], TRAIL_INK[2], fade)
+      return
+    }
+    const out = this.trailSmooth
+    const outF = this.trailSmoothFade
+    let w = 0
+    for (let k = 0; k < v; k++) {
+      out[w * 2] = pts[k * 2]
+      out[w * 2 + 1] = pts[k * 2 + 1]
+      outF[w] = fade[k]
+      w++
+      if (k < v - 1) {
+        const k0 = k > 0 ? k - 1 : 0
+        const k3 = k + 2 < v ? k + 2 : v - 1
+        out[w * 2] = (-pts[k0 * 2] + pts[k * 2] * 9 + pts[(k + 1) * 2] * 9 - pts[k3 * 2]) / 16
+        out[w * 2 + 1] = (-pts[k0 * 2 + 1] + pts[k * 2 + 1] * 9 + pts[(k + 1) * 2 + 1] * 9 - pts[k3 * 2 + 1]) / 16
+        outF[w] = (fade[k] + fade[k + 1]) * 0.5
+        w++
+      }
+    }
+    b.polylineFade(out, m * 2, PLANE_TRAIL_WIDTH, TRAIL_INK[0], TRAIL_INK[1], TRAIL_INK[2], outF)
   }
 
   private planeWorld = new Float32Array(8)

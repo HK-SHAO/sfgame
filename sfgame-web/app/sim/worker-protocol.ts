@@ -104,10 +104,13 @@ export interface CloudsView {
   seed: Float32Array
 }
 
-// 气球视图：x/y = 风摆后当前位置（锚点+偏移），主线程 diff alive 翻转触发爆反馈
+// 气球视图：x/y = 风摆后当前位置（锚点+偏移），ax/ay = 锚点（细绳延长线指向的隐形系留点），
+// 主线程 diff alive 翻转触发爆反馈
 export interface BalloonView {
   x: number
   y: number
+  ax: number
+  ay: number
   r: number
   alive: boolean
   poppedAt: number

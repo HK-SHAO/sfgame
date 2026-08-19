@@ -818,12 +818,34 @@ pub fn b_tracers(count : Int, w : Double, head_r : Double) -> Unit {
       continue
     }
     if np >= 2 {
+      // Catmull-Rom 中点细分：高速转向时每 tick 仅一点、折角尖锐，相邻段中点插入（过原采样点）抹平；
+      // 2np−1 ≤ 49 点在暂存区内（pts_cap/2 = 1024）
+      let mut m = 0
       for k in 0..<np {
-        pts_buf[k * 2] = tracer_buf[off + 5 + k * 3]
-        pts_buf[k * 2 + 1] = tracer_buf[off + 6 + k * 3]
-        fade_buf[k] = tracer_buf[off + 7 + k * 3]
+        if k > 0 {
+          let k0 = if k >= 2 { k - 2 } else { 0 }
+          let k3 = if k + 1 < np { k + 1 } else { np - 1 }
+          let p0x = tracer_buf[off + 5 + k0 * 3].to_double()
+          let p0y = tracer_buf[off + 6 + k0 * 3].to_double()
+          let p1x = tracer_buf[off + 5 + (k - 1) * 3].to_double()
+          let p1y = tracer_buf[off + 6 + (k - 1) * 3].to_double()
+          let p2x = tracer_buf[off + 5 + k * 3].to_double()
+          let p2y = tracer_buf[off + 6 + k * 3].to_double()
+          let p3x = tracer_buf[off + 5 + k3 * 3].to_double()
+          let p3y = tracer_buf[off + 6 + k3 * 3].to_double()
+          pts_buf[m * 2] = Float::from_double((-p0x + p1x * 9.0 + p2x * 9.0 - p3x) / 16.0)
+          pts_buf[m * 2 + 1] = Float::from_double((-p0y + p1y * 9.0 + p2y * 9.0 - p3y) / 16.0)
+          let f1 = tracer_buf[off + 7 + (k - 1) * 3].to_double()
+          let f2 = tracer_buf[off + 7 + k * 3].to_double()
+          fade_buf[m] = Float::from_double((f1 + f2) * 0.5)
+          m = m + 1
+        }
+        pts_buf[m * 2] = tracer_buf[off + 5 + k * 3]
+        pts_buf[m * 2 + 1] = tracer_buf[off + 6 + k * 3]
+        fade_buf[m] = tracer_buf[off + 7 + k * 3]
+        m = m + 1
       }
-      miter(np * 2, w, r, g, bl, 0.0, true)
+      miter(m * 2, w, r, g, bl, 0.0, true)
     }
     let hx = tracer_buf[off + 5 + (np - 1) * 3].to_double()
     let hy = tracer_buf[off + 6 + (np - 1) * 3].to_double()

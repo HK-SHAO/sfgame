@@ -9,7 +9,7 @@ import { levelFromJson } from '../game/level-format.ts'
 import { resolveLevel, levelSeed } from '../game/levels.ts'
 import { Tracers, TRAIL_LEN } from './particles.ts'
 import { Clouds } from './clouds.ts'
-import { PLANE_TRAIL_FADE, Trail } from './trail.ts'
+import { PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS, PLANE_TRAIL_SAMPLE, Trail } from './trail.ts'
 import { buildWindProbes, isLanding, sampleWind } from '../core/wind.ts'
 import { FLUID_MARGIN } from './terrain.ts'
 import { totalPenaltySeconds } from '../game/timer.ts'
@@ -17,9 +17,6 @@ import type { Source } from '../game/types.ts'
 import type { SimRequest, SimEvent, FrameSnapshot, PlaneTrailView, SimViews } from './worker-protocol.ts'
 import { TRACER_COUNT } from './worker-protocol.ts'
 
-const PLANE_TRAIL_MAX_SPEED = 30
-const PLANE_TRAIL_SAMPLE = 0.3
-const PLANE_TRAIL_MAX_POINTS = Math.ceil((PLANE_TRAIL_MAX_SPEED * PLANE_TRAIL_FADE) / PLANE_TRAIL_SAMPLE)
 // 落地音节流（墙钟）：连续落地不叠音（同原 controller 逻辑）
 const LAND_SOUND_MIN_INTERVAL = 150
 

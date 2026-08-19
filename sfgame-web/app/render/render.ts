@@ -1,5 +1,9 @@
 import { MeshBatch, VERTEX_STRIDE } from './batch.ts'
-import { GlRenderer } from './gl.ts'
+import { GlRenderer, TRACER_RIBBON_SECTIONS, TRAIL_RIBBON_SECTIONS } from './gl.ts'
+import {
+  INSTANCE_FLOATS, POINT_BYTES, TRACER_ROW_BYTES, TRACER_TEX_ROWS, TRAIL_ROW_BYTES, TRAIL_RIBBON_MAX_POINTS,
+  packPoint,
+} from './ribbons.ts'
 import type { EngineHandle } from '../wasm/engine.ts'
 import { CLOUD_COUNT } from '../sim/clouds.ts'
 import { fillCloudVerts } from './cloud-batch.ts'
@@ -93,8 +97,9 @@ export const balloonColor = (i: number): RGB => BALLOON_COLORS[i % BALLOON_COLOR
 // 系留细节（物理驱动无假动画）：锚点−球心混入重力下垂定倾角（摆动时朝锚点微倾、静息竖直），
 // 绳刚性系在球底沿身轴伸出，与球同摆零相对位移
 const BALLOON_STRING_DROP = 0.4 // 倾角方向的重力下垂混入量（半径分数）
-const BALLOON_STRING_LEN = 0.8 // 绳长（半径分数），尾端渐隐
+const BALLOON_STRING_LEN = 0.8 // 绳长（半径分数）
 const BALLOON_STRING_WIDTH = 0.16 // 绳线宽（世界单位）
+const BALLOON_STRING_ALPHA = 0.42 // 绳实色透明度（无渐变）
 const BALLOON_TILT_K = 0.6 // 倾角 = 绳偏角×系数
 const BALLOON_TILT_MAX = 0.3 // 倾角上限（弧度）
 // gate 未揭示时的幽灵提示透明度与揭示弹入时长（sim 钟，暂停同步冻结）
@@ -105,6 +110,9 @@ const TRACER_LINE_WIDTH = 0.3
 const TRACER_HEAD_RADIUS = 0.3
 const PLANE_TRAIL_TAIL_SEGS = 8
 const PLANE_TRAIL_WIDTH = 0.36
+// ribbon 宽度锥化（尾端收窄比例）：示踪短轨迹明显锥化更轻盈，飞机拖尾墨线微锥保稳重
+const TRACER_RIBBON_TAPER = 0.55
+const PLANE_TRAIL_RIBBON_TAPER = 0.3
 // 折线单次调用点数上限 = 内核暂存区 pts_cap/2（moon/batch.mbt）；超限回落原折线不越界
 const POLYLINE_PTS_MAX = 1024
 const SOURCE_POP_RATE = 9
@@ -152,6 +160,11 @@ export class Renderer {
   private revealStart = -Infinity
   // 云顶点批（pos2+uv2+alpha+seed × 6 顶点/云）：形状全在片元，宿主只发四边形；容量随 CLOUD_COUNT 单源
   private cloudBuf = new Float32Array(CLOUD_COUNT * 6 * 6)
+  // ribbon scratch：点纹理打包缓冲 + 实例属性（生命周期内恒定，每帧零分配）
+  private tracerTexData = new Uint8Array(TRACER_ROW_BYTES * TRACER_TEX_ROWS)
+  private tracerInst = new Float32Array(TRACER_COUNT * INSTANCE_FLOATS)
+  private trailTexData = new Uint8Array(TRAIL_ROW_BYTES)
+  private trailInst = new Float32Array(INSTANCE_FLOATS)
   lastVertexCount = 0
   lastUploadBytes = 0
 
@@ -248,16 +261,30 @@ export class Renderer {
     // 四分量比较是"未来加相机"的挂点，非每帧视域剔除
     this.drawTerrainPass(gl, b, view.terrain, viewL, viewT, viewR, viewB, now)
     const reveal = this.reveal(now)
+    const ribbons = gl.ribbonsReady
 
     b.reset()
     // 遮挡契约（远→近）：天空+太阳光晕烘焙进背景纹理（一次不透明 blit 最底）→ 气流粒子与轨迹 →
     // 太阳盘面 → 气球（云与地形遮它）→ 云（独立 GLSL 趟：遮粒子与日芒）→ 地形固体填充（云被山体精确遮挡）→ 旗杆 →
-    // 旗面/套筒/抵达圆 → 固定源/源/风扇 → 飞机拖尾与飞机（画面顶层，不被地形遮挡）→ 气球爆彩纸 → 按压指示
-    this.drawTracers(b, view)
+    // 旗面/套筒/抵达圆 → 固定源/源/风扇 → 飞机拖尾与飞机（画面顶层，不被地形遮挡）→ 气球爆彩纸 → 按压指示。
+    // ribbon 路径把示踪/拖尾从批里拆出独立实例化程序：示踪插在 pass1 批之前、拖尾夹在 pass2 两批之间
+    if (!ribbons) this.drawTracers(b, view)
     this.drawSun(b, now)
     this.drawBalloons(b, view)
     const pass1 = b.count
-    gl.draw(b, viewL, viewT, viewR, viewB, reveal)
+    let ribbonBytes = 0
+    let ribbonVerts = 0
+    let tracerRows = 0
+    if (ribbons) {
+      tracerRows = this.fillTracerRibbons(gl, view)
+      ribbonBytes += TRACER_ROW_BYTES * TRACER_TEX_ROWS + tracerRows * INSTANCE_FLOATS * 4
+      gl.beginFrame(viewL, viewT, viewR, viewB)
+      gl.drawTracerLines(viewL, viewT, viewR, viewB, reveal, TRACER_LINE_WIDTH, TRACER_RIBBON_TAPER)
+      gl.drawTracerHeads(viewL, viewT, viewR, viewB, reveal, TRACER_HEAD_RADIUS)
+      gl.drawBatch(b, viewL, viewT, viewR, viewB, reveal)
+    } else {
+      gl.draw(b, viewL, viewT, viewR, viewB, reveal)
+    }
     gl.drawClouds(this.cloudBuf, this.fillClouds(view.clouds), viewL, viewT, viewR, viewB, view.time, reveal)
     gl.drawTerrain(this.terrainCount, viewL, viewT, viewR, viewB, reveal)
     b.reset()
@@ -266,6 +293,25 @@ export class Renderer {
     this.drawFixedSources(b, view)
     this.drawSources(b, view, press, now)
     this.drawFans(b, view)
+    let trailOn = false
+    if (ribbons) {
+      const pass2a = b.count
+      gl.drawBatch(b, viewL, viewT, viewR, viewB, reveal)
+      b.reset()
+      trailOn = this.fillTrailRibbon(gl, view)
+      if (trailOn) {
+        ribbonBytes += TRAIL_ROW_BYTES + INSTANCE_FLOATS * 4
+        gl.drawTrailLine(viewL, viewT, viewR, viewB, reveal, PLANE_TRAIL_WIDTH, PLANE_TRAIL_RIBBON_TAPER)
+      }
+      this.drawPlane(b, view)
+      this.drawBursts(b, view)
+      if (press && press.kind === 'place') this.drawPress(b, press, now)
+      ribbonVerts = tracerRows * (TRACER_RIBBON_SECTIONS * 2 + 4) + (trailOn ? TRAIL_RIBBON_SECTIONS * 2 : 0)
+      this.lastVertexCount = pass1 + pass2a + b.count + this.terrainCount + ribbonVerts
+      this.lastUploadBytes = (pass1 + pass2a + b.count) * VERTEX_STRIDE * 4 + ribbonBytes
+      gl.drawBatch(b, viewL, viewT, viewR, viewB, reveal)
+      return
+    }
     this.drawPlaneTrail(b, view)
     this.drawPlane(b, view)
     this.drawBursts(b, view)
@@ -458,8 +504,6 @@ export class Renderer {
 
   // 气球（锚定障碍）：椭圆球体 + 高光 + 系留细绳；位置已含风摆偏移（物理驱动，无假动画）。
   // 爆后不画（彩纸接管消失瞬间）；爆反馈由 controller diff 快照触发
-  private stringPts = new Float32Array(4)
-  private stringFade = new Float32Array(2)
 
   private drawBalloons(b: MeshBatch, view: RenderView) {
     const list = view.balloons
@@ -488,18 +532,14 @@ export class Renderer {
       const hx = -rx * 0.32
       const hy = -ry * 0.38
       b.disc(bl.x + hx * cos - hy * sin, bl.y + hx * sin + hy * cos, rx * 0.2, ry * 0.28, rot - 0.5, 12, ...PAPER, 0.5)
-      // 细绳：刚性系在球底（身轴末端），沿身轴绷直伸出随球同摆，自上而下渐隐
+      // 细绳：刚性系在球底（身轴末端），沿身轴绷直伸出随球同摆，实色单段无渐变
       const kx = bl.x - sin * ry * 0.94
       const ky = bl.y + cos * ry * 0.94
-      const pts = this.stringPts
-      pts[0] = kx
-      pts[1] = ky
-      pts[2] = kx - sin * bl.r * BALLOON_STRING_LEN
-      pts[3] = ky + cos * bl.r * BALLOON_STRING_LEN
-      const fade = this.stringFade
-      fade[0] = 0.42
-      fade[1] = 0
-      b.polylineFade(pts, 4, BALLOON_STRING_WIDTH, INK_DARK[0], INK_DARK[1], INK_DARK[2], fade)
+      b.stroke(
+        kx, ky,
+        kx - sin * bl.r * BALLOON_STRING_LEN, ky + cos * bl.r * BALLOON_STRING_LEN,
+        BALLOON_STRING_WIDTH, INK_DARK[0], INK_DARK[1], INK_DARK[2], BALLOON_STRING_ALPHA,
+      )
     }
   }
 
@@ -692,6 +732,70 @@ export class Renderer {
     b.tracers(m, TRACER_LINE_WIDTH, TRACER_HEAD_RADIUS)
   }
 
+  // ribbon 路径示踪数据组装（drawTracers 的打包镜像）：per-point 只存时间淡出×尾段渐变（8bit），
+  // 包络/阵风/线宽透明度折入实例 alphaScale（float 无量化损失）；返回可见行数
+  private fillTracerRibbons(gl: GlRenderer, view: RenderView): number {
+    const v = view.views
+    if (!v) {
+      gl.updateTracerRibbons(this.tracerTexData, this.tracerInst, 0)
+      return 0
+    }
+    const { tracerX, tracerY, life, maxLife, trailX, trailY, trailT, trailN } = v
+    const t = view.terrain
+    const air = Renderer.tmpAir
+    const amb = view.ambient
+    const tex = this.tracerTexData
+    const inst = this.tracerInst
+    let m = 0
+    for (let i = 0; i < TRACER_COUNT; i++) {
+      const age = maxLife[i] - life[i]
+      const env = Math.min(1, age / TRACER_FADE_IN, life[i] / TRACER_FADE_OUT)
+      if (env <= VISIBLE_ALPHA) continue
+      const temp =
+        bilinearSample(
+          v.u, v.v, v.t, v.fxU, v.fxV, t.nx, t.ny, t.cell, t.originX, t.originY,
+          amb.x, amb.y, tracerX[i], tracerY[i], air,
+        ) + amb.t
+      const sp2 = air.x * air.x + air.y * air.y
+      const u = Math.tanh(Math.abs(temp) / AIR_SOFT)
+      const to = temp >= 0 ? HOT : COLD
+      const cr = mix(AIR_AMBIENT[0], to[0], u)
+      const cg = mix(AIR_AMBIENT[1], to[1], u)
+      const cb = mix(AIR_AMBIENT[2], to[2], u)
+      const headAlpha = mix(HEAD_ALPHA_AMBIENT, HEAD_ALPHA_STRONG, u) * env
+      const lineAlpha = mix(LINE_ALPHA_AMBIENT, LINE_ALPHA_COLORED, u)
+      const gust = GUST_BASE + GUST_BOOST * Math.min(1, Math.sqrt(sp2) / GUST_FULL_SPEED)
+
+      const rowBase = m * TRACER_ROW_BYTES
+      let np = 0
+      const n = Math.min(trailN[i], TRAIL_LEN)
+      if (n > 0) {
+        const base = i * TRAIL_LEN
+        for (let k = 0; k < n; k++) {
+          const fade = fadeRetention(view.time, trailT[base + k], TRAIL_FADE_T) * tailFade(k, TRACER_TAIL_SEGS)
+          packPoint(tex, rowBase + np * POINT_BYTES, trailX[base + k], trailY[base + k], fade)
+          np++
+        }
+      }
+      // 头点 alpha=0：线带恰在头心淡尽，头圆盘独享混合（同回落路径语义）
+      packPoint(tex, rowBase + np * POINT_BYTES, tracerX[i], tracerY[i], 0)
+      np++
+
+      const io = m * INSTANCE_FLOATS
+      inst[io] = m
+      inst[io + 1] = np
+      inst[io + 2] = env * gust * lineAlpha
+      inst[io + 3] = headAlpha
+      inst[io + 4] = cr
+      inst[io + 5] = cg
+      inst[io + 6] = cb
+      inst[io + 7] = 0
+      m++
+    }
+    gl.updateTracerRibbons(tex, inst, m)
+    return m
+  }
+
   // 拖尾scratch：可见窗原点 + 细分点两套缓冲，生命周期内只增不缩，每帧零分配
   private trailPts = new Float32Array(0)
   private trailFade = new Float32Array(0)
@@ -756,6 +860,41 @@ export class Renderer {
       }
     }
     b.polylineFade(out, m * 2, PLANE_TRAIL_WIDTH, TRAIL_INK[0], TRAIL_INK[1], TRAIL_INK[2], outF)
+  }
+
+  // ribbon 路径拖尾组装（drawPlaneTrail 的打包镜像）：可见窗扫描同口径，fade 公式同源；
+  // 无可见点返回 false（draw 不拉实例）
+  private fillTrailRibbon(gl: GlRenderer, view: RenderView): boolean {
+    const trail = view.planeTrail
+    const n = trail.count
+    if (n === 0) return false
+    let s = 0
+    while (
+      s < n &&
+      Math.min(fadeRetention(trail.time, trail.tt[s], PLANE_TRAIL_FADE), tailFade(s, PLANE_TRAIL_TAIL_SEGS)) <= VISIBLE_ALPHA
+    ) s++
+    const v = n - s + 1 // 可见采样点 + 追加的飞机位点
+    if (v < 2 || v > TRAIL_RIBBON_MAX_POINTS) return false
+    const tex = this.trailTexData
+    const fade = (j: number) =>
+      0.5 * Math.min(fadeRetention(trail.time, trail.tt[j], PLANE_TRAIL_FADE), tailFade(j, PLANE_TRAIL_TAIL_SEGS))
+    for (let k = 0; k < n - s; k++) {
+      const j = s + k
+      packPoint(tex, k * POINT_BYTES, trail.tx[j], trail.ty[j], fade(j))
+    }
+    const p = view.plane
+    packPoint(tex, (v - 1) * POINT_BYTES, p.x, p.y, fade(n - 1))
+    const inst = this.trailInst
+    inst[0] = 0
+    inst[1] = v
+    inst[2] = 1
+    inst[3] = 0
+    inst[4] = TRAIL_INK[0]
+    inst[5] = TRAIL_INK[1]
+    inst[6] = TRAIL_INK[2]
+    inst[7] = 0
+    gl.updateTrailRibbon(tex, inst)
+    return true
   }
 
   private planeWorld = new Float32Array(8)

@@ -1,4 +1,7 @@
 import { MeshBatch, VERTEX_STRIDE } from './batch.ts'
+import {
+  TRACER_TEX_COLS, TRACER_TEX_ROWS, TRAIL_TEX_COLS,
+} from './ribbons.ts'
 
 const VS = `
 attribute vec2 aPos;
@@ -83,6 +86,120 @@ void main() {
 }
 `
 
+// ribbon 程序：轨迹控制点打包成 RGBA8 点纹理（xy 各 16bit 定点 + alpha 8bit），
+// 每条轨迹一个实例：顶点着色器取 4 邻点做 Catmull-Rom 求值与切向展开成带——
+// 曲线求值密度与 tick 采样率解耦（高速转向天然平滑），CPU 零 tessellate、上传量降一个数量级。
+// 头点圆盘同程序另一模式（quad + 片元圆 SDF 软边）。与云程序同哲学：形状进着色器、宿主只发最小数据
+const RIBBON_VS = `
+attribute vec2 aComb;
+attribute vec4 aInst0;
+attribute vec4 aInst1;
+uniform sampler2D uPts;
+uniform vec2 uTexel;
+// 跨阶段 uniform 精度须一致：VS 默认 highp、FS 无 highp 时 mediump，显式钉 mediump 免链接失败
+uniform mediump vec2 uMode;
+uniform vec2 uSize;
+uniform vec4 uView;
+varying float vAlpha;
+varying vec2 vC;
+varying vec3 vColor;
+vec2 ptAt(float row, float p) {
+  vec4 t = texture2D(uPts, vec2(p * 2.0 + 0.5, row + 0.5) * uTexel);
+  return vec2(
+    (t.r * 65280.0 + t.g * 255.0) * (256.0 / 65535.0) - 64.0,
+    (t.b * 65280.0 + t.a * 255.0) * (256.0 / 65535.0) - 64.0);
+}
+float alphaAt(float row, float p) {
+  return texture2D(uPts, vec2(p * 2.0 + 1.5, row + 0.5) * uTexel).r;
+}
+vec2 crPos(vec2 p0, vec2 p1, vec2 p2, vec2 p3, float f) {
+  float f2 = f * f;
+  return 0.5 * (2.0 * p1 + (p2 - p0) * f
+    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f2
+    + (3.0 * p1 - p0 - 3.0 * p2 + p3) * f2 * f);
+}
+vec2 crTan(vec2 p0, vec2 p1, vec2 p2, vec2 p3, float f) {
+  return 0.5 * ((p2 - p0)
+    + 2.0 * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f
+    + 3.0 * (3.0 * p1 - p0 - 3.0 * p2 + p3) * f * f);
+}
+void main() {
+  float row = aInst0.x;
+  float n = aInst0.y;
+  vColor = aInst1.rgb;
+  vC = aComb;
+  if (uMode.x > 0.5) {
+    vec2 pos = ptAt(row, n - 1.0) + aComb * uSize.y;
+    vec2 t = (pos - uView.xy) / uView.zw;
+    gl_Position = vec4(t.x * 2.0 - 1.0, 1.0 - t.y * 2.0, 0.0, 1.0);
+    vAlpha = aInst0.w;
+    return;
+  }
+  if (n < 2.0) {
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    vAlpha = 0.0;
+    return;
+  }
+  float ft = aComb.x * (n - 1.0);
+  float k = floor(ft);
+  float f = ft - k;
+  float k2 = min(k + 1.0, n - 1.0);
+  vec2 p0 = ptAt(row, max(k - 1.0, 0.0));
+  vec2 p1 = ptAt(row, k);
+  vec2 p2 = ptAt(row, k2);
+  vec2 p3 = ptAt(row, min(k + 2.0, n - 1.0));
+  vec2 pos = crPos(p0, p1, p2, p3, f);
+  vec2 d = crTan(p0, p1, p2, p3, f);
+  float len = length(d);
+  vec2 nn = len > 1e-6 ? vec2(-d.y, d.x) / len : vec2(0.0, 1.0);
+  pos += nn * (uSize.x * (1.0 - uMode.y * (1.0 - aComb.x)) * 0.5) * aComb.y;
+  vec2 t = (pos - uView.xy) / uView.zw;
+  gl_Position = vec4(t.x * 2.0 - 1.0, 1.0 - t.y * 2.0, 0.0, 1.0);
+  vAlpha = mix(alphaAt(row, k), alphaAt(row, k2), f) * aInst0.z;
+}
+`
+
+const RIBBON_FS = `
+precision mediump float;
+uniform vec2 uMode;
+uniform float uReveal;
+varying float vAlpha;
+varying vec2 vC;
+varying vec3 vColor;
+void main() {
+  // 带模式：横向软边（abs(side)）；头点模式：圆 SDF 软边（length(corner)）
+  float edge = uMode.x > 0.5
+    ? smoothstep(1.0, 0.7, length(vC))
+    : 1.0 - smoothstep(0.55, 1.0, abs(vC.y));
+  float a = vAlpha * edge * uReveal;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(vColor, a);
+}
+`
+
+// ribbon 条带横截面数（静态 comb）：示踪短轨迹 40、飞机拖尾长轨迹 160；
+// 着色器曲线求值与采样率解耦，截面数只决定视觉平滑度上限
+export const TRACER_RIBBON_SECTIONS = 40
+export const TRAIL_RIBBON_SECTIONS = 160
+
+interface AngleInstancedArrays {
+  vertexAttribDivisorANGLE(index: number, divisor: number): void
+  drawArraysInstancedANGLE(mode: number, first: number, count: number, primcount: number): void
+}
+
+interface RibbonProgram {
+  program: WebGLProgram
+  aComb: number
+  aInst0: number
+  aInst1: number
+  uPts: WebGLUniformLocation | null
+  uTexel: WebGLUniformLocation | null
+  uMode: WebGLUniformLocation | null
+  uSize: WebGLUniformLocation | null
+  uView: WebGLUniformLocation | null
+  uReveal: WebGLUniformLocation | null
+}
+
 interface TexProgram {
   program: WebGLProgram
   aPos: number
@@ -119,9 +236,22 @@ export class GlRenderer {
   private bgFbo: WebGLFramebuffer | null = null
   private uploadedBytes = 0
   private lost = false
+  private ribbon: RibbonProgram | null = null
+  private ribbonExt: AngleInstancedArrays | null = null
+  private combTracer: WebGLBuffer | null = null
+  private combTrail: WebGLBuffer | null = null
+  private combHead: WebGLBuffer | null = null
+  private ribbonInst: WebGLBuffer | null = null
+  private tracerTex: WebGLTexture | null = null
+  private trailTex: WebGLTexture | null = null
+  private tracerRows = 0
   bgStale = false
   get bgReady(): boolean {
     return this.bgTexture !== null
+  }
+  // ribbon 能力 = instancing 扩展 + 顶点纹理单元 + 程序链接三者齐备；缺失回落 WASM 批路径
+  get ribbonsReady(): boolean {
+    return this.ribbon !== null && this.ribbonExt !== null
   }
 
   private constructor(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
@@ -175,6 +305,13 @@ export class GlRenderer {
     if (this.terrainBuffer) gl.deleteBuffer(this.terrainBuffer)
     if (this.bgTexture) gl.deleteTexture(this.bgTexture)
     if (this.bgFbo) gl.deleteFramebuffer(this.bgFbo)
+    if (this.ribbon) gl.deleteProgram(this.ribbon.program)
+    if (this.combTracer) gl.deleteBuffer(this.combTracer)
+    if (this.combTrail) gl.deleteBuffer(this.combTrail)
+    if (this.combHead) gl.deleteBuffer(this.combHead)
+    if (this.ribbonInst) gl.deleteBuffer(this.ribbonInst)
+    if (this.tracerTex) gl.deleteTexture(this.tracerTex)
+    if (this.trailTex) gl.deleteTexture(this.trailTex)
     this.program = null
     this.buffer = null
     this.tex = null
@@ -184,6 +321,14 @@ export class GlRenderer {
     this.terrainBuffer = null
     this.bgTexture = null
     this.bgFbo = null
+    this.ribbon = null
+    this.ribbonExt = null
+    this.combTracer = null
+    this.combTrail = null
+    this.combHead = null
+    this.ribbonInst = null
+    this.tracerTex = null
+    this.trailTex = null
     this.uploadedBytes = 0
   }
 
@@ -250,9 +395,93 @@ export class GlRenderer {
     this.cloudBuffer = gl.createBuffer()
     this.terrainBuffer = gl.createBuffer()
 
+    this.initRibbons(gl)
+
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.BLEND)
     return true
+  }
+
+  // ribbon 资源（非致命：任一环节缺失 ribbonsReady=false，宿主回落 WASM 批路径）。
+  // 属性位钉死 0/1/2：aComb 占 0 兼容旧 GLES 驱动（attribute 0 必须使能），
+  // 实例属性 divisor 是全局态——绘制尾部必须归零，否则污染后续批程序
+  private initRibbons(gl: WebGLRenderingContext) {
+    const ext = gl.getExtension('ANGLE_instanced_arrays') as AngleInstancedArrays | null
+    if (!ext || (gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) as number) < 1) return
+    const rvs = this.compile(gl.VERTEX_SHADER, RIBBON_VS)
+    const rfs = this.compile(gl.FRAGMENT_SHADER, RIBBON_FS)
+    if (!rvs || !rfs) {
+      if (rvs) gl.deleteShader(rvs)
+      if (rfs) gl.deleteShader(rfs)
+      return
+    }
+    const program = gl.createProgram()
+    if (program) {
+      gl.bindAttribLocation(program, 0, 'aComb')
+      gl.bindAttribLocation(program, 1, 'aInst0')
+      gl.bindAttribLocation(program, 2, 'aInst1')
+      gl.attachShader(program, rvs)
+      gl.attachShader(program, rfs)
+      gl.linkProgram(program)
+    }
+    gl.deleteShader(rvs)
+    gl.deleteShader(rfs)
+    if (!program || !gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      if (program) gl.deleteProgram(program)
+      return
+    }
+    this.ribbon = {
+      program,
+      aComb: gl.getAttribLocation(program, 'aComb'),
+      aInst0: gl.getAttribLocation(program, 'aInst0'),
+      aInst1: gl.getAttribLocation(program, 'aInst1'),
+      uPts: gl.getUniformLocation(program, 'uPts'),
+      uTexel: gl.getUniformLocation(program, 'uTexel'),
+      uMode: gl.getUniformLocation(program, 'uMode'),
+      uSize: gl.getUniformLocation(program, 'uSize'),
+      uView: gl.getUniformLocation(program, 'uView'),
+      uReveal: gl.getUniformLocation(program, 'uReveal'),
+    }
+    this.ribbonExt = ext
+    // comb：(t, side) 交替的三角带；头点 quad 角点复用同属性（head 模式下解释为角坐标）
+    this.combTracer = gl.createBuffer()
+    this.combTrail = gl.createBuffer()
+    this.combHead = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.combTracer)
+    gl.bufferData(gl.ARRAY_BUFFER, GlRenderer.ribbonComb(TRACER_RIBBON_SECTIONS), gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.combTrail)
+    gl.bufferData(gl.ARRAY_BUFFER, GlRenderer.ribbonComb(TRAIL_RIBBON_SECTIONS), gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.combHead)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+    this.ribbonInst = gl.createBuffer()
+    // NPOT 纹理：CLAMP_TO_EDGE + NEAREST + 无 mipmap（WebGL1 NPOT 约束内）；容量一次分配，每帧 sub 覆写
+    this.tracerTex = GlRenderer.allocPtsTex(gl, TRACER_TEX_COLS, TRACER_TEX_ROWS)
+    this.trailTex = GlRenderer.allocPtsTex(gl, TRAIL_TEX_COLS, 1)
+  }
+
+  private static ribbonComb(sections: number): Float32Array {
+    const a = new Float32Array(sections * 4)
+    for (let i = 0; i < sections; i++) {
+      const t = i / (sections - 1)
+      a[i * 4] = t
+      a[i * 4 + 1] = -1
+      a[i * 4 + 2] = t
+      a[i * 4 + 3] = 1
+    }
+    return a
+  }
+
+  private static allocPtsTex(gl: WebGLRenderingContext, w: number, h: number): WebGLTexture | null {
+    const tex = gl.createTexture()
+    if (!tex) return null
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    return tex
   }
 
   private link(vs: WebGLShader, fs: WebGLShader): WebGLProgram | null {
@@ -392,9 +621,9 @@ export class GlRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, count)
   }
 
-  // 两趟：不透明背景先画（平铺 GPU 全屏混合开销大）；blend 每帧幂等重设——resize 会重置上下文状态
-  draw(batch: MeshBatch, viewL: number, viewT: number, viewR: number, viewB: number, reveal: number) {
-    if (this.lost || !this.program || !this.buffer) return
+  // 帧底：viewport + 背景 blit（或清屏）+ 幂等开混合。ribbon 与批绘制都依赖此后的 blend 态
+  beginFrame(viewL: number, viewT: number, viewR: number, viewB: number) {
+    if (this.lost) return
     const gl = this.gl
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
 
@@ -409,23 +638,28 @@ export class GlRenderer {
       q[20] = viewL; q[21] = viewB; q[22] = 0; q[23] = 0
       gl.bindBuffer(gl.ARRAY_BUFFER, this.texBuffer)
       gl.bufferData(gl.ARRAY_BUFFER, q, gl.STREAM_DRAW)
-      gl.useProgram(this.tex.program)
-      gl.uniform4f(this.tex.uView, viewL, viewT, viewR - viewL, viewB - viewT)
+      gl.useProgram(this.tex!.program)
+      gl.uniform4f(this.tex!.uView, viewL, viewT, viewR - viewL, viewB - viewT)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, this.bgTexture)
-      gl.uniform1i(this.tex.uTex, 0)
-      gl.enableVertexAttribArray(this.tex.aPos)
-      gl.enableVertexAttribArray(this.tex.aUV)
-      gl.vertexAttribPointer(this.tex.aPos, 2, gl.FLOAT, false, 16, 0)
-      gl.vertexAttribPointer(this.tex.aUV, 2, gl.FLOAT, false, 16, 8)
+      gl.uniform1i(this.tex!.uTex, 0)
+      gl.enableVertexAttribArray(this.tex!.aPos)
+      gl.enableVertexAttribArray(this.tex!.aUV)
+      gl.vertexAttribPointer(this.tex!.aPos, 2, gl.FLOAT, false, 16, 0)
+      gl.vertexAttribPointer(this.tex!.aUV, 2, gl.FLOAT, false, 16, 8)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
     } else {
       this.clearScreen()
     }
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+  }
 
+  // 两趟：不透明背景先画（平铺 GPU 全屏混合开销大）；blend 由 beginFrame 幂等重设——resize 会重置上下文状态
+  draw(batch: MeshBatch, viewL: number, viewT: number, viewR: number, viewB: number, reveal: number) {
+    if (this.lost || !this.program || !this.buffer) return
+    this.beginFrame(viewL, viewT, viewR, viewB)
     if (batch.count > 0) {
-      gl.enable(gl.BLEND)
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       this.drawBatch(batch, viewL, viewT, viewR, viewB, reveal)
     }
   }
@@ -449,5 +683,101 @@ export class GlRenderer {
     gl.vertexAttribPointer(this.cloud.aPos, 2, gl.FLOAT, false, 24, 0)
     gl.vertexAttribPointer(this.cloud.aData, 4, gl.FLOAT, false, 24, 8)
     gl.drawArrays(gl.TRIANGLES, 0, verts)
+  }
+
+  // 示踪点纹理 + 实例属性上传（每帧一次）；rows = 可见粒子数
+  updateTracerRibbons(tex: Uint8Array, inst: Float32Array, rows: number) {
+    if (this.lost || !this.tracerTex || !this.ribbonInst || rows === 0) {
+      this.tracerRows = 0
+      return
+    }
+    const gl = this.gl
+    gl.bindTexture(gl.TEXTURE_2D, this.tracerTex)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TRACER_TEX_COLS, TRACER_TEX_ROWS, gl.RGBA, gl.UNSIGNED_BYTE, tex)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonInst)
+    gl.bufferData(gl.ARRAY_BUFFER, inst.subarray(0, rows * 8), gl.DYNAMIC_DRAW)
+    this.tracerRows = rows
+  }
+
+  // 飞机拖尾点纹理上传（单行，每帧一次）
+  updateTrailRibbon(tex: Uint8Array, inst: Float32Array) {
+    if (this.lost || !this.trailTex || !this.ribbonInst) return
+    const gl = this.gl
+    gl.bindTexture(gl.TEXTURE_2D, this.trailTex)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TRAIL_TEX_COLS, 1, gl.RGBA, gl.UNSIGNED_BYTE, tex)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonInst)
+    gl.bufferData(gl.ARRAY_BUFFER, inst.subarray(0, 8), gl.DYNAMIC_DRAW)
+  }
+
+  drawTracerLines(
+    viewL: number, viewT: number, viewR: number, viewB: number,
+    reveal: number, width: number, taper: number,
+  ) {
+    if (!this.combTracer || !this.tracerTex || this.tracerRows === 0) return
+    this.drawRibbon(
+      this.combTracer, TRACER_RIBBON_SECTIONS * 2, this.tracerTex, TRACER_TEX_COLS, TRACER_TEX_ROWS,
+      this.tracerRows, 0, width, taper, 0, viewL, viewT, viewR, viewB, reveal,
+    )
+  }
+
+  drawTracerHeads(
+    viewL: number, viewT: number, viewR: number, viewB: number,
+    reveal: number, headR: number,
+  ) {
+    if (!this.combHead || !this.tracerTex || this.tracerRows === 0) return
+    this.drawRibbon(
+      this.combHead, 4, this.tracerTex, TRACER_TEX_COLS, TRACER_TEX_ROWS,
+      this.tracerRows, 1, 0, 0, headR, viewL, viewT, viewR, viewB, reveal,
+    )
+  }
+
+  drawTrailLine(
+    viewL: number, viewT: number, viewR: number, viewB: number,
+    reveal: number, width: number, taper: number,
+  ) {
+    if (!this.combTrail || !this.trailTex) return
+    this.drawRibbon(
+      this.combTrail, TRAIL_RIBBON_SECTIONS * 2, this.trailTex, TRAIL_TEX_COLS, 1,
+      1, 0, width, taper, 0, viewL, viewT, viewR, viewB, reveal,
+    )
+  }
+
+  // 通用实例化 ribbon 绘制；尾部归零实例 divisor 与摘属性，防污染后续批程序
+  private drawRibbon(
+    comb: WebGLBuffer, verts: number, tex: WebGLTexture, texW: number, texH: number,
+    instances: number, mode: number, width: number, taper: number, headR: number,
+    viewL: number, viewT: number, viewR: number, viewB: number, reveal: number,
+  ) {
+    if (this.lost || !this.ribbon || !this.ribbonExt || instances === 0) return
+    const gl = this.gl
+    const rb = this.ribbon
+    const ext = this.ribbonExt
+    gl.useProgram(rb.program)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.uniform1i(rb.uPts, 0)
+    gl.uniform2f(rb.uTexel, 1 / texW, 1 / texH)
+    gl.uniform2f(rb.uMode, mode, taper)
+    gl.uniform2f(rb.uSize, width, headR)
+    gl.uniform4f(rb.uView, viewL, viewT, viewR - viewL, viewB - viewT)
+    gl.uniform1f(rb.uReveal, reveal)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonInst)
+    gl.enableVertexAttribArray(rb.aInst0)
+    gl.enableVertexAttribArray(rb.aInst1)
+    ext.vertexAttribDivisorANGLE(rb.aInst0, 1)
+    ext.vertexAttribDivisorANGLE(rb.aInst1, 1)
+    gl.vertexAttribPointer(rb.aInst0, 4, gl.FLOAT, false, 32, 0)
+    gl.vertexAttribPointer(rb.aInst1, 4, gl.FLOAT, false, 32, 16)
+    gl.bindBuffer(gl.ARRAY_BUFFER, comb)
+    gl.enableVertexAttribArray(rb.aComb)
+    gl.vertexAttribPointer(rb.aComb, 2, gl.FLOAT, false, 8, 0)
+    ext.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP, 0, verts, instances)
+    ext.vertexAttribDivisorANGLE(rb.aInst0, 0)
+    ext.vertexAttribDivisorANGLE(rb.aInst1, 0)
+    gl.disableVertexAttribArray(rb.aInst0)
+    gl.disableVertexAttribArray(rb.aInst1)
+    gl.disableVertexAttribArray(rb.aComb)
   }
 }

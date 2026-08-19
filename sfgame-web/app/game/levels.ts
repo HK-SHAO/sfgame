@@ -1,4 +1,5 @@
 import { levelFromJson, parseLevelText } from './level-format.ts'
+import { fnv1a } from './seed.ts'
 import type { LvValue } from './state.ts'
 import type { LevelDef, LevelJson } from './types.ts'
 // 关卡 JSON 经 ?raw 直读（vite 原生支持、随文件变更触发 HMR），解析在运行时统一走 parseLevelText——无需虚拟模块/构建插件
@@ -112,16 +113,6 @@ export function resolveLevel(lv: LvValue): LevelDef | undefined {
   }
 }
 
-// FNV-1a 32bit：文本 → u32。关卡内容 hash（progress 绑定）与装饰种子（云/粒子同关可复现）共用同一实现
-function fnv1a(text: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return h >>> 0
-}
-
 // 关卡内容 hash 的文本口径：JSON.parse → stringify 规范化——空白/缩进等纯格式改动不改变 hash，
 // 键序与数字往返（76 vs 76.0 同值）确定。口径曾为"文件原文"，本次变更使存量通关记录作废一次
 //（旧 hash 成孤儿）；此口径是进度身份，除非随协议升级窗口，不得再改
@@ -157,9 +148,4 @@ export const BUILTIN_LEVEL_HASHES: ReadonlySet<string> = new Set(BUILTIN_HASH_BY
 export function levelNo(id: string): number {
   const i = LEVELS.findIndex((l) => l.id === id)
   return i < 0 ? 0 : i + 1
-}
-
-// 装饰种子：slug 哈希 + 盐（云与粒子以不同盐派生，同关可复现、互不串号）
-export function levelSeed(id: string, salt = 0): number {
-  return (fnv1a(id) ^ salt) >>> 0
 }

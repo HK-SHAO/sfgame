@@ -145,10 +145,10 @@ export interface FrameSnapshot {
 
 // ---- 消息 ----
 
-// 主→worker。load 携带主线程已解析的关卡 json（内置关卡同样走此路径，worker 免二次校验）：
-// 内联 DIY 关卡无法用 id 重现（resolveLevel 只认内置 id），json 直达是唯一可靠来源
+// 主→worker。load 恒携带主线程已解析的关卡 json（内置/内联同走单路径，worker 不持关卡清单、免二次校验）：
+// 主线程是关卡内容唯一事实源，未来远程/社区关卡天然走此通道
 export type SimRequest =
-  | { t: 'load'; levelId: string; json?: LevelJson; unlimited?: boolean }
+  | { t: 'load'; json: LevelJson; unlimited?: boolean }
   | { t: 'tick'; dt: number }
   | { t: 'place'; x: number; y: number; kind: SourceKind; clientX: number; clientY: number }
   | { t: 'remove'; id: number }

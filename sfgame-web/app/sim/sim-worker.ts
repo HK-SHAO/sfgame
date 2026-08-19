@@ -6,7 +6,7 @@ import engineUrl from '../wasm/sfengine.wasm?url'
 import { bootEngine, createEngine, type EngineHandle } from '../wasm/engine.ts'
 import { LevelSimulation } from '../game/simulation.ts'
 import { levelFromJson } from '../game/level-format.ts'
-import { resolveLevel, levelSeed } from '../game/levels.ts'
+import { levelSeed } from '../game/seed.ts'
 import { Tracers, TRAIL_LEN } from './particles.ts'
 import { Clouds } from './clouds.ts'
 import { PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS, PLANE_TRAIL_SAMPLE, Trail } from './trail.ts'
@@ -83,8 +83,7 @@ self.addEventListener('message', (e: MessageEvent<SimRequest>) => {
 })
 
 function loadLevel(m: Extract<SimRequest, { t: 'load' }>) {
-  const level = m.json ? levelFromJson(m.json, true) : resolveLevel({ id: m.levelId })
-  if (!level) throw new Error(`sim worker: 关卡 ${m.levelId} 不可用`)
+  const level = levelFromJson(m.json, true)
   const world = level.world
   sim = new LevelSimulation(level, engine, { unlimited: m.unlimited ?? false })
   tracers = new Tracers(

@@ -105,7 +105,7 @@ export class GameController {
       secondaryTap: (w, cx, cy) => this.tryPlace(w.x, w.y, 'cold', cx, cy),
       denyAt: (kind, cx, cy) => this.deny(kind, cx, cy),
     })
-    this.send({ t: 'load', levelId: level.id, json: level.json, unlimited: this.devTools !== null })
+    this.send({ t: 'load', json: level.json, unlimited: this.devTools !== null })
   }
 
   start() {

@@ -11,7 +11,7 @@ import { Clouds } from '../app/sim/clouds.ts'
 import { Trail } from '../app/sim/trail.ts'
 import { buildWindProbes, sampleWind } from '../app/core/wind.ts'
 import { createEngine } from '../app/wasm/engine.ts'
-import { levelSeed } from '../app/game/levels.ts'
+import { levelSeed } from '../app/game/seed.ts'
 import { MeshBatch } from '../app/render/batch.ts'
 
 const file = process.argv[2] ?? 'levels/level-1.json'

@@ -51,10 +51,6 @@ test "b_terrain_field 拒绝非法参数" {
 ///|
 test "容量常量对齐宿主契约" {
   @test.assert_eq(b_capacity(), 262152)
-  @test.assert_eq(b_pts_cap(), 2048)
-  @test.assert_eq(b_fade_cap(), 1024)
-  @test.assert_eq(b_tracer_cap(), 400)
-  @test.assert_eq(b_tracer_stride(), 80)
   @test.assert_eq(b_terrain_field_cap(), grid_max_cells)
   @test.assert_eq(b_terrain_cap(), grid_terrain_verts)
 }

@@ -13,8 +13,8 @@ const MESSAGES: Record<UnsupportedReason, readonly string[]> = {
   ],
   webgl: [
     '此设备无法运行',
-    '画面渲染需要 WebGL',
-    '(Chrome 9+、Safari 8+、Firefox 4+)',
+    '画面渲染需要 WebGL 2',
+    '(Chrome 56+、Safari 15+、Firefox 51+)',
     '请升级浏览器或更换设备后重试。',
   ],
   fatal: ['游戏启动失败', '模拟引擎运行出错', '请刷新页面重试。'],

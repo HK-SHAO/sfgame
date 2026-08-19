@@ -27,7 +27,7 @@ test('stroke：线段展开为宽度正确的四边形，零长度无顶点', ()
   expect(b.count).toBe(6)
 })
 
-test('ring：闭环折线斜接拼接，带宽带半径正确、alpha 恒定（覆盖非淡变 miter 路径）', () => {
+test('ring：闭环折线斜接拼接，带宽带半径正确、alpha 恒定', () => {
   const b = new MeshBatch()
   b.ring(0, 0, 2, 2, 0, 32, 0.5, 1, 1, 1, 0.8)
   // 闭环 seg=32 → 32 段 × 6 顶点；miter 接头随角变锐外延，段多角钝后收敛到带宽内
@@ -39,14 +39,6 @@ test('ring：闭环折线斜接拼接，带宽带半径正确、alpha 恒定（�
     expect(d).toBeLessThanOrEqual(2.26)
     expect(a).toBeCloseTo(0.8, 5)
   }
-})
-
-test('polylineFade：逐顶点 alpha 随数组生效', () => {
-  const b = new MeshBatch()
-  b.polylineFade(new Float32Array([0, 0, 2, 0]), 4, 0.5, 1, 0, 0, new Float32Array([0.25, 0.75]))
-  expect(b.count).toBe(6)
-  expect(vertex(b, 0)[5]).toBeCloseTo(0.25, 5)
-  expect(vertex(b, 1)[5]).toBeCloseTo(0.75, 5)
 })
 
 test('terrainBake：marching squares 固体填充——等值线精确切割、全固格深度色、空气格跳过', () => {
@@ -109,67 +101,6 @@ test('terrainBake 对齐烘焙场：格心锚点（gridAnchor）下等值线与�
   let minY = Infinity
   for (let k = 0; k < n; k++) minY = Math.min(minY, b.terrainData[k * VERTEX_STRIDE + 1])
   expect(minY).toBeCloseTo(10, 5)
-})
-
-// 与内核同法的 Catmull-Rom 中点细分（(−P0+9P1+9P2−P3)/16，邻居钳制）：等价性对照用
-function subdivide(xs: number[], ys: number[], fs: number[]): { pts: number[]; fades: number[] } {
-  const n = xs.length
-  const pts: number[] = []
-  const fades: number[] = []
-  for (let k = 0; k < n; k++) {
-    if (k > 0) {
-      const k0 = k >= 2 ? k - 2 : 0
-      const k3 = k + 1 < n ? k + 1 : n - 1
-      pts.push(
-        (-xs[k0] + xs[k - 1] * 9 + xs[k] * 9 - xs[k3]) / 16,
-        (-ys[k0] + ys[k - 1] * 9 + ys[k] * 9 - ys[k3]) / 16,
-      )
-      fades.push((fs[k - 1] + fs[k]) / 2)
-    }
-    pts.push(xs[k], ys[k])
-    fades.push(fs[k])
-  }
-  return { pts, fades }
-}
-
-test('tracers 批量：单调用输出与 polylineFade + disc 逐顶点一致（含中点细分）', () => {
-  const b = new MeshBatch()
-  const buf = b.tracerData
-  // 单粒子定长记录：3 点（2 拖尾 + 头部）
-  buf[0] = 1; buf[1] = 0; buf[2] = 0
-  buf[3] = 3; buf[4] = 0.8
-  buf[5] = 0; buf[6] = 0; buf[7] = 0.1
-  buf[8] = 2; buf[9] = 0; buf[10] = 0.5
-  buf[11] = 4; buf[12] = 0; buf[13] = 0.8
-  b.tracers(1, 0.5, 0.3)
-  const s = subdivide([0, 2, 4], [0, 0, 0], [0.1, 0.5, 0.8])
-  const ref = new MeshBatch()
-  ref.polylineFade(new Float32Array(s.pts), s.pts.length, 0.5, 1, 0, 0, new Float32Array(s.fades))
-  ref.disc(4, 0, 0.3, 0.3, 0, 10, 1, 0, 0, 0.8)
-  expect(b.count).toBe(ref.count)
-  for (let k = 0; k < b.count; k++) expect(vertex(b, k)).toEqual(vertex(ref, k))
-})
-
-test('tracers 边界：满记录（np=25）恰好写满 stride；越界 np 被内核钳制不串扰（G1-02 回归守护）', () => {
-  const b = new MeshBatch()
-  const buf = b.tracerData
-  const stride = b.tracerStride
-  expect(stride).toBe(80) // 5 + 25×3：TRAIL_LEN+1 恰满，零余量
-  // 满记录：24 拖尾 + 头点，末位 float 恰为头点 x
-  buf[0] = 1; buf[1] = 0; buf[2] = 0
-  buf[3] = 25; buf[4] = 0.5
-  for (let k = 0; k < 25; k++) {
-    buf[5 + k * 3] = k
-    buf[6 + k * 3] = 0
-    buf[7 + k * 3] = 0.4
-  }
-  b.tracers(1, 0.5, 0.3)
-  expect(b.count).toBeGreaterThan(0)
-  // 越界 np（26）被钳制：不越界读、不跨记录串扰（写入侧渲染已钳，此处钉内核防御）
-  buf[0] = 1; buf[1] = 0; buf[2] = 0
-  buf[3] = 26
-  b.reset()
-  expect(() => b.tracers(1, 0.5, 0.3)).not.toThrow()
 })
 
 test('静态容量：写满后整体丢弃图元不越界，reset 复用缓冲', () => {

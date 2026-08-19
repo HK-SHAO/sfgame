@@ -39,7 +39,7 @@ const i1 = Math.ceil((w + 10) / c + sim.terrain.originX) + 1
 const j1 = Math.ceil((h + 10) / c + sim.terrain.originY) + 1
 
 const N = 200
-const acc: Record<string, number> = { simStep: 0, tracersStep: 0, cloudsStep: 0, trailPush: 0, wind: 0, tracerTess: 0 }
+const acc: Record<string, number> = { simStep: 0, tracersStep: 0, cloudsStep: 0, trailPush: 0, wind: 0 }
 const bench = (name: string, fn: () => void) => {
   const s = performance.now()
   fn()
@@ -63,11 +63,6 @@ for (let k = 0; k < N; k++) {
   bench('cloudsStep', () => clouds.step(1 / 60, sim.fluid))
   bench('trailPush', () => trail.push(sim.plane.x, sim.plane.y, sim.time))
   bench('wind', () => sampleWind(sim.fluid, probes, sim.plane, tmpAir, tmpWind))
-  // —— 每帧一次渲染批（无 GL）——
-  bench('tracerTess', () => {
-    batch.reset()
-    batch.tracers(400, 0.3, 0.3)
-  })
 }
 
 // fluid 单独微基准（不进 tick 循环，避免与 simStep 重复调用混淆）
@@ -77,7 +72,7 @@ for (let k = 0; k < FLUID_N; k++) sim.fluid.step(1 / 60)
 const fluidMs = (performance.now() - fs) / FLUID_N
 
 const tickTotal = (acc.simStep + acc.tracersStep + acc.cloudsStep + acc.trailPush + acc.wind) / N
-const frame16 = tickTotal * 16 + acc.tracerTess / N
+const frame16 = tickTotal * 16
 console.log(`关卡 ${level.id} ${w}×${h} cell=${cell} 流体网格 ${sim.terrain.nx}×${sim.terrain.ny}`)
 console.log(`--- 单 tick / ms（合计 ${tickTotal.toFixed(4)}）---`)
 for (const [k, ms] of Object.entries(acc)) {

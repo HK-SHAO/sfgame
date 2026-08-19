@@ -23,7 +23,7 @@ for (const [name, sc] of FLUID_SCENARIOS) {
 console.log('\n===== 顶点批 golden =====')
 {
   const got = runBatchGolden()
-  for (const k of ['mix', 'terrain', 'tracers'] as const) {
+  for (const k of ['mix', 'terrain'] as const) {
     const same = got[k].count === BATCH_GOLDEN[k].count && got[k].hash === BATCH_GOLDEN[k].hash
     console.log(`${same ? '✓' : '✗ 漂移'} ${k}: got=(${got[k].count}, ${got[k].hash}) want=(${BATCH_GOLDEN[k].count}, ${BATCH_GOLDEN[k].hash})`)
   }

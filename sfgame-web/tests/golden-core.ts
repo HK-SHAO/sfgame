@@ -84,14 +84,12 @@ export const FLUID_SCENARIOS: [string, FluidScenario][] = [
 export interface BatchGolden {
   mix: { count: number; hash: string }
   terrain: { count: number; hash: string }
-  tracers: { count: number; hash: string }
 }
 
 export const BATCH_GOLDEN: BatchGolden = {
-  mix: { count: 1545, hash: 'e038f6ec' },
+  // 2026-08-19 重基线：mix 场景移除 polylineFade 段（−42 顶点，WASM 回落路径整体删除）——渲染 tessellate 有意删除，动力学未动
+  mix: { count: 1503, hash: 'bbb54d3d' },
   terrain: { count: 1302, hash: '3450fc3b' },
-  // 2026-08-19 重基线：示踪拖尾 Catmull-Rom 中点细分抹平折角——渲染 tessellate 有意变更，动力学未动
-  tracers: { count: 1080, hash: 'b298e0a5' },
 }
 
 export const TRACER_GOLDEN = {
@@ -145,14 +143,6 @@ export function runBatchGolden(): BatchGolden {
   ex.bRing(40, 30, 7, 5, 0.3, 28, 1.8, 0.1, 0.7, 0.4, 0.85)
   ex.bArc(50, 10, 9, 0.5, 4.2, 16, 2.2, 0.9, 0.9, 0.2, 0.7)
   ex.bDashRing(60, 40, 11, 3, 2, 1.6, 0.3, 0.6, 0.9, 0.95)
-  const pts = new Float32Array(h.memory.buffer, ex.bPtsBuf(), ex.bPtsCap())
-  const fade = new Float32Array(h.memory.buffer, ex.bFadeBuf(), ex.bFadeCap())
-  for (let i = 0; i < 8; i++) {
-    pts[i * 2] = 5 + i * 4
-    pts[i * 2 + 1] = 30 + Math.sin(i * 0.9) * 6
-    fade[i] = 1 - i / 8
-  }
-  ex.bPolylineFade(16, 2.0, 0.5, 0.9, 0.3)
   const mixCount = ex.bCount()
   const mixHash = f32Hash(h, ex.bData(), mixCount * 6)
 
@@ -175,32 +165,9 @@ export function runBatchGolden(): BatchGolden {
   const terrainCount = ex.bTerrainDraw(0, 0, nx - 1, ny - 1)
   const terrainHash = f32Hash(h, ex.bTerrainData(), terrainCount * 6)
 
-  // 示踪批量 tessellate
-  h = createEngine()
-  ex = h.ex
-  const buf = new Float32Array(h.memory.buffer, ex.bTracerBuf(), ex.bTracerCap() * ex.bTracerStride())
-  for (let i = 0; i < 12; i++) {
-    const off = i * ex.bTracerStride()
-    buf[off] = 0.4 + i * 0.04
-    buf[off + 1] = 0.7
-    buf[off + 2] = 0.9
-    buf[off + 3] = 6
-    buf[off + 4] = 0.8
-    for (let k = 0; k < 6; k++) {
-      buf[off + 5 + k * 3] = 10 + i * 5 + k * 0.45
-      buf[off + 6 + k * 3] = 20 + Math.sin(k + i) * 3
-      buf[off + 7 + k * 3] = k / 6
-    }
-  }
-  ex.bReset()
-  ex.bTracers(12, 1.6, 1.1)
-  const tracerCount = ex.bCount()
-  const tracerHash = f32Hash(h, ex.bData(), tracerCount * 6)
-
   return {
     mix: { count: mixCount, hash: mixHash },
     terrain: { count: terrainCount, hash: terrainHash },
-    tracers: { count: tracerCount, hash: tracerHash },
   }
 }
 

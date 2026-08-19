@@ -9,25 +9,14 @@ export const VERTEX_STRIDE = 6
 export class MeshBatch {
   private ex: EngineHandle['ex']
   private view: Float32Array
-  private ptsView: Float32Array
-  private fadeView: Float32Array
-  private tracerView: Float32Array
   private terrainFieldView: Float32Array
   private terrainDataView: Float32Array
-  // stride/cap 为编译期静态定值：构造期读一次存字段，免每帧 2 次 wasm 跨界（元数据调用与数据调用分离）
-  private stride: number
-  private cap: number
 
   constructor(engine = createEngine()) {
     const ex = engine.ex
     this.ex = ex
-    this.stride = ex.bTracerStride()
-    this.cap = ex.bTracerCap()
     const buf = engine.memory.buffer
     this.view = new Float32Array(buf, ex.bData(), ex.bCapacity() * VERTEX_STRIDE)
-    this.ptsView = new Float32Array(buf, ex.bPtsBuf(), ex.bPtsCap())
-    this.fadeView = new Float32Array(buf, ex.bFadeBuf(), ex.bFadeCap())
-    this.tracerView = new Float32Array(buf, ex.bTracerBuf(), this.cap * this.stride)
     this.terrainFieldView = new Float32Array(buf, ex.bTerrainFieldBuf(), ex.bTerrainFieldCap())
     this.terrainDataView = new Float32Array(buf, ex.bTerrainData(), ex.bTerrainCap() * VERTEX_STRIDE)
   }
@@ -76,13 +65,6 @@ export class MeshBatch {
     this.ex.bStroke(x0, y0, x1, y1, w, r, g, b, a, round)
   }
 
-  // pts/fade 先拷入内核暂存区再 tessellate：跨边界只传指针与标量
-  polylineFade(pts: Float32Array, n: number, w: number, r: number, g: number, b: number, alpha: Float32Array) {
-    this.ptsView.set(pts.subarray(0, n))
-    this.fadeView.set(alpha.subarray(0, n / 2))
-    this.ex.bPolylineFade(n, w, r, g, b)
-  }
-
   // 地形固体填充：每关写入格心 SDF 场与网格参数/配色；bake 一次静态几何（视域变化才重烘），
   // 每帧只绘制烘焙输出，免 marching squares 重切 + 免重上传
   get terrainField(): Float32Array {
@@ -103,23 +85,6 @@ export class MeshBatch {
     sr: number, sg: number, sb: number, dr: number, dg: number, db: number, depthLen: number,
   ): boolean {
     return this.ex.bTerrainField(nx, ny, x0, y0, cell, sr, sg, sb, dr, dg, db, depthLen) === 0
-  }
-
-  // 示踪粒子批量缓冲：宿主直写定长记录（见 moon/batch.mbt 布局）后 tracers() 单调用 tessellate
-  get tracerData(): Float32Array {
-    return this.tracerView
-  }
-
-  get tracerStride(): number {
-    return this.stride
-  }
-
-  get tracerCap(): number {
-    return this.cap
-  }
-
-  tracers(count: number, w: number, headR: number) {
-    this.ex.bTracers(count, w, headR)
   }
 
   disc(

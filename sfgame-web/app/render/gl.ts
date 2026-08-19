@@ -1,6 +1,6 @@
 import { MeshBatch, VERTEX_STRIDE } from './batch.ts'
 import {
-  TRACER_TEX_COLS, TRACER_TEX_ROWS, TRAIL_TEX_COLS,
+  TRACER_ROW_BYTES, TRACER_TEX_COLS, TRACER_TEX_ROWS, TRAIL_TEX_COLS,
 } from './ribbons.ts'
 
 const VS = `
@@ -182,11 +182,6 @@ void main() {
 export const TRACER_RIBBON_SECTIONS = 40
 export const TRAIL_RIBBON_SECTIONS = 160
 
-interface AngleInstancedArrays {
-  vertexAttribDivisorANGLE(index: number, divisor: number): void
-  drawArraysInstancedANGLE(mode: number, first: number, count: number, primcount: number): void
-}
-
 interface RibbonProgram {
   program: WebGLProgram
   aComb: number
@@ -218,8 +213,9 @@ interface CloudProgram {
 }
 
 export class GlRenderer {
-  private gl: WebGLRenderingContext
+  private gl: WebGL2RenderingContext
   private canvas: HTMLCanvasElement
+  private initOk = false
   private program: WebGLProgram | null = null
   private buffer: WebGLBuffer | null = null
   private aPos = 0
@@ -237,7 +233,6 @@ export class GlRenderer {
   private uploadedBytes = 0
   private lost = false
   private ribbon: RibbonProgram | null = null
-  private ribbonExt: AngleInstancedArrays | null = null
   private combTracer: WebGLBuffer | null = null
   private combTrail: WebGLBuffer | null = null
   private combHead: WebGLBuffer | null = null
@@ -245,21 +240,26 @@ export class GlRenderer {
   private tracerTex: WebGLTexture | null = null
   private trailTex: WebGLTexture | null = null
   private tracerRows = 0
+  // VAO：每程序+缓冲组合的属性态（含实例 divisor）一次录制，绘制只 bind 免重复设置，
+  // divisor 不再是全局态污染风险
+  private vaoBatch: WebGLVertexArrayObject | null = null
+  private vaoTerrain: WebGLVertexArrayObject | null = null
+  private vaoTex: WebGLVertexArrayObject | null = null
+  private vaoCloud: WebGLVertexArrayObject | null = null
+  private vaoRibbonTracer: WebGLVertexArrayObject | null = null
+  private vaoRibbonTrail: WebGLVertexArrayObject | null = null
+  private vaoRibbonHead: WebGLVertexArrayObject | null = null
   bgStale = false
   get bgReady(): boolean {
     return this.bgTexture !== null
   }
-  // ribbon 能力 = instancing 扩展 + 顶点纹理单元 + 程序链接三者齐备；缺失回落 WASM 批路径
-  get ribbonsReady(): boolean {
-    return this.ribbon !== null && this.ribbonExt !== null
-  }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGLRenderingContext) {
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
     this.canvas = canvas
     this.gl = gl
     canvas.addEventListener('webglcontextlost', this.onLost)
     canvas.addEventListener('webglcontextrestored', this.onRestored)
-    this.init()
+    this.initOk = this.init()
   }
 
   private onLost = (e: Event) => {
@@ -277,7 +277,8 @@ export class GlRenderer {
     this.bgStale = true
   }
 
-  // 选 WebGL1：iOS Safari / Android WebView 全量可用且 GPU 加速
+  // WebGL2-only：instancing 与顶点纹理（规范保证 ≥16 单元）皆核心能力，无扩展探测；
+  // 不支持的设备（iOS 14−等）走明示屏（sf-unsupported reason=webgl），绝不静默降级。
   // MSAA 全平台开启（视觉一致，不按平台预降档）；iOS Metal 后端的额外开销由 governor 实测兜底
   static create(canvas: HTMLCanvasElement): GlRenderer | null {
     const opts: WebGLContextAttributes = {
@@ -287,11 +288,15 @@ export class GlRenderer {
       stencil: false,
       powerPreference: 'high-performance',
     }
-    const gl =
-      (canvas.getContext('webgl', opts) ??
-        canvas.getContext('experimental-webgl', opts)) as WebGLRenderingContext | null
+    const gl = canvas.getContext('webgl2', opts)
     if (!gl) return null
-    return new GlRenderer(canvas, gl)
+    const r = new GlRenderer(canvas, gl)
+    if (!r.initOk) {
+      // 着色器/VAO 初始化失败 = 渲染不可用：释放上下文，由 create 返回 null 走明示屏
+      r.destroy()
+      return null
+    }
+    return r
   }
 
   private dispose() {
@@ -312,6 +317,12 @@ export class GlRenderer {
     if (this.ribbonInst) gl.deleteBuffer(this.ribbonInst)
     if (this.tracerTex) gl.deleteTexture(this.tracerTex)
     if (this.trailTex) gl.deleteTexture(this.trailTex)
+    for (const v of [
+      this.vaoBatch, this.vaoTerrain, this.vaoTex, this.vaoCloud,
+      this.vaoRibbonTracer, this.vaoRibbonTrail, this.vaoRibbonHead,
+    ]) {
+      if (v) gl.deleteVertexArray(v)
+    }
     this.program = null
     this.buffer = null
     this.tex = null
@@ -322,13 +333,19 @@ export class GlRenderer {
     this.bgTexture = null
     this.bgFbo = null
     this.ribbon = null
-    this.ribbonExt = null
     this.combTracer = null
     this.combTrail = null
     this.combHead = null
     this.ribbonInst = null
     this.tracerTex = null
     this.trailTex = null
+    this.vaoBatch = null
+    this.vaoTerrain = null
+    this.vaoTex = null
+    this.vaoCloud = null
+    this.vaoRibbonTracer = null
+    this.vaoRibbonTrail = null
+    this.vaoRibbonHead = null
     this.uploadedBytes = 0
   }
 
@@ -395,25 +412,97 @@ export class GlRenderer {
     this.cloudBuffer = gl.createBuffer()
     this.terrainBuffer = gl.createBuffer()
 
-    this.initRibbons(gl)
+    if (!this.initRibbons(gl)) return false
+
+    const buffer = this.buffer
+    const terrainBuffer = this.terrainBuffer
+    const texP = this.tex
+    const texBuffer = this.texBuffer
+    const cloudP = this.cloud
+    const cloudBuffer = this.cloudBuffer
+    const ribbon = this.ribbon
+    const combTracer = this.combTracer
+    const combTrail = this.combTrail
+    const combHead = this.combHead
+    const ribbonInst = this.ribbonInst
+    if (
+      !buffer || !terrainBuffer || !texP || !texBuffer || !cloudP || !cloudBuffer ||
+      !ribbon || !combTracer || !combTrail || !combHead || !ribbonInst
+    ) return false
+    // 属性态（含实例 divisor）逐程序+缓冲组合录进 VAO；ARRAY_BUFFER 绑定不属 VAO 状态，
+    // 各绘制入口每帧 bufferData 前仍须显式 bindBuffer
+    this.vaoBatch = this.makeVao(gl, () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      gl.enableVertexAttribArray(this.aPos)
+      gl.enableVertexAttribArray(this.aColor)
+      gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, VERTEX_STRIDE * 4, 0)
+      gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, VERTEX_STRIDE * 4, 8)
+    })
+    this.vaoTerrain = this.makeVao(gl, () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, terrainBuffer)
+      gl.enableVertexAttribArray(this.aPos)
+      gl.enableVertexAttribArray(this.aColor)
+      gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, VERTEX_STRIDE * 4, 0)
+      gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, VERTEX_STRIDE * 4, 8)
+    })
+    this.vaoTex = this.makeVao(gl, () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, texBuffer)
+      gl.enableVertexAttribArray(texP.aPos)
+      gl.enableVertexAttribArray(texP.aUV)
+      gl.vertexAttribPointer(texP.aPos, 2, gl.FLOAT, false, 16, 0)
+      gl.vertexAttribPointer(texP.aUV, 2, gl.FLOAT, false, 16, 8)
+    })
+    this.vaoCloud = this.makeVao(gl, () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, cloudBuffer)
+      gl.enableVertexAttribArray(cloudP.aPos)
+      gl.enableVertexAttribArray(cloudP.aData)
+      gl.vertexAttribPointer(cloudP.aPos, 2, gl.FLOAT, false, 24, 0)
+      gl.vertexAttribPointer(cloudP.aData, 4, gl.FLOAT, false, 24, 8)
+    })
+    // 三个 ribbon VAO 共享 ribbonInst 实例缓冲：bufferData 一次三处生效
+    const ribbonVao = (comb: WebGLBuffer) => this.makeVao(gl, () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, comb)
+      gl.enableVertexAttribArray(ribbon.aComb)
+      gl.vertexAttribPointer(ribbon.aComb, 2, gl.FLOAT, false, 8, 0)
+      gl.bindBuffer(gl.ARRAY_BUFFER, ribbonInst)
+      gl.enableVertexAttribArray(ribbon.aInst0)
+      gl.enableVertexAttribArray(ribbon.aInst1)
+      gl.vertexAttribDivisor(ribbon.aInst0, 1)
+      gl.vertexAttribDivisor(ribbon.aInst1, 1)
+      gl.vertexAttribPointer(ribbon.aInst0, 4, gl.FLOAT, false, 32, 0)
+      gl.vertexAttribPointer(ribbon.aInst1, 4, gl.FLOAT, false, 32, 16)
+    })
+    this.vaoRibbonTracer = ribbonVao(combTracer)
+    this.vaoRibbonTrail = ribbonVao(combTrail)
+    this.vaoRibbonHead = ribbonVao(combHead)
+    if (
+      !this.vaoBatch || !this.vaoTerrain || !this.vaoTex || !this.vaoCloud ||
+      !this.vaoRibbonTracer || !this.vaoRibbonTrail || !this.vaoRibbonHead
+    ) return false
 
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.BLEND)
     return true
   }
 
-  // ribbon 资源（非致命：任一环节缺失 ribbonsReady=false，宿主回落 WASM 批路径）。
-  // 属性位钉死 0/1/2：aComb 占 0 兼容旧 GLES 驱动（attribute 0 必须使能），
-  // 实例属性 divisor 是全局态——绘制尾部必须归零，否则污染后续批程序
-  private initRibbons(gl: WebGLRenderingContext) {
-    const ext = gl.getExtension('ANGLE_instanced_arrays') as AngleInstancedArrays | null
-    if (!ext || (gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) as number) < 1) return
+  private makeVao(gl: WebGL2RenderingContext, setup: () => void): WebGLVertexArrayObject | null {
+    const vao = gl.createVertexArray()
+    if (!vao) return null
+    gl.bindVertexArray(vao)
+    setup()
+    gl.bindVertexArray(null)
+    return vao
+  }
+
+  // ribbon 资源（致命：任一环节缺失 → 初始化失败 → 明示屏）。属性位钉死 0/1/2，
+  // divisor 录进各 comb 专属 VAO——实例态不再是全局污染源
+  private initRibbons(gl: WebGL2RenderingContext): boolean {
     const rvs = this.compile(gl.VERTEX_SHADER, RIBBON_VS)
     const rfs = this.compile(gl.FRAGMENT_SHADER, RIBBON_FS)
     if (!rvs || !rfs) {
       if (rvs) gl.deleteShader(rvs)
       if (rfs) gl.deleteShader(rfs)
-      return
+      return false
     }
     const program = gl.createProgram()
     if (program) {
@@ -428,7 +517,7 @@ export class GlRenderer {
     gl.deleteShader(rfs)
     if (!program || !gl.getProgramParameter(program, gl.LINK_STATUS)) {
       if (program) gl.deleteProgram(program)
-      return
+      return false
     }
     this.ribbon = {
       program,
@@ -442,7 +531,6 @@ export class GlRenderer {
       uView: gl.getUniformLocation(program, 'uView'),
       uReveal: gl.getUniformLocation(program, 'uReveal'),
     }
-    this.ribbonExt = ext
     // comb：(t, side) 交替的三角带；头点 quad 角点复用同属性（head 模式下解释为角坐标）
     this.combTracer = gl.createBuffer()
     this.combTrail = gl.createBuffer()
@@ -454,9 +542,10 @@ export class GlRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.combHead)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
     this.ribbonInst = gl.createBuffer()
-    // NPOT 纹理：CLAMP_TO_EDGE + NEAREST + 无 mipmap（WebGL1 NPOT 约束内）；容量一次分配，每帧 sub 覆写
+    // 点纹理：texStorage2D 不可变分配；CLAMP_TO_EDGE + NEAREST + 无 mipmap，容量一次定死每帧 sub 覆写
     this.tracerTex = GlRenderer.allocPtsTex(gl, TRACER_TEX_COLS, TRACER_TEX_ROWS)
     this.trailTex = GlRenderer.allocPtsTex(gl, TRAIL_TEX_COLS, 1)
+    return true
   }
 
   private static ribbonComb(sections: number): Float32Array {
@@ -471,11 +560,11 @@ export class GlRenderer {
     return a
   }
 
-  private static allocPtsTex(gl: WebGLRenderingContext, w: number, h: number): WebGLTexture | null {
+  private static allocPtsTex(gl: WebGL2RenderingContext, w: number, h: number): WebGLTexture | null {
     const tex = gl.createTexture()
     if (!tex) return null
     gl.bindTexture(gl.TEXTURE_2D, tex)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
@@ -525,7 +614,7 @@ export class GlRenderer {
     const tex = gl.createTexture()
     if (!tex) return false
     gl.bindTexture(gl.TEXTURE_2D, tex)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
@@ -555,7 +644,7 @@ export class GlRenderer {
   drawBatch(batch: MeshBatch, viewL: number, viewT: number, viewR: number, viewB: number, reveal: number) {
     // 与其余 GL 入口同款守卫：restore 重建失败（lost 复位但 program/buffer 为 null）时不碰失效对象，
     // 避免每帧向 null program 发 drawArrays（D9 恢复失败纪律）
-    if (this.lost || !this.program || !this.buffer || batch.count === 0) return
+    if (this.lost || !this.program || !this.buffer || !this.vaoBatch || batch.count === 0) return
     const gl = this.gl
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     const bytes = batch.count * VERTEX_STRIDE * 4
@@ -569,10 +658,7 @@ export class GlRenderer {
     gl.useProgram(this.program)
     gl.uniform4f(this.uView, viewL, viewT, viewR - viewL, viewB - viewT)
     gl.uniform1f(this.uReveal, reveal)
-    gl.enableVertexAttribArray(this.aPos)
-    gl.enableVertexAttribArray(this.aColor)
-    gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, VERTEX_STRIDE * 4, 0)
-    gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, VERTEX_STRIDE * 4, 8)
+    gl.bindVertexArray(this.vaoBatch)
     gl.drawArrays(gl.TRIANGLES, 0, batch.count)
   }
 
@@ -608,16 +694,12 @@ export class GlRenderer {
 
   // 主程序（aPos+aColor）单独画地形：夹在云与动态批之间（云被山体遮挡的遮挡契约不变）
   drawTerrain(count: number, viewL: number, viewT: number, viewR: number, viewB: number, reveal: number) {
-    if (this.lost || !this.program || !this.terrainBuffer || count === 0) return
+    if (this.lost || !this.program || !this.vaoTerrain || count === 0) return
     const gl = this.gl
     gl.useProgram(this.program)
     gl.uniform4f(this.uView, viewL, viewT, viewR - viewL, viewB - viewT)
     gl.uniform1f(this.uReveal, reveal)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.terrainBuffer)
-    gl.enableVertexAttribArray(this.aPos)
-    gl.enableVertexAttribArray(this.aColor)
-    gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, VERTEX_STRIDE * 4, 0)
-    gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, VERTEX_STRIDE * 4, 8)
+    gl.bindVertexArray(this.vaoTerrain)
     gl.drawArrays(gl.TRIANGLES, 0, count)
   }
 
@@ -627,7 +709,7 @@ export class GlRenderer {
     const gl = this.gl
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
 
-    if (this.tex && this.texBuffer && this.bgTexture) {
+    if (this.tex && this.texBuffer && this.vaoTex && this.bgTexture) {
       gl.disable(gl.BLEND)
       const q = this.quadData
       q[0] = viewL; q[1] = viewT; q[2] = 0; q[3] = 1
@@ -643,10 +725,7 @@ export class GlRenderer {
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, this.bgTexture)
       gl.uniform1i(this.tex!.uTex, 0)
-      gl.enableVertexAttribArray(this.tex!.aPos)
-      gl.enableVertexAttribArray(this.tex!.aUV)
-      gl.vertexAttribPointer(this.tex!.aPos, 2, gl.FLOAT, false, 16, 0)
-      gl.vertexAttribPointer(this.tex!.aUV, 2, gl.FLOAT, false, 16, 8)
+      gl.bindVertexArray(this.vaoTex)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
     } else {
       this.clearScreen()
@@ -670,7 +749,7 @@ export class GlRenderer {
     viewL: number, viewT: number, viewR: number, viewB: number,
     time: number, reveal: number,
   ) {
-    if (this.lost || !this.cloud || !this.cloudBuffer || verts === 0) return
+    if (this.lost || !this.cloud || !this.cloudBuffer || !this.vaoCloud || verts === 0) return
     const gl = this.gl
     gl.bindBuffer(gl.ARRAY_BUFFER, this.cloudBuffer)
     gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, verts * 6), gl.STREAM_DRAW)
@@ -678,10 +757,7 @@ export class GlRenderer {
     gl.uniform4f(this.cloud.uView, viewL, viewT, viewR - viewL, viewB - viewT)
     gl.uniform1f(this.cloud.uTime, time)
     gl.uniform1f(this.cloud.uReveal, reveal)
-    gl.enableVertexAttribArray(this.cloud.aPos)
-    gl.enableVertexAttribArray(this.cloud.aData)
-    gl.vertexAttribPointer(this.cloud.aPos, 2, gl.FLOAT, false, 24, 0)
-    gl.vertexAttribPointer(this.cloud.aData, 4, gl.FLOAT, false, 24, 8)
+    gl.bindVertexArray(this.vaoCloud)
     gl.drawArrays(gl.TRIANGLES, 0, verts)
   }
 
@@ -693,7 +769,8 @@ export class GlRenderer {
     }
     const gl = this.gl
     gl.bindTexture(gl.TEXTURE_2D, this.tracerTex)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TRACER_TEX_COLS, TRACER_TEX_ROWS, gl.RGBA, gl.UNSIGNED_BYTE, tex)
+    // 只上传可见行（rows≪TRACER_TEX_ROWS 常态），传输量随实际粒子数缩放
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TRACER_TEX_COLS, rows, gl.RGBA, gl.UNSIGNED_BYTE, tex.subarray(0, rows * TRACER_ROW_BYTES))
     gl.bindTexture(gl.TEXTURE_2D, null)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonInst)
     gl.bufferData(gl.ARRAY_BUFFER, inst.subarray(0, rows * 8), gl.DYNAMIC_DRAW)
@@ -715,9 +792,9 @@ export class GlRenderer {
     viewL: number, viewT: number, viewR: number, viewB: number,
     reveal: number, width: number, taper: number,
   ) {
-    if (!this.combTracer || !this.tracerTex || this.tracerRows === 0) return
+    if (!this.tracerTex || this.tracerRows === 0) return
     this.drawRibbon(
-      this.combTracer, TRACER_RIBBON_SECTIONS * 2, this.tracerTex, TRACER_TEX_COLS, TRACER_TEX_ROWS,
+      this.vaoRibbonTracer, TRACER_RIBBON_SECTIONS * 2, this.tracerTex, TRACER_TEX_COLS, TRACER_TEX_ROWS,
       this.tracerRows, 0, width, taper, 0, viewL, viewT, viewR, viewB, reveal,
     )
   }
@@ -726,9 +803,9 @@ export class GlRenderer {
     viewL: number, viewT: number, viewR: number, viewB: number,
     reveal: number, headR: number,
   ) {
-    if (!this.combHead || !this.tracerTex || this.tracerRows === 0) return
+    if (!this.tracerTex || this.tracerRows === 0) return
     this.drawRibbon(
-      this.combHead, 4, this.tracerTex, TRACER_TEX_COLS, TRACER_TEX_ROWS,
+      this.vaoRibbonHead, 4, this.tracerTex, TRACER_TEX_COLS, TRACER_TEX_ROWS,
       this.tracerRows, 1, 0, 0, headR, viewL, viewT, viewR, viewB, reveal,
     )
   }
@@ -737,23 +814,22 @@ export class GlRenderer {
     viewL: number, viewT: number, viewR: number, viewB: number,
     reveal: number, width: number, taper: number,
   ) {
-    if (!this.combTrail || !this.trailTex) return
+    if (!this.trailTex) return
     this.drawRibbon(
-      this.combTrail, TRAIL_RIBBON_SECTIONS * 2, this.trailTex, TRAIL_TEX_COLS, 1,
+      this.vaoRibbonTrail, TRAIL_RIBBON_SECTIONS * 2, this.trailTex, TRAIL_TEX_COLS, 1,
       1, 0, width, taper, 0, viewL, viewT, viewR, viewB, reveal,
     )
   }
 
-  // 通用实例化 ribbon 绘制；尾部归零实例 divisor 与摘属性，防污染后续批程序
+  // 通用实例化 ribbon 绘制：VAO 携带 comb + 实例属性态（divisor 含内），绘后解绑防污染后续绘制路径
   private drawRibbon(
-    comb: WebGLBuffer, verts: number, tex: WebGLTexture, texW: number, texH: number,
+    vao: WebGLVertexArrayObject | null, verts: number, tex: WebGLTexture, texW: number, texH: number,
     instances: number, mode: number, width: number, taper: number, headR: number,
     viewL: number, viewT: number, viewR: number, viewB: number, reveal: number,
   ) {
-    if (this.lost || !this.ribbon || !this.ribbonExt || instances === 0) return
+    if (this.lost || !this.ribbon || !vao || instances === 0) return
     const gl = this.gl
     const rb = this.ribbon
-    const ext = this.ribbonExt
     gl.useProgram(rb.program)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, tex)
@@ -763,21 +839,8 @@ export class GlRenderer {
     gl.uniform2f(rb.uSize, width, headR)
     gl.uniform4f(rb.uView, viewL, viewT, viewR - viewL, viewB - viewT)
     gl.uniform1f(rb.uReveal, reveal)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonInst)
-    gl.enableVertexAttribArray(rb.aInst0)
-    gl.enableVertexAttribArray(rb.aInst1)
-    ext.vertexAttribDivisorANGLE(rb.aInst0, 1)
-    ext.vertexAttribDivisorANGLE(rb.aInst1, 1)
-    gl.vertexAttribPointer(rb.aInst0, 4, gl.FLOAT, false, 32, 0)
-    gl.vertexAttribPointer(rb.aInst1, 4, gl.FLOAT, false, 32, 16)
-    gl.bindBuffer(gl.ARRAY_BUFFER, comb)
-    gl.enableVertexAttribArray(rb.aComb)
-    gl.vertexAttribPointer(rb.aComb, 2, gl.FLOAT, false, 8, 0)
-    ext.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP, 0, verts, instances)
-    ext.vertexAttribDivisorANGLE(rb.aInst0, 0)
-    ext.vertexAttribDivisorANGLE(rb.aInst1, 0)
-    gl.disableVertexAttribArray(rb.aInst0)
-    gl.disableVertexAttribArray(rb.aInst1)
-    gl.disableVertexAttribArray(rb.aComb)
+    gl.bindVertexArray(vao)
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, verts, instances)
+    gl.bindVertexArray(null)
   }
 }

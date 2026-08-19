@@ -19,7 +19,7 @@ for (const [name, sc] of FLUID_SCENARIOS) {
   })
 }
 
-test('顶点批 golden：图元/地形/示踪三场景', () => {
+test('顶点批 golden：图元/地形两场景', () => {
   expect(runBatchGolden()).toEqual(BATCH_GOLDEN)
 })
 

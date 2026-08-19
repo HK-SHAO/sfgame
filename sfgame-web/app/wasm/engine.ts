@@ -38,15 +38,8 @@ interface FluidExports {
 
 interface BatchExports {
   bCapacity(): number
-  bPtsCap(): number
-  bFadeCap(): number
-  bTracerCap(): number
-  bTracerStride(): number
   bVertexStride(): number
   bData(): number
-  bPtsBuf(): number
-  bFadeBuf(): number
-  bTracerBuf(): number
   bCount(): number
   bReset(): void
   bTri(
@@ -63,7 +56,6 @@ interface BatchExports {
     x0: number, y0: number, x1: number, y1: number, w: number,
     r: number, g: number, b: number, a: number, round: boolean,
   ): void
-  bPolylineFade(n: number, w: number, r: number, g: number, b: number): void
   bTerrainFieldBuf(): number
   bTerrainFieldCap(): number
   bTerrainField(
@@ -73,7 +65,6 @@ interface BatchExports {
   bTerrainDraw(i0: number, j0: number, i1: number, j1: number): number
   bTerrainData(): number
   bTerrainCap(): number
-  bTracers(count: number, w: number, headR: number): void
   bDisc(
     cx: number, cy: number, rx: number, ry: number, rot: number, seg: number,
     r: number, g: number, b: number, a: number,

@@ -4,7 +4,7 @@
 
 ///|
 let vertex_stride : Int = 6
-// 最坏帧 ≈ 示踪 ~7 万 + 其余 ~1 万：留足余量，取 12 整倍便于恰好写满（地形已迁出主批至独立 tg_data）
+// 最坏帧余量（示踪/拖尾 tessellate 已迁 GPU ribbon，主批只剩场景几何）
 
 ///|
 #export_name("bVertexStride")
@@ -19,20 +19,7 @@ let capacity : Int = 262152
 let pts_cap : Int = 2048
 
 ///|
-let fade_cap : Int = 1024
-
-///|
 let miter_limit : Int = 4
-// 示踪粒子批量缓冲：定长记录 [r,g,b,np,headA] + 每点 [x,y,fade]，宿主直写后单次调用 tessellate
-
-///|
-let tracer_cap : Int = 400
-
-///|
-let tracer_max_pts : Int = 25
-
-///|
-let tracer_stride : Int = 5 + tracer_max_pts * 3
 // 地形 SDF 场容量（格点数 nx×ny）：= 流体网格上限（grid.mbt 单点）
 
 ///|
@@ -43,16 +30,6 @@ let data : FixedArray[Float] = FixedArray::make(capacity * vertex_stride, 0.0)
 
 ///|
 let pts_buf : FixedArray[Float] = FixedArray::make(pts_cap, 0.0)
-
-///|
-let fade_buf : FixedArray[Float] = FixedArray::make(fade_cap, 0.0)
-
-///|
-let tracer_buf : FixedArray[Float] = FixedArray::make(
-  tracer_cap * tracer_stride,
-  0.0,
-)
-// 地形固体填充：格心 SDF 场 + marching squares 多边形刮板（凸多边形 ≤6 点）
 
 ///|
 let tg_field : FixedArray[Float] = FixedArray::make(tg_cap, 0.0)
@@ -133,51 +110,9 @@ pub fn b_capacity() -> Int {
 }
 
 ///|
-#export_name("bPtsCap")
-pub fn b_pts_cap() -> Int {
-  pts_cap
-}
-
-///|
-#export_name("bFadeCap")
-pub fn b_fade_cap() -> Int {
-  fade_cap
-}
-
-///|
 #export_name("bData")
 pub fn b_data() -> Int {
   addr_of_f32(data)
-}
-
-///|
-#export_name("bPtsBuf")
-pub fn b_pts_buf() -> Int {
-  addr_of_f32(pts_buf)
-}
-
-///|
-#export_name("bFadeBuf")
-pub fn b_fade_buf() -> Int {
-  addr_of_f32(fade_buf)
-}
-
-///|
-#export_name("bTracerBuf")
-pub fn b_tracer_buf() -> Int {
-  addr_of_f32(tracer_buf)
-}
-
-///|
-#export_name("bTracerCap")
-pub fn b_tracer_cap() -> Int {
-  tracer_cap
-}
-
-///|
-#export_name("bTracerStride")
-pub fn b_tracer_stride() -> Int {
-  tracer_stride
 }
 
 ///|
@@ -432,7 +367,7 @@ pub fn b_stroke(
   stroke(x0, y0, x1, y1, w, r, g, bl, a, round)
 }
 
-// pts/fade 由宿主写入 pts_buf/fade_buf 后调用；n 为 float 个数（点数 × 2）
+// pts 由内核自填（ring/arc）；n 为 float 个数（点数 × 2）
 
 ///|
 fn miter(
@@ -441,8 +376,7 @@ fn miter(
   r : Double,
   g : Double,
   bl : Double,
-  base_a : Double,
-  fade : Bool,
+  a : Double,
 ) -> Unit {
   if n < 4 {
     return
@@ -497,22 +431,12 @@ fn miter(
         }
         let ex = tx * fl
         let ey = ty * fl
-        let a0 : Double = if fade {
-          fade_buf[i / 2 - 1].to_double()
-        } else {
-          base_a
-        }
-        let a1 : Double = if fade {
-          fade_buf[i / 2].to_double()
-        } else {
-          base_a
-        }
-        push(sx + mx, sy + my, r, g, bl, a0)
-        push(ax + ex, ay + ey, r, g, bl, a1)
-        push(sx - mx, sy - my, r, g, bl, a0)
-        push(ax + ex, ay + ey, r, g, bl, a1)
-        push(ax - ex, ay - ey, r, g, bl, a1)
-        push(sx - mx, sy - my, r, g, bl, a0)
+        push(sx + mx, sy + my, r, g, bl, a)
+        push(ax + ex, ay + ey, r, g, bl, a)
+        push(sx - mx, sy - my, r, g, bl, a)
+        push(ax + ex, ay + ey, r, g, bl, a)
+        push(ax - ex, ay - ey, r, g, bl, a)
+        push(sx - mx, sy - my, r, g, bl, a)
         sx = ax
         sy = ay
         mx = ex
@@ -528,35 +452,13 @@ fn miter(
     let by = pts_buf[n - 1].to_double()
     let ex = pnx * hw
     let ey = pny * hw
-    let a0 : Double = if fade {
-      fade_buf[(n - 4) / 2].to_double()
-    } else {
-      base_a
-    }
-    let a1 : Double = if fade {
-      fade_buf[(n - 2) / 2].to_double()
-    } else {
-      base_a
-    }
-    push(sx + mx, sy + my, r, g, bl, a0)
-    push(bx + ex, by + ey, r, g, bl, a1)
-    push(sx - mx, sy - my, r, g, bl, a0)
-    push(bx + ex, by + ey, r, g, bl, a1)
-    push(bx - ex, by - ey, r, g, bl, a1)
-    push(sx - mx, sy - my, r, g, bl, a0)
+    push(sx + mx, sy + my, r, g, bl, a)
+    push(bx + ex, by + ey, r, g, bl, a)
+    push(sx - mx, sy - my, r, g, bl, a)
+    push(bx + ex, by + ey, r, g, bl, a)
+    push(bx - ex, by - ey, r, g, bl, a)
+    push(sx - mx, sy - my, r, g, bl, a)
   }
-}
-
-///|
-#export_name("bPolylineFade")
-pub fn b_polyline_fade(
-  n : Int,
-  w : Double,
-  r : Double,
-  g : Double,
-  bl : Double,
-) -> Unit {
-  miter(n, w, r, g, bl, 0.0, true)
 }
 
 // 地形固体填充（marching squares）：宿主每关上传格心 SDF 场，每帧对可视格做等值线切割——
@@ -798,61 +700,6 @@ pub fn b_terrain_cap() -> Int {
   tg_out_cap
 }
 
-// 示踪粒子批量：宿主把可见粒子写入 tracer_buf（定长记录），单调用完成全部拖尾 tessellate + 头部圆盘，
-// 替代逐粒子 polylineFade + disc（每帧约 800 次跨界 → 1 次）
-
-///|
-#export_name("bTracers")
-pub fn b_tracers(count : Int, w : Double, head_r : Double) -> Unit {
-  let lim = if count < tracer_cap { count } else { tracer_cap }
-  for i in 0..<lim {
-    let off = i * tracer_stride
-    let r = tracer_buf[off].to_double()
-    let g = tracer_buf[off + 1].to_double()
-    let bl = tracer_buf[off + 2].to_double()
-    let np_raw = tracer_buf[off + 3].to_double().to_int()
-    // np 由宿主写入：钳到定长记录上限——越界读头点会跨记录串扰（末条则越出缓冲）
-    let np = if np_raw > tracer_max_pts { tracer_max_pts } else { np_raw }
-    let head_a = tracer_buf[off + 4].to_double()
-    if np <= 0 {
-      continue
-    }
-    if np >= 2 {
-      // Catmull-Rom 中点细分：高速转向时每 tick 仅一点、折角尖锐，相邻段中点插入（过原采样点）抹平；
-      // 2np−1 ≤ 49 点在暂存区内（pts_cap/2 = 1024）
-      let mut m = 0
-      for k in 0..<np {
-        if k > 0 {
-          let k0 = if k >= 2 { k - 2 } else { 0 }
-          let k3 = if k + 1 < np { k + 1 } else { np - 1 }
-          let p0x = tracer_buf[off + 5 + k0 * 3].to_double()
-          let p0y = tracer_buf[off + 6 + k0 * 3].to_double()
-          let p1x = tracer_buf[off + 5 + (k - 1) * 3].to_double()
-          let p1y = tracer_buf[off + 6 + (k - 1) * 3].to_double()
-          let p2x = tracer_buf[off + 5 + k * 3].to_double()
-          let p2y = tracer_buf[off + 6 + k * 3].to_double()
-          let p3x = tracer_buf[off + 5 + k3 * 3].to_double()
-          let p3y = tracer_buf[off + 6 + k3 * 3].to_double()
-          pts_buf[m * 2] = Float::from_double((-p0x + p1x * 9.0 + p2x * 9.0 - p3x) / 16.0)
-          pts_buf[m * 2 + 1] = Float::from_double((-p0y + p1y * 9.0 + p2y * 9.0 - p3y) / 16.0)
-          let f1 = tracer_buf[off + 7 + (k - 1) * 3].to_double()
-          let f2 = tracer_buf[off + 7 + k * 3].to_double()
-          fade_buf[m] = Float::from_double((f1 + f2) * 0.5)
-          m = m + 1
-        }
-        pts_buf[m * 2] = tracer_buf[off + 5 + k * 3]
-        pts_buf[m * 2 + 1] = tracer_buf[off + 6 + k * 3]
-        fade_buf[m] = tracer_buf[off + 7 + k * 3]
-        m = m + 1
-      }
-      miter(m * 2, w, r, g, bl, 0.0, true)
-    }
-    let hx = tracer_buf[off + 5 + (np - 1) * 3].to_double()
-    let hy = tracer_buf[off + 6 + (np - 1) * 3].to_double()
-    disc(hx, hy, head_r, head_r, 0.0, 10, r, g, bl, head_a)
-  }
-}
-
 ///|
 #export_name("bDiscGrad")
 pub fn b_disc_grad(
@@ -923,10 +770,10 @@ pub fn b_ring(
     pts_buf[i * 2 + 1] = Float::from_double(cy + ex * sin + ey * cos)
   }
   // 闭环折线（末点回首点）miter 接头：旧逐段 stroke 在接头处双重混合发深且有角度缺口
-  miter(n * 2, w, r, g, bl, a, false)
+  miter(n * 2, w, r, g, bl, a)
 }
 
-// 与 polyline 复用 pts_buf：调用方不得在 arc 期间改写入参缓冲（单线程天然成立）
+// 与 ring 复用 pts_buf：调用方不得在 arc 期间改写入参缓冲（单线程天然成立）
 
 ///|
 fn arc(
@@ -954,7 +801,7 @@ fn arc(
     pts_buf[i * 2] = Float::from_double(cx + radius * @math.cos(th))
     pts_buf[i * 2 + 1] = Float::from_double(cy + radius * @math.sin(th))
   }
-  miter(n * 2, w, r, g, bl, a, false)
+  miter(n * 2, w, r, g, bl, a)
   let hw = w / 2.0
   // 端帽 = 沿切线朝外的半圆盘（与折线带零重叠）：旧整圆盘与末段双混使虚线每节两端发深
   let i1 = seg * 2

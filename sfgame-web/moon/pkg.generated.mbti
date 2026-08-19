@@ -20,16 +20,6 @@ pub fn b_disc(Double, Double, Double, Double, Double, Int, Double, Double, Doubl
 
 pub fn b_disc_grad(Double, Double, Double, Int, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
 
-pub fn b_fade_buf() -> Int
-
-pub fn b_fade_cap() -> Int
-
-pub fn b_polyline_fade(Int, Double, Double, Double, Double) -> Unit
-
-pub fn b_pts_buf() -> Int
-
-pub fn b_pts_cap() -> Int
-
 pub fn b_rect(Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
 
 pub fn b_rect_vgrad(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
@@ -51,14 +41,6 @@ pub fn b_terrain_field(Int, Int, Double, Double, Double, Double, Double, Double,
 pub fn b_terrain_field_buf() -> Int
 
 pub fn b_terrain_field_cap() -> Int
-
-pub fn b_tracer_buf() -> Int
-
-pub fn b_tracer_cap() -> Int
-
-pub fn b_tracer_stride() -> Int
-
-pub fn b_tracers(Int, Double, Double) -> Unit
 
 pub fn b_tri(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
 

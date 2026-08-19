@@ -87,8 +87,8 @@ export class SfAboutCard extends LitElement {
           <p>Each level is a small physics experiment: crackling fires, cold air spilling downhill, swaying fans, breathing tides, and the extremes of frost and scorching heat — all waiting for you to read them.</p>
           <p>风的背后是真实流体模拟与严谨数学——从牛顿硬球物理可以推导出玻尔兹曼和 NS 方程。风不是魔法，而是温度的翻译。</p>
           <p>Behind the wind is a real fluid simulation and rigorous math — from Newtonian hard-sphere physics, the Boltzmann and Navier–Stokes equations follow. Wind is not magic; it is temperature, translated.</p>
-          <p>20 段旅程，从第一缕风到越过天堑。配上安静的钢琴与风铃，愿你玩得开心。</p>
-          <p>Twenty journeys, from the first breeze to the great divide, accompanied by gentle piano and wind chimes. Enjoy the flight.</p>
+          <p>25 段旅程，从第一缕风到越过天堑，再到彩云满天。配上安静的钢琴与风铃，愿你玩得开心。</p>
+          <p>Twenty-five journeys, from the first breeze to the great divide and a sky full of color — accompanied by gentle piano and wind chimes. Enjoy the flight.</p>
         </details>
         <details class="keys">
           <summary>快捷键 <span class="caret" aria-hidden="true">›</span></summary>

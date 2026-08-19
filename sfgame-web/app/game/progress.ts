@@ -10,7 +10,7 @@ const PROGRESS_VERSION = 1
 // 内联条目上限（内置关卡之外）：超出修剪最旧，长期 dev 使用不撑爆 5MB 配额
 const INLINE_MAX = 50
 
-export const STORAGE_KEY = `${name}.progress.v${PROGRESS_VERSION}`
+const STORAGE_KEY = `${name}.progress.v${PROGRESS_VERSION}`
 
 export interface ScoreEntry {
   time: number
@@ -66,7 +66,7 @@ function parseProgress(raw: string | null): ProgressJson {
   return { v: PROGRESS_VERSION, levels }
 }
 
-export function createBrowserStorage(): ProgressStorage {
+function createBrowserStorage(): ProgressStorage {
   return {
     get() {
       try {

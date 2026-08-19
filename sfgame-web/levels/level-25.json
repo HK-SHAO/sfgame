@@ -2,10 +2,10 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "man-tian",
   "name": "满天",
-  "tagline": "天空放晴，旗子才出现",
+  "tagline": "风把天空，染成彩色的海",
   "win": {
     "title": "满天彩絮",
-    "text": "十只气球，十声轻响。彩絮落尽时，天空放晴，终点在角落里安静地等你。"
+    "text": "十声轻响，十场小小的彩雨。天空放晴的时候，连风都变得很轻很轻。"
   },
   "world": { "w": 76, "h": 56, "cell": 0.8 },
   "terrain": { "sdf": "flat(50)" },

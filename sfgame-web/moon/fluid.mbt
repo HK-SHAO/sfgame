@@ -693,12 +693,6 @@ fn correct_cell(
   } else if s > hi {
     hi = s
   }
-  s = src[idx].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
   s = src[idx + 1].to_double()
   if s < lo {
     lo = s

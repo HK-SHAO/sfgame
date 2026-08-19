@@ -2,7 +2,7 @@
 // 内存静态定型（运行期零分配），视图生命周期内恒定，可安全缓存。
 // 门面在 sim/fluid.ts（物理）与 render/batch.ts（顶点批）；本模块不感知二者，只定义 wasm 导出面与单实例工厂
 
-export interface FluidExports {
+interface FluidExports {
   init(
     nx: number,
     ny: number,
@@ -36,7 +36,7 @@ export interface FluidExports {
   fMaxNy(): number
 }
 
-export interface BatchExports {
+interface BatchExports {
   bCapacity(): number
   bPtsCap(): number
   bFadeCap(): number
@@ -97,7 +97,7 @@ export interface BatchExports {
   ): void
 }
 
-export interface TracerExports {
+interface TracerExports {
   tracersInit(
     count: number, trailLen: number, worldW: number, worldH: number, margin: number,
     snx: number, sny: number, scell: number, sox: number, soy: number, seed: number,
@@ -118,7 +118,7 @@ export interface TracerExports {
   tSrcCap(): number
 }
 
-export interface EngineExports extends FluidExports, BatchExports, TracerExports {
+interface EngineExports extends FluidExports, BatchExports, TracerExports {
   memory: WebAssembly.Memory
 }
 

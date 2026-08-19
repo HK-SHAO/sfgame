@@ -69,8 +69,6 @@ export class SfStatusBar extends LitElement {
       font-variant-numeric: tabular-nums;
       text-align: center;
       background: rgba(255, 253, 248, 0.78);
-      backdrop-filter: var(--blur-glass);
-      -webkit-backdrop-filter: var(--blur-glass);
       border: 1px solid var(--glass-line);
       border-radius: var(--r-lg);
       corner-shape: squircle;

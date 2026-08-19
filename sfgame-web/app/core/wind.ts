@@ -3,8 +3,8 @@ import type { FluidLike } from '../sim/fluid.ts'
 import type { Body } from '../sim/bodies.ts'
 import type { Vec2 } from '../sim/types.ts'
 
-export const WIND_PROBE_FX = [0.22, 0.5, 0.78]
-export const WIND_PROBE_FY = [0.2, 0.35]
+const WIND_PROBE_FX = [0.22, 0.5, 0.78]
+const WIND_PROBE_FY = [0.2, 0.35]
 // 贴地判定阈值（SDF 高度）：接触解算把质点投影到表面（alt≈0），阈值只须区分"贴地"与"贴地飞行"
 export const LAND_ALT = 0.05
 

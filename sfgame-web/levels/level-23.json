@@ -2,10 +2,10 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "kou-men",
   "name": "叩门",
-  "tagline": "撞破气球，门才出现",
+  "tagline": "有些门，藏在云的背面",
   "win": {
     "title": "门开了",
-    "text": "有些终点藏得很深。把路上的气球一一撞破，旗子才会从云里显出来。"
+    "text": "最深的门，往往没有门环。你来的时候，它正好开了。"
   },
   "world": { "w": 76, "h": 48, "cell": 0.8 },
   "terrain": { "sdf": "flat(42)" },

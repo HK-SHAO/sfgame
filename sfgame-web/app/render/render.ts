@@ -836,7 +836,7 @@ export class Renderer {
     fade[v - 1] = fade[v - 2]
     const m = v * 2 - 1
     if (m > POLYLINE_PTS_MAX) {
-      // 防御：细分超暂存区则回落原折线（可见窗上限下理论不可达）
+      // 极速下可见点可达 600+，细分超暂存区：回落原折线——此时采样点间距已近像素级，无需细分抹平
       b.polylineFade(pts, v * 2, PLANE_TRAIL_WIDTH, TRAIL_INK[0], TRAIL_INK[1], TRAIL_INK[2], fade)
       return
     }

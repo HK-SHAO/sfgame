@@ -68,7 +68,7 @@ export interface SimViews {
 // ---- 帧快照类型 ----
 
 // 地形转移：ready 消息一次性送达（field 为独立副本可转移，主线程 terrainFromField 重建 Terrain）
-export interface TerrainTransfer {
+interface TerrainTransfer {
   nx: number
   ny: number
   cell: number

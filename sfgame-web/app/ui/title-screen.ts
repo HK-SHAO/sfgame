@@ -13,7 +13,7 @@ import logoUrl from '../../assets/logo-title.webp?url'
 const PROMO_VIDEO_BVID = 'BV1RMgW6nE72'
 const PROMO_VIDEO_URL = `https://www.bilibili.com/video/${PROMO_VIDEO_BVID}/`
 
-export function bestGrade(total: number): { cls: 'good' | 'fair' | 'poor'; emoji: string } {
+function bestGrade(total: number): { cls: 'good' | 'fair' | 'poor'; emoji: string } {
   if (total > 60) return { cls: 'poor', emoji: '🐌' }
   if (total > 30) return { cls: 'fair', emoji: '🙂' }
   return { cls: 'good', emoji: '🏆' }
@@ -293,7 +293,7 @@ export class SfTitleScreen extends LitElement {
         flex-direction: column;
         align-items: center;
         gap: 1px;
-        padding: var(--sp-1-5) var(--sp-5);
+        padding: var(--sp-1-5) var(--sp-4);
         border-radius: var(--r-pill);
         background: rgba(255, 255, 255, 0.4);
         border: 1px solid rgba(255, 255, 255, 0.7);

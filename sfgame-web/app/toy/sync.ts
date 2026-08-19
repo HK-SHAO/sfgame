@@ -23,7 +23,7 @@ export async function pullCloudProgress(): Promise<void> {
 // 本地恒为「合并后最新」，整体覆盖即收敛，无需逐条比较。
 // 已知取舍：多设备同时在线互刷纪录时全量覆盖有丢档窗口（last-writer-wins），
 // 不加推前重拉——窗口收窄不根除，榜单成绩经 submitScore 独立留存且下条纪录自愈
-export function pushCloudProgress(): void {
+function pushCloudProgress(): void {
   if (!isToyHost()) return
   const payload = serializeCloudProgress(progress.snapshot(), BUILTIN_LEVEL_HASHES)
   void toyCall((t) => t.setCloudStorage({ [CLOUD_PROGRESS_KEY]: payload }))

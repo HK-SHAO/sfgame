@@ -8,10 +8,10 @@ import { levelNo } from '../game/levels.ts'
 import './status-bar'
 import { boxReset, reduceMotion } from './shared-styles.ts'
 
-export const HUD_CHANGE = 'hudchange'
-export const DENY = 'deny'
-export const SRC_CHANGE = 'sourceschange'
-export const UNSUPPORTED = 'unsupported'
+const HUD_CHANGE = 'hudchange'
+const DENY = 'deny'
+const SRC_CHANGE = 'sourceschange'
+const UNSUPPORTED = 'unsupported'
 export interface UnsupportedDetail {
   reason: 'webgl' | 'fatal'
 }

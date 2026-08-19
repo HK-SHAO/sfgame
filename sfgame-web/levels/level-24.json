@@ -2,10 +2,10 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "yun-tan",
   "name": "云弹",
-  "tagline": "让气球推你最后一程",
+  "tagline": "每一次破碎，都是一次温柔的成全",
   "win": {
     "title": "云做的跳板",
-    "text": "撞破气球的那一下，它会轻轻推你一把。借力过谷，比硬闯更聪明。"
+    "text": "彩絮纷飞的瞬间，像一场小小的祝福。带着祝福上路，山谷也温柔了几分。"
   },
   "world": { "w": 80, "h": 56, "cell": 0.8 },
   "terrain": { "sdf": "min(box(12, 50, 12, 6), box(68, 50, 12, 6))" },

@@ -4,7 +4,7 @@ import { ID_PATTERN } from './level-validate.ts'
 import type { SourcePlacement } from './types.ts'
 
 // 坐标 1 位小数，整数去掉尾部 .0（20.0 → 20）
-export const num = (v: number) => {
+const num = (v: number) => {
   const s = v.toFixed(1)
   return s.endsWith('.0') ? s.slice(0, -2) : s
 }
@@ -58,7 +58,7 @@ export const lvCodec: UrlStateCodec<LvValue> = {
 }
 
 // s = sources 摆法：URL 参数与关卡码共用同一 list codec（项间 `_`）
-export const sCodec = codecs.list<SourcePlacement>([], sourceItem, '_')
+const sCodec = codecs.list<SourcePlacement>([], sourceItem, '_')
 
 export const urlState = new UrlState({
   lv: lvCodec,

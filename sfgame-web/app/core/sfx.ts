@@ -30,7 +30,7 @@ function makePinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer
 }
 
-export interface WindVoiceOptions {
+interface WindVoiceOptions {
   baseFreq: number
   freqSpan: number
   vFull: number

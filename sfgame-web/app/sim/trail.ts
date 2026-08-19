@@ -10,7 +10,7 @@ export const TRAIL_FADE_T = 5
 export const PLANE_TRAIL_FADE = 6
 
 // 飞机拖尾记录容量口径（sim-worker 建 Trail 与渲染 ribbon 纹理容量单源）
-export const PLANE_TRAIL_MAX_SPEED = 30
+const PLANE_TRAIL_MAX_SPEED = 30
 export const PLANE_TRAIL_SAMPLE = 0.3
 export const PLANE_TRAIL_MAX_POINTS = Math.ceil((PLANE_TRAIL_MAX_SPEED * PLANE_TRAIL_FADE) / PLANE_TRAIL_SAMPLE)
 

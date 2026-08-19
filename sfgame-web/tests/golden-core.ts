@@ -3,7 +3,7 @@
 import { bakeTerrain } from '../app/sim/terrain.ts'
 import { createEngine, type EngineHandle } from '../app/wasm/engine.ts'
 
-export function fnv(bytes: Uint8Array): string {
+function fnv(bytes: Uint8Array): string {
   let h = 0x811c9dc5
   for (let i = 0; i < bytes.length; i++) {
     h ^= bytes[i]
@@ -12,18 +12,18 @@ export function fnv(bytes: Uint8Array): string {
   return (h >>> 0).toString(16).padStart(8, '0')
 }
 
-export function f32Hash(h: EngineHandle, ptr: number, n: number): string {
+function f32Hash(h: EngineHandle, ptr: number, n: number): string {
   return fnv(new Uint8Array(h.memory.buffer, ptr, n * 4))
 }
 
-export function hashDoubles(vals: number[]): string {
+function hashDoubles(vals: number[]): string {
   const b = new ArrayBuffer(vals.length * 8)
   const dv = new DataView(b)
   vals.forEach((v, i) => dv.setFloat64(i * 8, v, true))
   return fnv(new Uint8Array(b))
 }
 
-export const DT = 1 / 60
+const DT = 1 / 60
 
 export interface FluidScenario {
   nx: number

@@ -6,14 +6,14 @@ export interface SourcePlacement {
   kind: SourceKind
 }
 
-export interface TideDef {
+interface TideDef {
   period: number
   phase?: number
   ampX?: number
   ampY?: number
 }
 
-export interface AmbientDef {
+interface AmbientDef {
   x: number
   y: number
   // 环境温度偏置（热=上升、冷=下沉，经浮力生效；视觉同步着色示踪粒子）
@@ -21,7 +21,7 @@ export interface AmbientDef {
   tide?: TideDef
 }
 
-export interface GoalDef {
+interface GoalDef {
   x: number
   // 锚点 y（杆底落点，检测圆在其上 GOAL_LIFT 处）；缺省 = 该 x 处地表高度（贴地自动放）
   y?: number
@@ -30,14 +30,14 @@ export interface GoalDef {
 
 // 气球：锚定障碍（不是目标）。锚点固定，随当地风微摆；飞机撞入即爆并受反推；
 // balloonGate 开启时全部击破才揭示并判定 goals
-export interface BalloonDef {
+interface BalloonDef {
   x: number
   y: number
   r: number
 }
 
 // 关卡自带、玩家不可移除/撤销的热冷源（不占预算）；power 可选（默认 1，强度倍数）
-export interface FixedSourceDef {
+interface FixedSourceDef {
   x: number
   y: number
   kind: SourceKind

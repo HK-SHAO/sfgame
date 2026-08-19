@@ -14,7 +14,7 @@ export const BALLOON_MAX = 40
 export const BALLOON_R_MAX = 5
 export const TEMP_LIMIT = 10
 export const SWING_MAX = Math.PI
-export const SPAWN_MARGIN = 20
+const SPAWN_MARGIN = 20
 
 interface Ctx {
   id: string

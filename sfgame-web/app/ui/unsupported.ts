@@ -9,21 +9,21 @@ const MESSAGES: Record<UnsupportedReason, readonly string[]> = {
     '此设备无法运行',
     '物理模拟需要 WebAssembly',
     '(Chrome 57+、Safari 11+、Firefox 52+)',
-    '请升级浏览器或更换设备后重试。',
+    '请升级浏览器或更换设备后重试',
   ],
   webgl: [
     '此设备无法运行',
     '画面渲染需要 WebGL 2',
     '(Chrome 56+、Safari 15+、Firefox 51+)',
-    '请升级浏览器或更换设备后重试。',
+    '请升级浏览器或更换设备后重试',
   ],
-  fatal: ['游戏启动失败', '模拟引擎运行出错', '请刷新页面重试。'],
+  fatal: ['游戏启动失败', '模拟引擎运行出错', '请刷新页面重试'],
 }
 
 const UNKNOWN: readonly string[] = [
   '游戏无法运行',
   '出现未知错误',
-  '请刷新页面重试，或升级浏览器到最新版。',
+  '请刷新页面重试，或升级浏览器到最新版',
 ]
 
 @customElement('sf-unsupported')

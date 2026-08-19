@@ -1,6 +1,6 @@
 // Toy 云存档进度载荷的序列化/反序列化（纯逻辑可无头测试）。
 // 只同步内置关卡（内联 DIY 属本机实验内容，且 hash 对他端无意义）；
-// 格式 `hash:time:extra` 逗号连接，20 关满载 ~450B，远低于 value 1024B 上限。
+// 格式 `hash:time:extra` 逗号连接，25 关满载 ~560B，远低于 value 1024B 上限。
 
 import type { ScoreEntry } from '../game/progress.ts'
 

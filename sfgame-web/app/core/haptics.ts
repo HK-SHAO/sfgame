@@ -19,6 +19,10 @@ class Haptics {
     this.fire(8)
   }
 
+  pop() {
+    this.fire(10)
+  }
+
   deny() {
     this.fire([24, 48, 24])
   }

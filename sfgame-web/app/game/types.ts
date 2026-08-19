@@ -28,6 +28,14 @@ export interface GoalDef {
   r: number
 }
 
+// 气球：锚定障碍（不是目标）。锚点固定，随当地风微摆；飞机撞入即爆并受反推；
+// balloonGate 开启时全部击破才揭示并判定 goals
+export interface BalloonDef {
+  x: number
+  y: number
+  r: number
+}
+
 // 关卡自带、玩家不可移除/撤销的热冷源（不占预算）；power 可选（默认 1，强度倍数）
 export interface FixedSourceDef {
   x: number
@@ -60,6 +68,8 @@ export interface LevelJson {
   // 出生状态：可在世界外（如画布左外侧飞入）；vx/vy 为初速度
   spawn: { x: number; y?: number; vx?: number; vy?: number }
   goals: GoalDef[]
+  balloons?: BalloonDef[]
+  balloonGate?: boolean
   ambient?: AmbientDef
   fixed?: FixedSourceDef[]
   fans?: FanDef[]
@@ -77,12 +87,13 @@ export interface Source {
   power?: number
 }
 
-// 运行期关卡：从 LevelJson 单源派生（fixed/fans 必选化，$schema 仅编辑器提示故去掉），
+// 运行期关卡：从 LevelJson 单源派生（fixed/fans/balloons 必选化，$schema 仅编辑器提示故去掉），
 // terrain.sdf 字符串已编译为求值函数，原 JSON 挂 json 供哈希/回显
-export type LevelDef = Omit<LevelJson, '$schema' | 'terrain' | 'fixed' | 'fans'> & {
+export type LevelDef = Omit<LevelJson, '$schema' | 'terrain' | 'fixed' | 'fans' | 'balloons'> & {
   sdf: (x: number, y: number) => number
   fixed: FixedSourceDef[]
   fans: FanDef[]
+  balloons: BalloonDef[]
   json: LevelJson
 }
 

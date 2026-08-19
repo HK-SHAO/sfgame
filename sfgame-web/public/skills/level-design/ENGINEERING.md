@@ -17,6 +17,7 @@ SKILL.md 的补充：只含创作之外的工程信息。新手创作只读 SKIL
 - `goals[].y` / `spawn.y` 缺省 = 该 x 处地表（`surfaceY`），洞穴内必须显式
 - 固/气约束：世界内必须有空气（全实体拒绝）；**无实体（纯空域）允许**——2026-08 起不要求有着地点，飞机可全靠风场飞行
 - 数值全须有限；顶层未知字段拒绝；budget 非负整数；fixed/fans 各 ≤8；swing ≤π
+- 气球：≤40 只、r ≤5；`balloonGate` 仅接受 `true` 且须配非空 balloons（缺省 = 纯障碍不门控）
 
 ## 无头验证（bun 运行，物理内核恒为 WASM·Moonbit，无 JS 后端）
 
@@ -40,12 +41,12 @@ bun run scripts/tune-scan.ts levels/level-N.json
 
 ## 解法登记与回归
 
-`scripts/known-solutions.ts`：全部关卡的已知解（dt=1/60 精验、1 位小数、总耗时为精筛实测）。**gui-xu（L20 归墟）尚未登记**（GA 未收敛，`--budget-ms` 300000 卡在 ~19 进展）——`--verify-known` 只覆盖已登记 19 关，补登需先求解收敛。
+`scripts/known-solutions.ts`：全部关卡的已知解（dt=1/60 精验、1 位小数、总耗时为精筛实测）。**gui-xu（L20 归墟）尚未登记**（GA 未收敛，`--budget-ms` 300000 卡在 ~19 进展）——`--verify-known` 只覆盖已登记关卡，补登需先求解收敛。彩风组（L21-25，气球篇）未登记：无头 t=0 全放源复现不了飞行中时序放源，gate 关尤甚——解法留给玩家实局探索，只守挂机红线。
 
 ## 新关卡登记流程
 
 1. 新建 `sfgame-web/levels/level-N.json`（不含解法）
-2. `app/game/levels.ts`：顶部 `?raw` 导入 + `LEVEL_TEXTS` 一行 + `LEVEL_GROUPS` 组内 id（组名/顺序/解锁在此声明；第 4 组「罡风」= L16-20）
+2. `app/game/levels.ts`：顶部 `?raw` 导入 + `LEVEL_TEXTS` 一行 + `LEVEL_GROUPS` 组内 id（组名/顺序/解锁在此声明；第 4 组「罡风」= L16-20、第 5 组「彩风」= L21-25 气球篇）
 3. 同步 `tests/level-format.test.ts` 的 id/组枚举断言
 4. 走完 SKILL.md §8 验收清单 + 本文件验证命令
 5. 解登记进 `scripts/known-solutions.ts`（回归基线 + 后续 --refine 种子）

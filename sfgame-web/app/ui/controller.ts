@@ -7,7 +7,7 @@ import { terrainFromField } from '../sim/terrain.ts'
 import type { PressVisual, SourceKind } from '../sim/types.ts'
 import type { HudState, LevelDef, Source, SourcePlacement } from '../game/types.ts'
 import { GestureInput } from './input.ts'
-import { Renderer, type RenderView } from '../render/render.ts'
+import { Renderer, balloonColor, type RenderView } from '../render/render.ts'
 import { createEngine, type EngineHandle } from '../wasm/engine.ts'
 import type { PerfRecorder } from '../dev/devtools.ts'
 import type { FrameSnapshot, SimEvent, SimRequest, SimViews } from '../sim/worker-protocol.ts'
@@ -231,6 +231,8 @@ export class GameController {
       plane: snap.plane,
       sources: snap.sources,
       visited: snap.visited,
+      balloons: snap.balloons,
+      goalsRevealed: snap.goalsRevealed,
       clouds: snap.clouds,
       planeTrail: snap.planeTrail,
       ambient: snap.ambient,
@@ -259,6 +261,7 @@ export class GameController {
       case 'frame':
         this.pendingTicks = Math.max(0, this.pendingTicks - 1)
         this.tickMs += m.snapshot.tickMs
+        this.detectPops(m.snapshot)
         if (this.staticView) this.staticView.views = m.views
         this.snapshot = m.snapshot
         break
@@ -271,6 +274,9 @@ export class GameController {
       case 'visited':
         if (m.won) fb.win()
         else fb.reward()
+        break
+      case 'revealed':
+        fb.reveal()
         break
       case 'placed':
         if (m.kind === 'hot') fb.placeHot()
@@ -296,6 +302,20 @@ export class GameController {
         }
         this.events.onSources(m.list)
         break
+    }
+  }
+
+  // 气球爆检测：相邻帧快照 diff（alive true→false），掉帧连爆逐个命中；
+  // restart 反向翻转（false→true）不触发，首帧无旧快照跳过
+  private detectPops(snap: FrameSnapshot) {
+    const prev = this.snapshot
+    if (!prev || prev.balloons.length !== snap.balloons.length) return
+    for (let i = 0; i < snap.balloons.length; i++) {
+      const nb = snap.balloons[i]
+      if (!nb.alive && prev.balloons[i].alive) {
+        this.renderer.burst(nb.x, nb.y, nb.r, balloonColor(i))
+        fb.balloonPop()
+      }
     }
   }
 

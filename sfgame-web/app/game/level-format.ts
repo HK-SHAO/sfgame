@@ -24,5 +24,5 @@ export function parseLevelText(text: string): LevelJson {
 export function levelFromJson(j: LevelJson, validated = false): LevelDef {
   if (!validated) requireValid(j)
   const f = compileSdf(j.terrain.sdf)
-  return { ...j, sdf: f, fixed: j.fixed ?? [], fans: j.fans ?? [], json: j }
+  return { ...j, sdf: f, fixed: j.fixed ?? [], fans: j.fans ?? [], balloons: j.balloons ?? [], json: j }
 }

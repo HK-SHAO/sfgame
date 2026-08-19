@@ -34,6 +34,30 @@ const TOP_BAND = 3
 // URL 位置匹配容差：对齐 URL 的 1 位小数精度（舍入误差 ≤0.05）
 const URL_PRECISION_TOLERANCE = 0.06
 
+// ---- 气球（锚定障碍）----
+// 风摆弹簧：目标偏移 = 当地风×GAIN 限制在半径比例内，欠阻尼弹簧回归锚点（微风即可见摆，不拖泥）
+const SWAY_GAIN = 0.09
+const SWAY_MAX_FRAC = 0.25
+const SWAY_K = 14
+const SWAY_DAMP = 2.2
+// 飞机质点碰撞附加半径（机身尺度近似）：命中宽容度，撞感不挫败
+const BALLOON_HIT_PAD = 0.6
+// 爆气反推冲量（速度增量）：把飞机弹开让路（障碍语义），不是发射器
+const BURST_KICK = 9
+
+// 气球运行时态：锚点 + 风摆偏移/速度 + 存活与爆炸时刻，随 restart 复位
+export interface BalloonState {
+  x: number
+  y: number
+  r: number
+  alive: boolean
+  poppedAt: number
+  ox: number
+  oy: number
+  vx: number
+  vy: number
+}
+
 // 胜负语义：进入抵达圆（与渲染虚线圆一致）即算抵达，贴地滑入同样计数、顺序不限；过关瞬间与显式暂停都冻结物理与时钟
 export class LevelSimulation {
   readonly level: LevelDef
@@ -53,6 +77,14 @@ export class LevelSimulation {
   groundedTime = 0
   visited: boolean[]
   visitedCount = 0
+  // 气球运行时态（与 level.balloons 同序）；poppedNow = 本步新爆索引，反馈层逐步消费后清零
+  readonly balloons: BalloonState[]
+  poppedCount = 0
+  readonly poppedNow: number[] = []
+  // balloonGate：全爆后 goals 才揭示并判定；翻转时刻供反馈层做揭示动画/音效
+  readonly balloonGate: boolean
+  revealed = true
+  revealedAt = -1
   paused = false
   // 目标锚点 y（静态量构造期预存）：判定与渲染每 tick/帧消费，免重复采样；显式 y 覆盖地表推导
   readonly goalAnchorY: number[]
@@ -102,6 +134,9 @@ export class LevelSimulation {
       power: f.power,
     }))
     this.fans = level.fans
+    this.balloonGate = level.balloonGate === true
+    this.revealed = !this.balloonGate
+    this.balloons = level.balloons.map((b) => ({ x: b.x, y: b.y, r: b.r, alive: true, poppedAt: 0, ox: 0, oy: 0, vx: 0, vy: 0 }))
     // 质点静息即地表本身：默认出生贴地，带初速的关卡显式给 y
     this.spawnY = level.spawn.y ?? surfaceY(this.terrain, level.spawn.x, h)
     this.spawnVx = level.spawn.vx ?? 0
@@ -151,6 +186,7 @@ export class LevelSimulation {
     this.groundedTime = 0
     this.visited.fill(false)
     this.visitedCount = 0
+    this.resetBalloons()
     this.paused = false
     // 源在新的一局重放生长动画：born 归零（否则 time < born，渲染 pop 为负 → 源隐形）；wallBorn 重置为当前墙钟
     for (const s of this.sources) {
@@ -162,6 +198,30 @@ export class LevelSimulation {
 
   setPaused(paused: boolean) {
     this.paused = paused
+  }
+
+  // 从获胜态回到 playing（URL 恢复/重排用）：胜负判定与气球归零，源与时钟不动（重放不抹玩家布源）
+  resumePlay() {
+    this.phase = 'playing'
+    this.visited.fill(false)
+    this.visitedCount = 0
+    this.resetBalloons()
+    this.setPaused(false)
+  }
+
+  private resetBalloons() {
+    for (const b of this.balloons) {
+      b.alive = true
+      b.poppedAt = 0
+      b.ox = 0
+      b.oy = 0
+      b.vx = 0
+      b.vy = 0
+    }
+    this.poppedCount = 0
+    this.poppedNow.length = 0
+    this.revealed = !this.balloonGate
+    this.revealedAt = -1
   }
 
   canPlaceAt(x: number, y: number): boolean {
@@ -245,8 +305,58 @@ export class LevelSimulation {
     // SDF 全域有定义，地图外同样不入地（采样 clamp = 边缘延展）
     stepBody(this.plane, this.fluid, dt, this.terrain)
     if (this.terrain.sample(this.plane.x, this.plane.y) < GROUNDED_ALT) this.groundedTime += dt
+    this.stepBalloons(dt)
     this.checkGoals()
   }
+
+  // 气球一步：存活者风摆弹簧积分（采样点 = 当前圆心，反馈随摆自洽），随后撞爆判定。
+  // 半隐式欧拉 @ 固定步长稳定（ω≈3.7 rad/s，K·dt²≪1）；每步只采存活气球，全爆后零开销
+  private stepBalloons(dt: number) {
+    this.poppedNow.length = 0
+    const p = this.plane
+    const air = LevelSimulation.tmpAir
+    for (let i = 0; i < this.balloons.length; i++) {
+      const b = this.balloons[i]
+      if (!b.alive) continue
+      const bx = b.x + b.ox
+      const by = b.y + b.oy
+      this.fluid.sampleVelocity(bx, by, air)
+      const maxSway = b.r * SWAY_MAX_FRAC
+      let tx = air.x * SWAY_GAIN
+      let ty = air.y * SWAY_GAIN
+      const tm = Math.sqrt(tx * tx + ty * ty)
+      if (tm > maxSway) {
+        tx = (tx / tm) * maxSway
+        ty = (ty / tm) * maxSway
+      }
+      b.vx += ((tx - b.ox) * SWAY_K - b.vx * SWAY_DAMP) * dt
+      b.vy += ((ty - b.oy) * SWAY_K - b.vy * SWAY_DAMP) * dt
+      b.ox += b.vx * dt
+      b.oy += b.vy * dt
+      // 撞爆：命中即爆，爆气沿气球心→飞机方向反推（bumper）；正中心命中退化向上弹（爆气流自然指向）
+      const dx = p.x - bx
+      const dy = p.y - by
+      const d = Math.sqrt(dx * dx + dy * dy)
+      if (d >= b.r + BALLOON_HIT_PAD) continue
+      b.alive = false
+      b.poppedAt = this.time
+      this.poppedCount++
+      this.poppedNow.push(i)
+      const inv = d > 1e-4 ? 1 / d : 0
+      p.vx += (d > 1e-4 ? dx * inv : 0) * BURST_KICK
+      p.vy += (d > 1e-4 ? dy * inv : -1) * BURST_KICK
+    }
+    // gate 揭示翻转：全爆瞬间置位（time 先于判定递增，revealedAt 即本步时刻）
+    if (
+      !this.revealed &&
+      this.poppedCount >= this.balloons.length
+    ) {
+      this.revealed = true
+      this.revealedAt = this.time
+    }
+  }
+
+  private static tmpAir = { x: 0, y: 0 }
 
   // 环境风强度/温度偏置：无潮汐关卡值与上 tick 恒定——跳过 setAmbient 的 2 次跨界与镜像写（幂等零数值影响）
   private lastAmbX = NaN
@@ -271,6 +381,7 @@ export class LevelSimulation {
   }
 
   private checkGoals() {
+    if (!this.revealed) return
     let changed = false
     for (let i = 0; i < this.level.goals.length; i++) {
       if (this.visited[i]) continue

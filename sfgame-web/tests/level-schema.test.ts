@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import schemaText from '../levels/level.schema.json?raw'
-import { GOAL_R_MAX, ID_PATTERN, LIST_MAX, SWING_MAX, TEMP_LIMIT } from '../app/game/level-validate.ts'
+import { BALLOON_MAX, BALLOON_R_MAX, GOAL_R_MAX, ID_PATTERN, LIST_MAX, SWING_MAX, TEMP_LIMIT } from '../app/game/level-validate.ts'
 import { CELL_MIN, CELL_MAX } from '../app/game/grid-limits.ts'
 import { LEVEL_ERRORS, LEVELS } from '../app/game/levels.ts'
 import { validateLevelJson } from '../app/game/level-validate.ts'
@@ -37,6 +37,8 @@ test('schema 文件：draft-07、项目匹配 $id、根附加属性关闭、必�
 test('schema 静态边界与运行时校验常量镜像一致', () => {
   expect(prop('id').pattern).toBe(ID_PATTERN.source)
   expect(prop('goals').items!.properties!.r.maximum).toBe(GOAL_R_MAX)
+  expect(prop('balloons').maxItems).toBe(BALLOON_MAX)
+  expect(prop('balloons').items!.properties!.r.maximum).toBe(BALLOON_R_MAX)
   expect(prop('fixed').maxItems).toBe(LIST_MAX)
   expect(prop('fans').maxItems).toBe(LIST_MAX)
   expect(prop('fans').items!.properties!.swing.maximum).toBeCloseTo(SWING_MAX)

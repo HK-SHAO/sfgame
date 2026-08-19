@@ -70,6 +70,16 @@ export const fb = {
     haptics.tap()
   },
 
+  balloonPop() {
+    sfx.balloonPop()
+    haptics.pop()
+  },
+
+  reveal() {
+    sfx.reveal()
+    haptics.reward()
+  },
+
   deny() {
     sfx.deny()
     haptics.deny()

@@ -104,6 +104,15 @@ export interface CloudsView {
   seed: Float32Array
 }
 
+// 气球视图：x/y = 风摆后当前位置（锚点+偏移），主线程 diff alive 翻转触发爆反馈
+export interface BalloonView {
+  x: number
+  y: number
+  r: number
+  alive: boolean
+  poppedAt: number
+}
+
 // 纸飞机拖尾：worker 按 Trail 迭代序导出点数组（渲染追加当前飞机点），time 为 sim 时钟（淡出同钟读）
 export interface PlaneTrailView {
   count: number
@@ -120,6 +129,9 @@ export interface FrameSnapshot {
   plane: { x: number; y: number; angle: number }
   sources: SourceView[]
   visited: boolean[]
+  balloons: BalloonView[]
+  // balloonGate 揭示态（无 gate 关卡恒 true）：未揭示时 goals 画幽灵态且不判定
+  goalsRevealed: boolean
   time: number
   extra: number
   phase: 'playing' | 'won'
@@ -157,6 +169,8 @@ export type SimEvent =
   | { t: 'hud'; state: HudState }
   | { t: 'phase'; phase: 'playing' | 'won'; won: boolean }
   | { t: 'visited'; won: boolean }
+  // balloonGate 全爆揭示瞬间（反馈层音效/震动，渲染弹入动画走帧快照）
+  | { t: 'revealed' }
   | { t: 'placed'; kind: SourceKind }
   | { t: 'removed' }
   | { t: 'deny'; kind: SourceKind; clientX: number; clientY: number }

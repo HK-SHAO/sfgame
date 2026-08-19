@@ -1,0 +1,22 @@
+{
+  "$schema": "https://sf.game.shao.fun/level.schema.json",
+  "id": "kou-men",
+  "name": "叩门",
+  "tagline": "撞破气球，门才出现",
+  "win": {
+    "title": "门开了",
+    "text": "有些终点藏得很深。把路上的气球一一撞破，旗子才会从云里显出来。"
+  },
+  "world": { "w": 76, "h": 48, "cell": 0.8 },
+  "terrain": { "sdf": "flat(42)" },
+  "budget": { "hot": 2, "cold": 1 },
+  "spawn": { "x": 2, "y": 8, "vx": 26 },
+  "goals": [{ "x": 48, "r": 4 }],
+  "ambient": { "x": 0.8, "y": 0 },
+  "balloonGate": true,
+  "balloons": [
+    { "x": 20, "y": 9, "r": 2 },
+    { "x": 25, "y": 11, "r": 2 },
+    { "x": 28, "y": 16, "r": 2 }
+  ]
+}

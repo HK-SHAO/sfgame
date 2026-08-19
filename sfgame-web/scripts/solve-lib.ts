@@ -41,6 +41,11 @@ export interface EvalOptions {
   earlyExit?: boolean
 }
 
+// 适应度梯度：已访问站点 >> 撞爆气球（gate 关卡未揭示前 visitedCount 恒 0，需中间梯度，权重仅够排序不喧宾夺主）>> 横向推进
+function progressOf(sim: LevelSimulation, level: LevelDef): number {
+  return sim.visitedCount * 1000 + sim.poppedCount * 40 + Math.min(sim.plane.x, level.world.w)
+}
+
 export function evalCandidate(
   level: LevelDef,
   src: SourceTuple[],
@@ -85,7 +90,7 @@ export function evalCandidate(
         refY = p.y
       }
       if (stall > 600) {
-        return { won: false, time: -1, groundTime: sim.groundedTime, progress: sim.visitedCount * 1000 + Math.min(sim.plane.x, level.world.w), sources: src.length }
+        return { won: false, time: -1, groundTime: sim.groundedTime, progress: progressOf(sim, level), sources: src.length }
       }
     }
   }
@@ -93,7 +98,7 @@ export function evalCandidate(
     won: false,
     time: -1,
     groundTime: sim.groundedTime,
-    progress: sim.visitedCount * 1000 + Math.min(sim.plane.x, level.world.w),
+    progress: progressOf(sim, level),
     sources: src.length,
   }
 }

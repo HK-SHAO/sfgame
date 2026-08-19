@@ -36,6 +36,7 @@ let windProbes: { x: number; y: number }[]
 let lastPhase: 'playing' | 'won' = 'playing'
 let lastHudKey = ''
 let lastLand = -Infinity
+let lastRevealed = true
 const tmpAir = { x: 0, y: 0 }
 const windSample = { field: 0, rel: 0 }
 
@@ -99,6 +100,7 @@ function loadLevel(m: Extract<SimRequest, { t: 'load' }>) {
   lastPhase = 'playing'
   lastHudKey = ''
   lastLand = -Infinity
+  lastRevealed = sim.revealed
   // 地形场独立副本可转移：sim 物理仍持有原场（转移会 detach 视图）
   const field = new Float32Array(sim.terrain.field)
   post({
@@ -149,6 +151,10 @@ function tick(dt: number) {
   if (sim.visitedCount > visitedBefore) {
     post({ t: 'visited', won: sim.phase === 'won' })
   }
+  if (sim.revealed !== lastRevealed) {
+    lastRevealed = sim.revealed
+    if (sim.revealed) post({ t: 'revealed' })
+  }
   if (sim.phase !== lastPhase) {
     lastPhase = sim.phase
     post({ t: 'phase', phase: sim.phase, won: sim.phase === 'won' })
@@ -182,14 +188,12 @@ function remove(id: number) {
 }
 
 // 原 controller.applySources 的获胜态复位也随迁（sim 状态只在 worker）：
-// URL 恢复/重排时重开一局（phase→playing、visited 清零、解除暂停）
+// URL 恢复/重排时重开一局（胜负判定与气球归零，不抹玩家布源）
 function applySources(list: { x: number; y: number; kind: 'hot' | 'cold' }[]) {
   if (sim.phase === 'won') {
-    sim.phase = 'playing'
-    sim.visited.fill(false)
-    sim.visitedCount = 0
-    sim.setPaused(false)
+    sim.resumePlay()
     lastPhase = 'playing'
+    lastRevealed = sim.revealed
   }
   sim.applySources(list)
   postSources()
@@ -201,6 +205,7 @@ function restart() {
   planeTrail.clear()
   lastPhase = 'playing'
   lastLand = -Infinity
+  lastRevealed = sim.revealed
   maybeHud()
 }
 
@@ -238,6 +243,8 @@ function buildSnapshot(): FrameSnapshot {
     plane: { x: sim.plane.x, y: sim.plane.y, angle: sim.plane.angle },
     sources: sim.sources.map(toSourceView),
     visited: sim.visited.slice(),
+    balloons: sim.balloons.map((b) => ({ x: b.x + b.ox, y: b.y + b.oy, r: b.r, alive: b.alive, poppedAt: b.poppedAt })),
+    goalsRevealed: sim.revealed,
     time: sim.time,
     extra: totalPenaltySeconds(sim.sources.length, sim.groundedTime),
     phase: sim.phase,

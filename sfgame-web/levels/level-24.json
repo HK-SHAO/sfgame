@@ -1,0 +1,16 @@
+{
+  "$schema": "https://sf.game.shao.fun/level.schema.json",
+  "id": "yun-tan",
+  "name": "云弹",
+  "tagline": "让气球推你最后一程",
+  "win": {
+    "title": "云做的跳板",
+    "text": "撞破气球的那一下，它会轻轻推你一把。借力过谷，比硬闯更聪明。"
+  },
+  "world": { "w": 80, "h": 56, "cell": 0.8 },
+  "terrain": { "sdf": "min(box(12, 50, 12, 6), box(68, 50, 12, 6))" },
+  "budget": { "hot": 2, "cold": 1 },
+  "spawn": { "x": 6, "y": 12, "vx": 18 },
+  "goals": [{ "x": 68, "r": 5 }],
+  "balloons": [{ "x": 40, "y": 26, "r": 2.6 }]
+}

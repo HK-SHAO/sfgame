@@ -338,6 +338,19 @@ class Sfx {
     this.tone(260, 180, 0.07, 'triangle', 0.3)
   }
 
+  // 气球爆：“啵” = 高频噪声短爆点 + 三角波上滑（胶皮绷开的弹性），音高微随机免连爆机关枪感
+  balloonPop() {
+    const f = 620 * (0.9 + Math.random() * 0.3)
+    this.noiseBurst(2600, 0.06, 0.3)
+    this.tone(f, f * 1.9, 0.05, 'triangle', 0.14)
+  }
+
+  // gate 揭示（目标出现）：胜利琶音的缩影双音，提示“现在可以去那了”
+  reveal() {
+    this.fmTone(783.99, 0.3, 0.22, 2.99, 2.6)
+    this.fmTone(1046.5, 0.35, 0.18, 2.99, 2.4, 0.12)
+  }
+
   deny() {
     this.tone(150, 120, 0.09, 'square', 0.1)
   }

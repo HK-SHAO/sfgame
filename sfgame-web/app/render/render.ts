@@ -19,8 +19,9 @@ import {
   AIR_AMBIENT, AIR_SOFT, HOT, COLD,
   HEAD_ALPHA_AMBIENT, HEAD_ALPHA_STRONG, LINE_ALPHA_AMBIENT, LINE_ALPHA_COLORED,
   GUST_BASE, GUST_BOOST, GUST_FULL_SPEED,
-  type SimViews, type CloudsView, type PlaneTrailView, type GoalView, type SourceView,
+  type SimViews, type CloudsView, type PlaneTrailView, type GoalView, type SourceView, type BalloonView,
 } from '../sim/worker-protocol.ts'
+import { Bursts } from './bursts.ts'
 
 // 渲染消费的静态场景 + 每帧快照动态字段：来源单一（worker 帧快照），views 为场/示踪逐帧拷贝
 export interface RenderView {
@@ -33,6 +34,8 @@ export interface RenderView {
   goals: GoalView[]
   fixedSources: SourceView[]
   fans: FanDef[]
+  balloons: BalloonView[]
+  goalsRevealed: boolean
   views: SimViews | null
   ambient: { x: number; y: number; t: number }
   clouds: CloudsView
@@ -78,6 +81,18 @@ const SUN_POS = [12, 9.5] as const
 const SUN_RADIUS = 4
 const SUN_BREATH_AMP = 0.12
 const SUN_BREATH_PERIOD = 700
+
+// 气球暖色系色板（按序循环，同关确定性）：冷调点缀一支呼应冷源色族
+const BALLOON_COLORS: readonly RGB[] = [
+  rgb(244, 106, 88),
+  rgb(247, 178, 62),
+  rgb(104, 196, 158),
+  rgb(96, 164, 234),
+]
+export const balloonColor = (i: number): RGB => BALLOON_COLORS[i % BALLOON_COLORS.length]
+// gate 未揭示时的幽灵提示透明度与揭示弹入时长（sim 钟，暂停同步冻结）
+const GHOST_ALPHA = 0.13
+const GOAL_REVEAL_S = 0.4
 
 const TRACER_LINE_WIDTH = 0.3
 const TRACER_HEAD_RADIUS = 0.3
@@ -227,10 +242,11 @@ export class Renderer {
 
     b.reset()
     // 遮挡契约（远→近）：天空+太阳光晕烘焙进背景纹理（一次不透明 blit 最底）→ 气流粒子与轨迹 →
-    // 太阳盘面 → 云（独立 GLSL 趟：遮粒子与日芒）→ 地形固体填充（云被山体精确遮挡）→ 旗杆 →
-    // 旗面/套筒/抵达圆 → 固定源/源/风扇 → 飞机拖尾与飞机（画面顶层，不被地形遮挡）→ 按压指示
+    // 太阳盘面 → 气球（云与地形遮它）→ 云（独立 GLSL 趟：遮粒子与日芒）→ 地形固体填充（云被山体精确遮挡）→ 旗杆 →
+    // 旗面/套筒/抵达圆 → 固定源/源/风扇 → 飞机拖尾与飞机（画面顶层，不被地形遮挡）→ 气球爆彩纸 → 按压指示
     this.drawTracers(b, view)
     this.drawSun(b, now)
+    this.drawBalloons(b, view)
     const pass1 = b.count
     gl.draw(b, viewL, viewT, viewR, viewB, reveal)
     gl.drawClouds(this.cloudBuf, this.fillClouds(view.clouds), viewL, viewT, viewR, viewB, view.time, reveal)
@@ -243,6 +259,7 @@ export class Renderer {
     this.drawFans(b, view)
     this.drawPlaneTrail(b, view)
     this.drawPlane(b, view)
+    this.drawBursts(b, view)
     if (press && press.kind === 'place') this.drawPress(b, press, now)
     this.lastVertexCount = pass1 + b.count + this.terrainCount
     this.lastUploadBytes = (pass1 + b.count) * VERTEX_STRIDE * 4
@@ -329,6 +346,7 @@ export class Renderer {
   }
 
   private drawGoalPoles(b: MeshBatch, view: RenderView) {
+    if (!view.goalsRevealed) return
     const goals = view.goals
     for (let i = 0; i < goals.length; i++) {
       const gy = goals[i].anchorY
@@ -337,16 +355,40 @@ export class Renderer {
     }
   }
 
+  // gate 揭示翻转检测：false→true 记录弹入起点；常驻 true（无 gate 关卡）不触发动画。
+  // restart 回退 sim 钟：未揭示分支归零起点，k 恒 1 免时间差为负
+  private lastRevealed = true
+  private goalRevealT = -Infinity
+  private goalRevealK(view: RenderView): number {
+    if (view.goalsRevealed !== this.lastRevealed) {
+      this.lastRevealed = view.goalsRevealed
+      this.goalRevealT = view.goalsRevealed ? view.time : -Infinity
+    }
+    const t = (view.time - this.goalRevealT) / GOAL_REVEAL_S
+    if (t <= 0) return 0
+    if (t >= 1) return 1
+    return t * t * (3 - 2 * t)
+  }
+
   private drawGoal(b: MeshBatch, view: RenderView) {
     const goals = view.goals
     this.ensureFlagState(goals.length)
+    // balloonGate 未揭示：幽灵提示（淡虚线圆、无旗无杆），暗示目标存在但暂不判定
+    if (!view.goalsRevealed) {
+      for (let i = 0; i < goals.length; i++) {
+        const g = goals[i]
+        b.dashRing(g.x, g.anchorY - GOAL_LIFT, g.r, 1.2, 1.4, 0.28, ...GOAL, GHOST_ALPHA)
+      }
+      return
+    }
+    const reveal = this.goalRevealK(view)
     for (let i = 0; i < goals.length; i++) {
       const g = goals[i]
       if (view.visited[i]) continue
       const gy = g.anchorY
       const flagTop = gy - POLE_HEIGHT
 
-      b.dashRing(g.x, gy - GOAL_LIFT, g.r, 1.2, 1.4, 0.28, ...GOAL, 0.32)
+      b.dashRing(g.x, gy - GOAL_LIFT, g.r * (0.6 + 0.4 * reveal), 1.2, 1.4, 0.28, ...GOAL, 0.32 * (0.4 + 0.6 * reveal))
       const air = Renderer.tmpAir
       const sv = view.views
       if (sv) {
@@ -403,6 +445,49 @@ export class Renderer {
     this.flagY = new Float32Array(n)
     this.flagT = new Float32Array(n)
     this.flagT.fill(-Infinity)
+  }
+
+  // 气球（锚定障碍）：椭圆球体 + 高光 + 垂线细绳；位置已含风摆偏移（物理驱动，无假动画）。
+  // 爆后不画（彩纸接管消失瞬间）；爆反馈由 controller diff 快照触发
+  private drawBalloons(b: MeshBatch, view: RenderView) {
+    const list = view.balloons
+    for (let i = 0; i < list.length; i++) {
+      const bl = list[i]
+      if (!bl.alive) continue
+      const c = balloonColor(i)
+      const rx = bl.r * 0.92
+      const ry = bl.r * 1.08
+      b.disc(bl.x, bl.y, rx, ry, 0, 28, ...c, 0.95)
+      b.disc(bl.x - rx * 0.32, bl.y - ry * 0.38, rx * 0.2, ry * 0.28, -0.5, 12, ...PAPER, 0.5)
+      // 细绳：球底竖直垂下（重力方向），随球体摆动自然位移
+      b.stroke(bl.x, bl.y + ry * 0.92, bl.x, bl.y + ry * 0.92 + bl.r * 0.7, 0.09, ...INK_DARK, 0.4, false)
+    }
+  }
+
+  // 爆彩纸：controller 检测快照 alive 翻转后调 burst 注入；此处按 sim 钟推进（暂停同步冻结），
+  // restart 时钟回退则清空残粒（新局从干净画面开始）
+  private bursts = new Bursts()
+  private burstT = 0
+
+  burst(x: number, y: number, r: number, color: readonly [number, number, number]) {
+    this.bursts.spawn(x, y, r, color)
+  }
+
+  private drawBursts(b: MeshBatch, view: RenderView) {
+    let dt = view.time - this.burstT
+    this.burstT = view.time
+    if (dt < 0) {
+      this.bursts.clear()
+      dt = 0
+    } else if (dt > 0.05) dt = 0.05
+    this.bursts.step(dt)
+    const bs = this.bursts
+    for (let i = 0; i < bs.capacity; i++) {
+      const k = bs.retention(i)
+      if (k <= 0) continue
+      const s = 0.14 + 0.2 * k
+      b.disc(bs.x[i], bs.y[i], s, s, 0, 8, bs.cr[i], bs.cg[i], bs.cb[i], k)
+    }
   }
 
   // 固定源形象化（#29）：热源 = 篝火（圆润泪滴火苗 + 底座），冷源 = 空调（圆角机身 + 圆环出风口）——封闭圆润、简约优雅，不复用玩家源圆盘样式

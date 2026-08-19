@@ -9,6 +9,9 @@ import { GRID_MIN, GRID_MAX_NX, GRID_MAX_NY, CELL_MIN, CELL_MAX } from './grid-l
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/
 export const GOAL_R_MAX = 15
 export const LIST_MAX = 8
+// 气球阵上限与单只半径上限：密集阵不超帧开销预算，半径与飞机碰撞手感同量级
+export const BALLOON_MAX = 40
+export const BALLOON_R_MAX = 5
 export const TEMP_LIMIT = 10
 export const SWING_MAX = Math.PI
 export const SPAWN_MARGIN = 20
@@ -76,7 +79,7 @@ const arrSpan = (min: number, max: number) =>
 
 const KNOWN_TOP = new Set([
   '$schema', 'id', 'name', 'tagline', 'win', 'world', 'terrain',
-  'budget', 'spawn', 'goals', 'ambient', 'fixed', 'fans',
+  'budget', 'spawn', 'goals', 'balloons', 'balloonGate', 'ambient', 'fixed', 'fans',
 ])
 
 function checkMeta(ctx: Ctx, j: Record<string, unknown>) {
@@ -213,6 +216,35 @@ function checkGoals(ctx: Ctx, j: Record<string, unknown>, wMax?: number, hMax?: 
   }
 }
 
+function checkBalloons(ctx: Ctx, j: Record<string, unknown>, wMax?: number, hMax?: number) {
+  if (j.balloons === undefined) return
+  const list = arr(ctx, 'balloons', j.balloons, 0, BALLOON_MAX)
+  if (!list) return
+  for (let i = 0; i < list.length; i++) {
+    const bo = list[i]
+    if (!bo || typeof bo !== 'object') {
+      ctx.errs.push(`${ctx.id} balloons[${i}] 必须为对象（含 x/y/r）`)
+      continue
+    }
+    const b = bo as Record<string, unknown>
+    num(ctx, `balloons[${i}].x`, b.x, { min: 0, max: wMax })
+    num(ctx, `balloons[${i}].y`, b.y, { minExcl: 0, max: hMax })
+    num(ctx, `balloons[${i}].r`, b.r, { minExcl: 0, max: BALLOON_R_MAX })
+  }
+}
+
+function checkBalloonGate(ctx: Ctx, j: Record<string, unknown>) {
+  if (j.balloonGate === undefined) return
+  if (j.balloonGate !== true) {
+    ctx.errs.push(`${ctx.id} balloonGate 必须为 true（缺省即关闭）`)
+    return
+  }
+  const list = j.balloons
+  if (!Array.isArray(list) || list.length === 0) {
+    ctx.errs.push(`${ctx.id} balloonGate 需要非空 balloons（无气球则永不揭示）`)
+  }
+}
+
 function checkAmbient(ctx: Ctx, j: Record<string, unknown>) {
   const a = j.ambient
   if (a === undefined) return
@@ -287,6 +319,8 @@ export function validateLevelJson(raw: unknown): string[] {
   checkBudget(ctx, j)
   checkSpawn(ctx, j, world?.w, world?.h)
   checkGoals(ctx, j, world?.w, world?.h)
+  checkBalloons(ctx, j, world?.w, world?.h)
+  checkBalloonGate(ctx, j)
   checkAmbient(ctx, j)
   checkFixed(ctx, j, world?.w, world?.h)
   checkFans(ctx, j, world?.w, world?.h)

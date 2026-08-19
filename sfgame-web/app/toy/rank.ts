@@ -14,9 +14,9 @@ export interface ToyBoardDef {
 }
 
 export const TOY_BOARDS: readonly ToyBoardDef[] = [
-  { board: 1, key: 'progress', name: '进度', desc: '内置 20 关通关数', levelCount: 20 },
-  { board: 2, key: 'half', name: '半程', desc: '第 1–10 关最佳总耗时', levelCount: 10 },
-  { board: 3, key: 'full', name: '全程', desc: '第 1–20 关最佳总耗时', levelCount: 20 },
+  { board: 1, key: 'progress', name: '进度', desc: '内置 25 关通关数', levelCount: 25 },
+  { board: 2, key: 'half', name: '半程', desc: '第 1–15 关最佳总耗时', levelCount: 15 },
+  { board: 3, key: 'full', name: '全程', desc: '第 1–25 关最佳总耗时', levelCount: 25 },
 ]
 
 // 平台分数取值钉死整数 ±16777215；越界本地抛错，这里先钳

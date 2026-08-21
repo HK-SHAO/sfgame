@@ -220,6 +220,12 @@ export class Renderer {
 
   private world: { w: number; h: number } | null = null
 
+  // 构造期预注入世界尺寸：消除 drawBoot 首帧前 toWorld 恒返 null 的窗口——
+  // 手机端 RAF 节流（iframe/低性能/页面转场）可使首帧延迟数百毫秒，期间所有点击被静默丢弃
+  setWorld(world: { w: number; h: number }) {
+    if (!this.world) this.world = world
+  }
+
   // 引导帧：worker 就绪前只画天空+太阳光晕（仅依赖世界尺寸的静态层），
   // 消除"进关黑屏一闪"——背景烘焙与正式帧共用同程序同混合，ready 后无缝衔接
   drawBoot(world: { w: number; h: number }) {

@@ -69,6 +69,7 @@ export class GameController {
       this.engine,
       window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : undefined,
     )
+    this.renderer.setWorld(level.world)
     this.worker = new Worker(new URL('../sim/sim-worker.ts', import.meta.url), { type: 'module' })
     this.worker.onmessage = this.onWorkerMessage
     this.worker.onerror = (e) => {
@@ -223,37 +224,42 @@ export class GameController {
 
   private render = () => {
     const t0 = performance.now()
-    const snap = this.snapshot
-    const st = this.staticView
-    if (!snap || !st) {
-      this.renderer.drawBoot(this.world)
-      return
+    try {
+      const snap = this.snapshot
+      const st = this.staticView
+      if (!snap || !st) {
+        this.renderer.drawBoot(this.world)
+        return
+      }
+      const view: RenderView = {
+        ...st,
+        time: snap.time,
+        plane: snap.plane,
+        sources: snap.sources,
+        visited: snap.visited,
+        balloons: snap.balloons,
+        goalsRevealed: snap.goalsRevealed,
+        clouds: snap.clouds,
+        planeTrail: snap.planeTrail,
+        ambient: snap.ambient,
+      }
+      this.renderer.draw({ view, press: this.press, now: performance.now() })
+      this.events.onStatus(snap.time, snap.extra)
+      this.devTools?.record({
+        tickMs: this.tickMs,
+        batchMs: performance.now() - t0,
+        vertices: this.renderer.lastVertexCount,
+        uploadBytes: this.renderer.lastUploadBytes,
+        tracers: TRACER_COUNT,
+        dpr: this.pixelRatio(),
+      })
+      const cost = performance.now() - t0
+      this.tickMs = 0
+      if (governor.record(cost, this.rate)) this.fit()
+    } catch (err) {
+      this.events.onFatal(err instanceof Error ? err.message : String(err))
+      this.destroy()
     }
-    const view: RenderView = {
-      ...st,
-      time: snap.time,
-      plane: snap.plane,
-      sources: snap.sources,
-      visited: snap.visited,
-      balloons: snap.balloons,
-      goalsRevealed: snap.goalsRevealed,
-      clouds: snap.clouds,
-      planeTrail: snap.planeTrail,
-      ambient: snap.ambient,
-    }
-    this.renderer.draw({ view, press: this.press, now: performance.now() })
-    this.events.onStatus(snap.time, snap.extra)
-    this.devTools?.record({
-      tickMs: this.tickMs,
-      batchMs: performance.now() - t0,
-      vertices: this.renderer.lastVertexCount,
-      uploadBytes: this.renderer.lastUploadBytes,
-      tracers: TRACER_COUNT,
-      dpr: this.pixelRatio(),
-    })
-    const cost = performance.now() - t0
-    this.tickMs = 0
-    if (governor.record(cost, this.rate)) this.fit()
   }
 
   private onWorkerMessage = (e: MessageEvent<SimEvent>) => {

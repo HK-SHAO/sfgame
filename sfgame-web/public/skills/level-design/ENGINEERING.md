@@ -37,11 +37,11 @@ bun run scripts/run-level.ts levels/level-N.json --verify-known
 bun run scripts/tune-scan.ts levels/level-N.json
 ```
 
-**求解口径**：只用精筛 dt=1/60（粗筛 dt=1/30 是另一套物理，已知解都可能假阴性）；候选坐标一律 1 位小数（URL 可放置，刀刃解直接淘汰）；总耗时 = 通关时间 + 源罚 4s/个 + 贴地罚 1s/s（同 `app/game/timer.ts`），路程不参与；鲁棒性 ≥75%（6/8）才算宽容好上手。粗筛胜点、时序依赖解（实局飞行中放源）在无头下复现不了——以精筛为准。
+**求解口径**：只用精筛 dt=1/60（粗筛 dt=1/30 是另一套物理，已知解都可能假阴性）；候选坐标一律 2 位小数（URL 可放置，刀刃解直接淘汰）；总耗时 = 通关时间 + 源罚 4s/个 + 贴地罚 1s/s（同 `app/game/timer.ts`），路程不参与；鲁棒性 ≥75%（6/8）才算宽容好上手。粗筛胜点、时序依赖解（实局飞行中放源）在无头下复现不了——以精筛为准。
 
 ## 解法登记与回归
 
-`scripts/known-solutions.ts`：全部关卡的已知解（dt=1/60 精验、1 位小数、总耗时为精筛实测）。**gui-xu（L20 归墟）尚未登记**（GA 未收敛，`--budget-ms` 300000 卡在 ~19 进展）——`--verify-known` 只覆盖已登记关卡，补登需先求解收敛。彩风组（L21-25，气球篇）未登记：无头 t=0 全放源复现不了飞行中时序放源，gate 关尤甚——解法留给玩家实局探索，只守挂机红线。
+`scripts/known-solutions.ts`：全部关卡的已知解（dt=1/60 精验、URL 可放置精度、总耗时为精筛实测）。**gui-xu（L20 归墟）尚未登记**（GA 未收敛，`--budget-ms` 300000 卡在 ~19 进展）——`--verify-known` 只覆盖已登记关卡，补登需先求解收敛。彩风组（L21-25，气球篇）未登记：无头 t=0 全放源复现不了飞行中时序放源，gate 关尤甚——解法留给玩家实局探索，只守挂机红线。
 
 ## 新关卡登记流程
 
@@ -55,4 +55,4 @@ bun run scripts/tune-scan.ts levels/level-N.json
 ## URL 形态
 
 - `?lv=N`（顺序号）/ `?lv=slug`（id）/ `?lv=<base64url JSON>`（内联 DIY 关卡；判别 = 先 slug 后 JSON，见 `app/game/state.ts`）
-- `?s=x,y,kind_x,y,kind…`：直达解（1 位小数、整数去 .0，编码与 `known-solutions.ts` 的 `solutionUrl()` 同构）
+- `?s=x,y,kind_x,y,kind…`：直达解（2 位小数、尾部零省略，编码与 `known-solutions.ts` 的 `solutionUrl()` 同构）

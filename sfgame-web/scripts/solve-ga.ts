@@ -96,7 +96,7 @@ function randomSources(n: number, spots: SourceTuple[], rng: () => number): Sour
   return c
 }
 
-// 暖启动扰动：每个源在网格邻域 ±2 步内随机平移（保持 URL 一位小数）
+// 暖启动扰动：每个源在网格邻域 ±2 步内随机平移（保持 URL 可放置精度）
 function perturbSeed(seed: SourceTuple[], spots: SourceTuple[], rng: () => number): SourceTuple[] {
   return seed.map(([x, y, k]) => {
     let idx = spots.findIndex((p) => p[0] === x && p[1] === y && p[2] === k)

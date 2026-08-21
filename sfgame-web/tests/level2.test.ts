@@ -28,7 +28,7 @@ test('预算与放置规则：预算扣减/返还、间距、世界外拒绝、�
   expect(sim.placeSource(17, 44, 'hot')).toBeNull()
   const clamped = sim.placeSource(60, 55, 'hot')
   expect(clamped).not.toBeNull()
-  // 吸附落点经 URL 精度取整：仍在净空位置，且钉在 1 位小数网格上
+  // 吸附落点经 URL 精度取整：仍在净空位置，且钉在记录精度网格上
   expect(clamped!.y).toBe(snapCoord(surfaceY(sim.terrain, 60, LEVEL_2.world.h) - 0.7))
   expect(clamped!.y).toBe(snapCoord(clamped!.y))
   // 边界死区对齐 toWorld ±0.5：仅世界外拒绝
@@ -46,7 +46,7 @@ test('placeSource 落点钉在 URL 精度：摆放值 == 记录值，恢复幂�
   const sim = new LevelSimulation(LEVEL_2)
   const placed = sim.placeSource(20.2731, 44.349, 'hot')
   expect(placed).not.toBeNull()
-  // 落点在 1 位小数网格上（往返舍入可重构自身）
+  // 落点在记录精度网格上（往返舍入可重构自身）
   expect(placed!.x).toBe(snapCoord(placed!.x))
   expect(placed!.y).toBe(snapCoord(placed!.y))
   // URL codec 往返位级相等：现场效果与恢复状态效果对齐

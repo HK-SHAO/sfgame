@@ -1,25 +1,26 @@
 import { expect, test } from 'vitest'
 import { codecs } from '../app/core/url-state.ts'
-import { lvCodec, sourceItem } from '../app/game/state.ts'
+import { lvCodec, snapCoord, sourceItem } from '../app/game/state.ts'
 import { toBase64Url } from '../app/core/base64.ts'
 import type { SourcePlacement } from '../app/game/types.ts'
 
-test('源编解码：1 位小数往返稳定、负坐标无歧义、非法项丢弃、全程零百分号', () => {
+test('源编解码：URL 精度往返稳定、负坐标无歧义、非法项丢弃、全程零百分号', () => {
   const cases: SourcePlacement[] = [
     { x: 20, y: 44, kind: 'hot' },
-    { x: 36.3, y: 28, kind: 'hot' },
+    { x: 36.25, y: 28, kind: 'hot' },
     { x: 50, y: 16.7, kind: 'cold' },
     { x: -3.5, y: -12, kind: 'cold' },
   ]
   for (const s of cases) {
     expect(sourceItem.decode(sourceItem.encode(s))).toEqual({
-      x: Math.round(s.x * 10) / 10,
-      y: Math.round(s.y * 10) / 10,
+      x: snapCoord(s.x),
+      y: snapCoord(s.y),
       kind: s.kind,
     })
   }
   expect(sourceItem.encode({ x: 20, y: 44, kind: 'hot' })).toBe('20,44,h')
-  expect(sourceItem.encode({ x: -3.5, y: -12, kind: 'cold' })).toBe('-3.5,-12,c')
+  expect(sourceItem.encode({ x: 20.3, y: 44.5, kind: 'hot' })).toBe('20.3,44.5,h')
+  expect(sourceItem.encode({ x: -3.25, y: -12, kind: 'cold' })).toBe('-3.25,-12,c')
   expect(sourceItem.decode('a,b,c')).toBeNull()
   expect(sourceItem.decode('20,44,x')).toBeNull()
   expect(sourceItem.decode('20,44')).toBeNull()

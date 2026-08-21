@@ -3,14 +3,15 @@ import { UrlState, codecs, type UrlStateCodec, type UrlStateListCodec } from '..
 import { ID_PATTERN } from './level-validate.ts'
 import type { SourcePlacement } from './types.ts'
 
-// 坐标精度唯一入口（1 位小数）：摆放钉值与 URL/关卡码编码共用——摆放即记录值
-export const snapCoord = (v: number) => Math.round(v * 10) / 10
+// 坐标记录精度唯一控制常量（小数位数）：摆放钉值、URL/关卡码编码、恢复匹配容差均由它派生——摆放即记录值
+export const COORD_DECIMALS = 2
 
-// 整数去掉尾部 .0（20.0 → 20）
-const num = (v: number) => {
-  const s = snapCoord(v).toFixed(1)
-  return s.endsWith('.0') ? s.slice(0, -2) : s
-}
+const COORD_SCALE = 10 ** COORD_DECIMALS
+
+export const snapCoord = (v: number) => Math.round(v * COORD_SCALE) / COORD_SCALE
+
+// 尾部零省略（20.00 → 20、20.30 → 20.3）：输入恒为 toFixed 产物，必含小数点
+const num = (v: number) => snapCoord(v).toFixed(COORD_DECIMALS).replace(/\.?0+$/, '')
 
 // sources 列表项 "x,y,k"（k: h/c）：项内逗号、项间 `_`，与负号/小数点零冲突；
 // `,` `_` 在 query 内均合法原样字符（逗号还原见 url-state 的 buildUrl），全程零百分号转义

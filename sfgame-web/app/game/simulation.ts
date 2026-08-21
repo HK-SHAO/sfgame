@@ -2,7 +2,7 @@ import type { FluidConfig, FluidLike } from '../sim/fluid.ts'
 import { createFluid } from '../sim/fluid.ts'
 import { terrainDims, terrainFromField, projectOut, surfaceY, FLUID_MARGIN, type Terrain } from '../sim/terrain.ts'
 import { bakeSdf } from './sdf.ts'
-import { snapCoord } from './state.ts'
+import { COORD_DECIMALS, snapCoord } from './state.ts'
 import type { EngineHandle } from '../wasm/engine.ts'
 import { createBody, stepBody, type Body } from '../sim/bodies.ts'
 import { GOAL_LIFT, type SourceKind } from '../sim/types.ts'
@@ -32,8 +32,8 @@ const GROUND_PLACE_MARGIN = 0.6
 const GROUND_SNAP_LIFT = 0.7
 // 顶部禁带上限（世界单位）：常规世界取 3，小世界按 h/6 收缩，见 canPlaceAt
 const TOP_BAND = 3
-// URL 位置匹配容差：对齐 URL 的 1 位小数精度（舍入误差 ≤0.05）
-const URL_PRECISION_TOLERANCE = 0.06
+// URL 位置匹配容差 = 记录网格半格：恢复与现场坐标同钉在 snapCoord 网格上，差非 0 即 ≥1 格
+const URL_PRECISION_TOLERANCE = 10 ** -COORD_DECIMALS / 2
 
 // ---- 气球（锚定障碍）----
 // 风摆弹簧：目标偏移 = 当地风×GAIN 限制在半径比例内，欠阻尼弹簧回归锚点（微风即可见摆，不拖泥）

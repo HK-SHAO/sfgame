@@ -1,5 +1,5 @@
 // 全部关卡的已知解（序列化入库）：回归验证基线 + --refine 进一步优化种子。
-// 全部经 dt=1/60 精筛验证通关、坐标 1 位小数（URL 可放置）；指标为精筛实测值。
+// 全部经 dt=1/60 精筛验证通关、坐标 URL 可放置精度（≤2 位小数）；指标为精筛实测值。
 // 质量只看总耗时（通关时间 + 源罚 4s/个 + 贴地罚 1s/s，罚时与游戏同源见 app/game/timer.ts），不比路程。
 // URL 直达用 solutionUrl() 生成（与游戏 state.ts 的 s= 编码逐字符同构）。
 import type { SourceTuple } from './solve-lib.ts'
@@ -34,7 +34,7 @@ export const KNOWN_SOLUTIONS: Record<string, KnownSolution> = {
   'chuan-tang': { src: [[66, 46, 'cold'], [70, 19.8, 'hot'], [70, 27.8, 'hot']], time: 37.2, groundTime: 9.9, total: 59.1 },
 }
 
-// s= URL 直达参数（如 ?lv=luo-yu&s=46,49.3,h）：复用游戏 URL 编码（坐标 1 位小数、整数去 .0）
+// s= URL 直达参数（如 ?lv=luo-yu&s=46,49.3,h）：复用游戏 URL 编码（尾部零省略）
 export function solutionUrl(src: SourceTuple[]): string {
   return src.map((s) => sourceItem.encode({ x: s[0], y: s[1], kind: s[2] })).join('_')
 }

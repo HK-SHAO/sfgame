@@ -1,10 +1,27 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import { name } from '../../package.json'
 import type { HudState } from '../game/types.ts'
 import type { SourceKind } from '../sim/types.ts'
 import { fb } from '../core/feedback.ts'
 import { boxReset, buttonReset, glassChip, reduceMotion } from './shared-styles.ts'
 import { iconFlame, iconHome, iconPause, iconPlay, iconReset, iconSnow, iconSoundOff, iconSoundOn } from './icons.ts'
+
+const HELP_KEY = `${name}.helped`
+
+function helpSeen(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(HELP_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markHelpSeen() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(HELP_KEY, '1')
+  } catch {}
+}
 
 @customElement('sf-hud')
 export class SfHud extends LitElement {
@@ -47,6 +64,12 @@ export class SfHud extends LitElement {
   override disconnectedCallback() {
     window.removeEventListener('keydown', this.onWindowKey, true)
     super.disconnectedCallback()
+  }
+
+  protected override firstUpdated() {
+    if (helpSeen()) return
+    markHelpSeen()
+    this.helpOpen = true
   }
 
   private onWindowKey = (e: KeyboardEvent) => {

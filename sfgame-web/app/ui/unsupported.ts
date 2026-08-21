@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
+import { version } from '../../package.json'
 import { boxReset, warmBg } from './shared-styles.ts'
 
 export type UnsupportedReason = 'wasm' | 'webgl' | 'fatal'
@@ -26,6 +27,30 @@ const UNKNOWN: readonly string[] = [
   '请刷新页面重试，或升级浏览器到最新版',
 ]
 
+function feature(probe: () => boolean): string {
+  try {
+    return probe() ? '支持' : '不支持'
+  } catch {
+    return '未知'
+  }
+}
+
+function diagLines(): string[] {
+  const lines: string[] = []
+  try {
+    if (navigator.userAgent) lines.push(navigator.userAgent)
+  } catch {}
+  try {
+    lines.push(`屏幕 ${screen.width}×${screen.height} @${window.devicePixelRatio}x`)
+  } catch {}
+  lines.push(
+    `WebAssembly ${feature(() => typeof WebAssembly !== 'undefined')}` +
+      ` · WebGL 2 ${feature(() => !!document.createElement('canvas').getContext('webgl2'))}`,
+  )
+  lines.push(`版本 v${version}`)
+  return lines
+}
+
 @customElement('sf-unsupported')
 export class SfUnsupported extends LitElement {
   @property() reason: UnsupportedReason = 'wasm'
@@ -37,6 +62,9 @@ export class SfUnsupported extends LitElement {
         <div class="card">
           <h1>${title}</h1>
           ${lines.map((l) => html`<p>${l}</p>`)}
+          <div class="diag">
+            ${diagLines().map((l) => html`<p>${l}</p>`)}
+          </div>
         </div>
       </main>
     `
@@ -81,6 +109,21 @@ export class SfUnsupported extends LitElement {
         font-size: 0.875rem;
         line-height: 1.7;
         color: var(--ink-soft);
+      }
+
+      .diag {
+        margin-top: 1rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid rgba(61, 52, 39, 0.08);
+      }
+
+      .diag p {
+        font-size: 0.6875rem;
+        line-height: 1.6;
+        opacity: 0.75;
+        word-break: break-all;
+        -webkit-user-select: text;
+        user-select: text;
       }
     `,
   ]

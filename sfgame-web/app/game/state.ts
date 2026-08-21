@@ -3,9 +3,12 @@ import { UrlState, codecs, type UrlStateCodec, type UrlStateListCodec } from '..
 import { ID_PATTERN } from './level-validate.ts'
 import type { SourcePlacement } from './types.ts'
 
-// 坐标 1 位小数，整数去掉尾部 .0（20.0 → 20）
+// 坐标精度唯一入口（1 位小数）：摆放钉值与 URL/关卡码编码共用——摆放即记录值
+export const snapCoord = (v: number) => Math.round(v * 10) / 10
+
+// 整数去掉尾部 .0（20.0 → 20）
 const num = (v: number) => {
-  const s = v.toFixed(1)
+  const s = snapCoord(v).toFixed(1)
   return s.endsWith('.0') ? s.slice(0, -2) : s
 }
 

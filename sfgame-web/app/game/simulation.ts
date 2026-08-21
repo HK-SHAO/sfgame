@@ -2,6 +2,7 @@ import type { FluidConfig, FluidLike } from '../sim/fluid.ts'
 import { createFluid } from '../sim/fluid.ts'
 import { terrainDims, terrainFromField, projectOut, surfaceY, FLUID_MARGIN, type Terrain } from '../sim/terrain.ts'
 import { bakeSdf } from './sdf.ts'
+import { snapCoord } from './state.ts'
 import type { EngineHandle } from '../wasm/engine.ts'
 import { createBody, stepBody, type Body } from '../sim/bodies.ts'
 import { GOAL_LIFT, type SourceKind } from '../sim/types.ts'
@@ -255,8 +256,12 @@ export class LevelSimulation {
     if (!this.unlimited && (kind === 'hot' ? this.hotLeft <= 0 : this.coldLeft <= 0)) return null
     // 点在实体内时沿法向推出到净空——“在脚下放源”是核心交互，不应拒绝
     const p = projectOut(this.terrain, x, y, GROUND_SNAP_LIFT)
-    if (!this.canPlaceAt(p.x, p.y)) return null
-    const source: Source = { id: this.nextId++, kind, x: p.x, y: p.y, born: this.time, wallBorn: performance.now() }
+    // 落点钉到 URL 精度：模拟坐标 == 记录值，混沌流场下微小差异会发散，
+    // 恢复状态的轨迹必须与现场轨迹位级一致
+    const px = snapCoord(p.x)
+    const py = snapCoord(p.y)
+    if (!this.canPlaceAt(px, py)) return null
+    const source: Source = { id: this.nextId++, kind, x: px, y: py, born: this.time, wallBorn: performance.now() }
     this.sources.push(source)
     this.charge(kind, 1)
     return source

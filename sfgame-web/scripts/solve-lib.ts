@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { GROUND_PENALTY_RATE, SOURCE_PENALTY } from '../app/game/timer.ts'
-import { sourceItem } from '../app/game/state.ts'
+import { snapCoord, sourceItem } from '../app/game/state.ts'
 import { levelFromJson, parseLevelText } from '../app/game/level-format.ts'
 import { LevelSimulation } from '../app/game/simulation.ts'
 import type { LevelDef } from '../app/game/types.ts'
@@ -57,9 +57,9 @@ export function evalCandidate(
   const cap = opts.cap ?? 120
   const earlyExit = opts.earlyExit ?? false
   const sim = new LevelSimulation(level, engine)
-  // 坐标统一舍入到 1 位小数：URL 只保留 1 位小数，候选解必须"URL 可放置"才有效（刀刃解玩家无法复现）
+  // 候选解必须"URL 可放置"（刀刃解玩家无法复现）
   for (const [x, y, k] of src) {
-    const placed = sim.placeSource(Math.round(x * 10) / 10, Math.round(y * 10) / 10, k)
+    const placed = sim.placeSource(snapCoord(x), snapCoord(y), k)
     if (!placed) {
       return { won: false, time: -1, groundTime: 0, progress: 0, sources: src.length }
     }

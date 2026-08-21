@@ -3,6 +3,7 @@
 // 邻域 = 单源单轴 ±step（粗到细）+ 删一源；memo 缓存去重评（排序规范化键 = 同一多重集同键）、worker 并行。
 // 纯搜索无 I/O：基线/改进经回调上报，打印归 CLI
 import { better, WorkerPool, type CandidateMetric, type SourceTuple } from './solve-lib.ts'
+import { snapCoord } from '../app/game/state.ts'
 import type { LevelDef } from '../app/game/types.ts'
 
 export const REFINE_STEPS = [2, 1, 0.5, 0.2, 0.1]
@@ -30,10 +31,10 @@ export interface RefineOptions {
   onImprove?: (step: number, cur: Refined) => void
 }
 
-// 缓存键：排序规范化（同一多重集同键）+ 1 位小数（URL 可放置形态）
+// 缓存键：排序规范化（同一多重集同键）+ URL 可放置形态
 function srcKeySorted(src: SourceTuple[]): string {
   return src
-    .map((s) => `${+s[0].toFixed(1)},${+s[1].toFixed(1)},${s[2]}`)
+    .map((s) => `${snapCoord(s[0])},${snapCoord(s[1])},${s[2]}`)
     .sort()
     .join('_')
 }
@@ -48,8 +49,8 @@ function refineNeighbors(level: LevelDef, src: SourceTuple[], step: number): Sou
       [0, step],
       [0, -step],
     ]) {
-      const nx = +(x + dx).toFixed(1)
-      const ny = +(y + dy).toFixed(1)
+      const nx = snapCoord(x + dx)
+      const ny = snapCoord(y + dy)
       // 先裁剪到 spawn 同界，减少注定放置失败的浪费评估
       if (nx < -20 || nx > level.world.w + 20 || ny < -20 || ny > level.world.h + 20) continue
       out.push(src.map((s, j) => (j === i ? ([nx, ny, k] as SourceTuple) : s)))

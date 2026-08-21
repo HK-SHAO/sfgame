@@ -10,7 +10,7 @@
     },
     "sfgame-web": {
       "name": "sfgame-bili",
-      "version": "1.3.2-bili",
+      "version": "1.3.3-bili",
       "dependencies": {
         "lit": "^3.3.3",
       },

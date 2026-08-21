@@ -12,10 +12,10 @@ export const FINE_DT = 1 / 60
 
 // 无头引导：wasm 缺失/不可用直接抛错——脚本场景下无声回退等于产出假结果
 export async function initBackend(): Promise<void> {
-  const ok = await bootEngine(() =>
+  const boot = await bootEngine(() =>
     Promise.resolve(readFileSync(`${import.meta.dir}/../app/wasm/sfengine.wasm`)),
   )
-  if (!ok) throw new Error('WASM 引擎（sfengine.wasm）加载失败，请先 bun run build:wasm')
+  if (!boot.ok) throw new Error(`WASM 引擎（sfengine.wasm）加载失败：${boot.error}，请先 bun run build:wasm`)
 }
 
 export type SourceTuple = [number, number, 'hot' | 'cold']

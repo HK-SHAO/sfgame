@@ -2,7 +2,8 @@
 // 用法：bun run scripts/profile-16x.ts [levels/level-1.json]
 import { readFileSync } from 'node:fs'
 import { initEngine } from '../app/wasm/engine.ts'
-if (!initEngine(readFileSync('app/wasm/sfengine.wasm'))) throw new Error('WASM 引擎加载失败')
+const boot = initEngine(readFileSync('app/wasm/sfengine.wasm'))
+if (!boot.ok) throw new Error(`WASM 引擎加载失败：${boot.error}`)
 import { levelFromJson, parseLevelText } from '../app/game/level-format.ts'
 import { LevelSimulation } from '../app/game/simulation.ts'
 import { FLUID_MARGIN } from '../app/sim/terrain.ts'

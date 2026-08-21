@@ -8,18 +8,19 @@ const fetchBytes = async (url: string) => {
   return new Uint8Array(await res.arrayBuffer())
 }
 
-const showUnsupported = async (reason: UnsupportedReason) => {
+const showUnsupported = async (reason: UnsupportedReason, message = '') => {
   await import('./ui/unsupported.ts')
   const el = document.createElement('sf-unsupported')
   el.reason = reason
+  el.message = message
   document.body.replaceChildren(el)
 }
 
-const ready = await bootEngine(() => fetchBytes(engineUrl))
+const boot = await bootEngine(() => fetchBytes(engineUrl))
 
-if (ready) {
+if (boot.ok) {
   await import('./ui/app.ts')
   document.body.replaceChildren(document.createElement('sf-app'))
 } else {
-  await showUnsupported('wasm')
+  await showUnsupported('wasm', boot.error)
 }

@@ -293,6 +293,7 @@ export class SfApp extends LitElement {
   private onUnsupported(e: CustomEvent<UnsupportedDetail>) {
     const el = document.createElement('sf-unsupported')
     el.reason = e.detail?.reason ?? 'fatal'
+    el.message = e.detail?.message ?? ''
     document.body.replaceChildren(el)
   }
 

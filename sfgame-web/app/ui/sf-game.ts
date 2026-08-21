@@ -14,6 +14,7 @@ const SRC_CHANGE = 'sourceschange'
 const UNSUPPORTED = 'unsupported'
 export interface UnsupportedDetail {
   reason: 'webgl' | 'fatal'
+  message?: string
 }
 export interface DenyDetail {
   kind: SourceKind
@@ -69,11 +70,15 @@ export class SfGame extends LitElement {
         this.statusTime = time
         this.statusPenalty = extra
       },
-      onFatal: () =>
-        this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal' } })),
+      onFatal: (message) =>
+        this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal', message } })),
     }, this, this.devTools)
     if (!this.controller.renderable) {
-      this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'webgl' } }))
+      this.dispatchEvent(
+        new CustomEvent<UnsupportedDetail>(UNSUPPORTED, {
+          detail: { reason: 'webgl', message: this.controller.failReason },
+        }),
+      )
       return
     }
     void this.updateComplete.then(() => {

@@ -280,7 +280,8 @@ export class GlRenderer {
   // WebGL2-only：instancing 与顶点纹理（规范保证 ≥16 单元）皆核心能力，无扩展探测；
   // 不支持的设备（iOS 14−等）走明示屏（sf-unsupported reason=webgl），绝不静默降级。
   // MSAA 全平台开启（视觉一致，不按平台预降档）；iOS Metal 后端的额外开销由 governor 实测兜底
-  static create(canvas: HTMLCanvasElement): GlRenderer | null {
+  // 失败携带原因文本：宿主把它送上明示屏，方便开发者定位
+  static create(canvas: HTMLCanvasElement): { gl: GlRenderer | null; error: string } {
     const opts: WebGLContextAttributes = {
       alpha: false,
       antialias: true,
@@ -289,14 +290,14 @@ export class GlRenderer {
       powerPreference: 'high-performance',
     }
     const gl = canvas.getContext('webgl2', opts)
-    if (!gl) return null
+    if (!gl) return { gl: null, error: 'WebGL 2 上下文创建失败' }
     const r = new GlRenderer(canvas, gl)
     if (!r.initOk) {
-      // 着色器/VAO 初始化失败 = 渲染不可用：释放上下文，由 create 返回 null 走明示屏
+      // 着色器/VAO 初始化失败 = 渲染不可用：释放上下文走明示屏
       r.destroy()
-      return null
+      return { gl: null, error: 'WebGL 2 着色器初始化失败' }
     }
-    return r
+    return { gl: r, error: '' }
   }
 
   private dispose() {

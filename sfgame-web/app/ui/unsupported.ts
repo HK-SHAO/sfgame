@@ -54,16 +54,18 @@ function diagLines(): string[] {
 @customElement('sf-unsupported')
 export class SfUnsupported extends LitElement {
   @property() reason: UnsupportedReason = 'wasm'
+  @property() message = ''
 
   protected override render() {
     const [title, ...lines] = MESSAGES[this.reason] ?? UNKNOWN
+    const diag = this.message ? [`错误：${this.message}`, ...diagLines()] : diagLines()
     return html`
       <main class="page">
         <div class="card">
           <h1>${title}</h1>
           ${lines.map((l) => html`<p>${l}</p>`)}
           <div class="diag">
-            ${diagLines().map((l) => html`<p>${l}</p>`)}
+            ${diag.map((l) => html`<p>${l}</p>`)}
           </div>
         </div>
       </main>
@@ -118,9 +120,10 @@ export class SfUnsupported extends LitElement {
       }
 
       .diag p {
-        font-size: 0.6875rem;
-        line-height: 1.6;
-        opacity: 0.75;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.625rem;
+        line-height: 1.7;
+        color: var(--ink-soft);
         word-break: break-all;
         -webkit-user-select: text;
         user-select: text;

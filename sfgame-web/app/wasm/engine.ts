@@ -124,26 +124,37 @@ export interface EngineHandle {
 
 let wasmModule: WebAssembly.Module | null = null
 
-export function initEngine(bytes: ArrayBuffer | Uint8Array): boolean {
+// 引导结果：失败携带错误文本交调用方展示/上报，绝不静默吞掉
+export interface BootResult {
+  ok: boolean
+  error: string
+}
+
+const fail = (err: unknown): BootResult => ({
+  ok: false,
+  error: err instanceof Error ? err.message : String(err),
+})
+
+export function initEngine(bytes: ArrayBuffer | Uint8Array): BootResult {
   try {
     // 归一为独立 ArrayBuffer：兼容 Buffer/共享内存视图，且规避 TS BufferSource 窄化
     const buf = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes
     wasmModule = new WebAssembly.Module(buf)
-    return true
-  } catch {
+    return { ok: true, error: '' }
+  } catch (err) {
     wasmModule = null
-    return false
+    return fail(err)
   }
 }
 
 // 平台无关引导：调用方按运行环境提供取字节实现（浏览器 fetch 资源 / node-bun 读文件）；
-// 加载失败一律返回 false，绝不抛。内核为 Moonbit 编译 wasm（流体含 v128 SIMD 快路径，模块声明 simd 特性）
-export async function bootEngine(load: () => Promise<ArrayBuffer | Uint8Array>): Promise<boolean> {
-  if (typeof WebAssembly === 'undefined') return false
+// 加载失败返回 ok:false 与错误文本，绝不抛。内核为 Moonbit 编译 wasm（流体含 v128 SIMD 快路径，模块声明 simd 特性）
+export async function bootEngine(load: () => Promise<ArrayBuffer | Uint8Array>): Promise<BootResult> {
+  if (typeof WebAssembly === 'undefined') return { ok: false, error: '浏览器不支持 WebAssembly' }
   try {
     return initEngine(await load())
-  } catch {
-    return false
+  } catch (err) {
+    return fail(err)
   }
 }
 
@@ -155,7 +166,7 @@ export function createEngine(): EngineHandle {
     const inst = new WebAssembly.Instance(wasmModule, {})
     const ex = inst.exports as unknown as EngineExports
     return { ex, memory: ex.memory, ambient: { x: 0, y: 0, t: 0 }, origin: { x: 0, y: 0 } }
-  } catch {
-    throw new Error('WASM 引擎实例化失败')
+  } catch (err) {
+    throw new Error(`WASM 引擎实例化失败：${err instanceof Error ? err.message : String(err)}`)
   }
 }

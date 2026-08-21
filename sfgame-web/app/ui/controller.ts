@@ -18,7 +18,7 @@ export interface ControllerEvents {
   onDeny(kind: SourceKind, clientX: number, clientY: number): void
   onSources(sources: SourcePlacement[]): void
   onStatus(time: number, extra: number): void
-  onFatal(): void
+  onFatal(message?: string): void
 }
 
 export class GameController {
@@ -74,7 +74,7 @@ export class GameController {
     this.worker.onerror = (e) => {
       console.error('模拟 worker 启动失败：', e.message)
       this.loop.stop()
-      this.events.onFatal()
+      this.events.onFatal(e.message)
     }
     this.loop = new GameLoop({ tick: this.tick, render: this.render })
     this.input = new GestureInput(canvas, {
@@ -119,6 +119,10 @@ export class GameController {
 
   get renderable(): boolean {
     return this.renderer.available
+  }
+
+  get failReason(): string {
+    return this.renderer.failReason
   }
 
   setRate(rate: number) {

@@ -138,6 +138,7 @@ const SLEEVE_LEN = POLE_FABRIC_LEN + POLE_W / 2 - SLEEVE_W / 2
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement
+  readonly failReason: string
   private gl: GlRenderer | null
   private batch: MeshBatch
   private cssW = 0
@@ -170,8 +171,10 @@ export class Renderer {
     this.canvas = canvas
     this.batch = new MeshBatch(engine)
     this.revealMs = revealMs
-    this.gl = GlRenderer.create(canvas)
-    if (!this.gl) console.warn('WebGL2 不可用，宿主将展示明示屏')
+    const created = GlRenderer.create(canvas)
+    this.gl = created.gl
+    this.failReason = created.error
+    if (!this.gl) console.error(`WebGL2 不可用，宿主将展示明示屏：${created.error}`)
   }
 
   // 场景揭示因子：墙钟驱动（与 sim 时钟/暂停/掉帧无关）；换关时 setupTerrain 重置起点

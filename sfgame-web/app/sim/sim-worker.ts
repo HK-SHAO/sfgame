@@ -41,8 +41,8 @@ const enginePromise = bootEngine(async () => {
   const res = await fetch(engineUrl)
   if (!res.ok) throw new Error(`wasm ${res.status}`)
   return new Uint8Array(await res.arrayBuffer())
-}).then((ok) => {
-  if (!ok) throw new Error('sim worker: wasm 加载失败')
+}).then((boot) => {
+  if (!boot.ok) throw new Error(`sim worker: wasm 加载失败：${boot.error}`)
   return createEngine()
 })
 

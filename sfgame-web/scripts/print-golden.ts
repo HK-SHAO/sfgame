@@ -5,8 +5,9 @@ import { BATCH_GOLDEN, FLUID_SCENARIOS, runBatchGolden, runFluidGolden, runTrace
 import { readFileSync } from 'node:fs'
 import { initEngine } from '../app/wasm/engine.ts'
 
-if (!initEngine(readFileSync(new URL('../app/wasm/sfengine.wasm', import.meta.url)))) {
-  console.error('wasm 加载失败：先 bun run build:wasm')
+const boot = initEngine(readFileSync(new URL('../app/wasm/sfengine.wasm', import.meta.url)))
+if (!boot.ok) {
+  console.error(`wasm 加载失败：${boot.error}——先 bun run build:wasm`)
   process.exit(1)
 }
 

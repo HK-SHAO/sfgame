@@ -58,21 +58,28 @@ export class SfGame extends LitElement {
 
   protected override firstUpdated() {
     if (!this.isConnected || !this.level) return
-    this.controller = new GameController(this.canvas, this.level, {
-      onHud: (s) => this.dispatchEvent(new CustomEvent<HudState>(HUD_CHANGE, { detail: s })),
-      onDeny: (kind, clientX, clientY) => {
-        this.showDeny(clientX, clientY)
-        this.dispatchEvent(new CustomEvent<DenyDetail>(DENY, { detail: { kind, clientX, clientY } }))
-      },
-      onSources: (s) =>
-        this.dispatchEvent(new CustomEvent<SourcePlacement[]>(SRC_CHANGE, { detail: s })),
-      onStatus: (time, extra) => {
-        this.statusTime = time
-        this.statusPenalty = extra
-      },
-      onFatal: (message) =>
-        this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal', message } })),
-    }, this, this.devTools)
+    try {
+      this.controller = new GameController(this.canvas, this.level, {
+        onHud: (s) => this.dispatchEvent(new CustomEvent<HudState>(HUD_CHANGE, { detail: s })),
+        onDeny: (kind, clientX, clientY) => {
+          this.showDeny(clientX, clientY)
+          this.dispatchEvent(new CustomEvent<DenyDetail>(DENY, { detail: { kind, clientX, clientY } }))
+        },
+        onSources: (s) =>
+          this.dispatchEvent(new CustomEvent<SourcePlacement[]>(SRC_CHANGE, { detail: s })),
+        onStatus: (time, extra) => {
+          this.statusTime = time
+          this.statusPenalty = extra
+        },
+        onFatal: (message) =>
+          this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal', message } })),
+      }, this, this.devTools)
+    } catch (err) {
+      console.error('游戏控制器初始化失败：', err)
+      const message = err instanceof Error ? err.message : String(err)
+      this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal', message } }))
+      return
+    }
     if (!this.controller.renderable) {
       this.dispatchEvent(
         new CustomEvent<UnsupportedDetail>(UNSUPPORTED, {

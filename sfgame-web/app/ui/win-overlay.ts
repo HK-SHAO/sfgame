@@ -82,18 +82,18 @@ export class SfWinOverlay extends LitElement {
     buttonReset,
     css`
       .overlay {
-      position: absolute;
-      inset: 0;
-      z-index: 5;
-      display: flex;
-      flex-direction: column;
-      padding: calc(var(--page-pad-y) + env(safe-area-inset-top, 0px))
-        calc(var(--page-pad-x) + env(safe-area-inset-right, 0px))
-        calc(var(--page-pad-y) + env(safe-area-inset-bottom, 0px))
-        calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
-      background: var(--scrim);
-      animation: fade 260ms ease-out;
-    }
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        padding: calc(var(--page-pad-y) + env(safe-area-inset-top, 0px))
+          calc(var(--page-pad-x) + env(safe-area-inset-right, 0px))
+          calc(var(--page-pad-y) + env(safe-area-inset-bottom, 0px))
+          calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
+        background: var(--scrim);
+        animation: fade 260ms ease-out;
+      }
 
     .win-card {
       width: 100%;

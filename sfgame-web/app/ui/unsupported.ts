@@ -114,8 +114,8 @@ export class SfUnsupported extends LitElement {
       }
 
       .diag {
-        margin-top: 1rem;
-        padding-top: 0.75rem;
+        margin-top: var(--sp-4);
+        padding-top: var(--sp-3);
         border-top: 1px solid rgba(61, 52, 39, 0.08);
       }
 

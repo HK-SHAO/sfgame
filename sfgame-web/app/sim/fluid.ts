@@ -76,6 +76,7 @@ export function bilinearSample(
     v[a] * w00 + v[b] * w10 + v[c] * w01 + v[d] * w11 +
     ambientX * (fxV[a] * w00 + fxV[b] * w10 + fxV[c] * w01 + fxV[d] * w11) +
     ambientY
+  // t 展开式不复用 w00..w11：镜像内核 bilinear4 的操作数顺序（sample_temp 与 tracers 的 SDF 物理采样共用），复用改结合律差 1 ulp 即破逐位契约
   return (
     t[a] * (1 - fx) * (1 - fy) +
     t[b] * fx * (1 - fy) +

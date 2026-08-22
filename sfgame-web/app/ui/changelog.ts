@@ -85,7 +85,7 @@ export class SfChangelog extends LitElement {
     }
 
     .ver {
-      margin: 0 0 0.625rem;
+      margin: 0 0 var(--sp-2-5);
     }
 
     .ver:last-child {

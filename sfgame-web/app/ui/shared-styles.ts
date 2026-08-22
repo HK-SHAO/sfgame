@@ -99,20 +99,16 @@ export const pageShell = css`
     width: var(--ctl-h);
     height: var(--ctl-h);
     display: grid;
-    border: none;
+    border: 1px solid var(--glass-line);
     border-radius: var(--r-md);
     corner-shape: squircle;
     background: var(--card-glass);
     backdrop-filter: var(--blur-glass);
     -webkit-backdrop-filter: var(--blur-glass);
-    border: 1px solid var(--glass-line);
     box-shadow: var(--shadow-ctl);
     color: var(--ink);
     cursor: pointer;
     padding: 0;
-  }
-
-  .icon-btn {
     transition: transform 100ms ease-out, box-shadow 120ms ease-out;
   }
 

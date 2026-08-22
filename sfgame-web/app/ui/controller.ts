@@ -8,7 +8,7 @@ import type { PressVisual, SourceKind } from '../sim/types.ts'
 import type { HudState, LevelDef, Source, SourcePlacement } from '../game/types.ts'
 import { GestureInput } from './input.ts'
 import { Renderer, balloonColor, type RenderView } from '../render/render.ts'
-import { createEngine, type EngineHandle } from '../wasm/engine.ts'
+import { mainEngine, type EngineHandle } from '../wasm/engine.ts'
 import type { PerfRecorder } from '../dev/devtools.ts'
 import type { FrameSnapshot, SimEvent, SimRequest, SimViews } from '../sim/worker-protocol.ts'
 import { SOURCE_HIT_RADIUS, TRACER_COUNT } from '../sim/worker-protocol.ts'
@@ -63,7 +63,7 @@ export class GameController {
     this.host = host ?? canvas.parentElement ?? canvas
     this.world = level.world
     this.devTools = devTools ?? null
-    this.engine = createEngine()
+    this.engine = mainEngine()
     this.renderer = new Renderer(
       canvas,
       this.engine,

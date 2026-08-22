@@ -123,6 +123,7 @@ export interface EngineHandle {
 }
 
 let wasmModule: WebAssembly.Module | null = null
+let mainInstance: EngineHandle | null = null
 
 // 引导结果：失败携带错误文本交调用方展示/上报，绝不静默吞掉
 export interface BootResult {
@@ -157,11 +158,23 @@ export async function bootEngine(load: () => Promise<ArrayBuffer | Uint8Array>):
     const bytes = await load()
     const buf = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes
     wasmModule = await WebAssembly.compile(buf)
+    // 编译后立即实例化：用 WebAssembly.instantiate 而非 new WebAssembly.Instance，
+    // 后者在 BiliApp WebView（Chrome 103）主线程被禁（>4KB 模块），错误信息明确建议 "Use WebAssembly.instantiate"
+    const inst = await WebAssembly.instantiate(wasmModule, {})
+    const ex = inst.exports as unknown as EngineExports
+    mainInstance = { ex, memory: ex.memory, ambient: { x: 0, y: 0, t: 0 }, origin: { x: 0, y: 0 } }
     return { ok: true, error: '' }
   } catch (err) {
     wasmModule = null
+    mainInstance = null
     return fail(err)
   }
+}
+
+// 主线程预建实例：bootEngine 异步编译+实例化后直接取用，不再走同步 createEngine
+export function mainEngine(): EngineHandle {
+  if (!mainInstance) throw new Error('WASM 引擎未通过 bootEngine 加载')
+  return mainInstance
 }
 
 // 每实例独立内存（测试隔离）；实例化失败即抛错——绝无静默回退。

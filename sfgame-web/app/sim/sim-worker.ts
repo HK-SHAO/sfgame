@@ -3,7 +3,7 @@
 // 引擎实例跨关卡复用：fluid_init 全量复位已保证安全（engine-reuse.test 钉死），load 只重建模拟对象。
 // 消息处理在 wasm 引导完成前即可注册：load 恒为第一条消息，await 引擎就绪后按序消费（队列 FIFO 不丢消息）
 import engineUrl from '../wasm/sfengine.wasm?url'
-import { bootEngine, createEngine, type EngineHandle } from '../wasm/engine.ts'
+import { bootEngine, mainEngine, type EngineHandle } from '../wasm/engine.ts'
 import { LevelSimulation } from '../game/simulation.ts'
 import { levelFromJson } from '../game/level-format.ts'
 import { levelSeed } from '../game/seed.ts'
@@ -37,13 +37,15 @@ let lastRevealed = true
 const tmpAir = { x: 0, y: 0 }
 const windSample = { field: 0, rel: 0 }
 
+// 复用 bootEngine 预建实例而非 createEngine 再建：内存 min=max 钉死 32MB/实例（moon.pkg），
+// worker 内多建一份即白耗；单实例无竞争，复用安全由 engine-reuse.test 钉死
 const enginePromise = bootEngine(async () => {
   const res = await fetch(engineUrl)
   if (!res.ok) throw new Error(`wasm ${res.status}`)
   return new Uint8Array(await res.arrayBuffer())
 }).then((boot) => {
   if (!boot.ok) throw new Error(`sim worker: wasm 加载失败：${boot.error}`)
-  return createEngine()
+  return mainEngine()
 })
 
 self.addEventListener('message', (e: MessageEvent<SimRequest>) => {

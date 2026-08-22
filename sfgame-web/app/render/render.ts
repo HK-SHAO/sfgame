@@ -210,6 +210,8 @@ export class Renderer {
   toWorld(clientX: number, clientY: number): Vec2 | null {
     const rect = this.canvas.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return null
+    // fit 未跑（cssW=0）时 scale 恒为初始 1：像素会被冒充世界坐标，宁拒不错放
+    if (this.cssW === 0 || this.cssH === 0) return null
     const wx = (clientX - rect.left - this.ox) / this.scale
     const wy = (clientY - rect.top - this.oy) / this.scale
     const level = this.world

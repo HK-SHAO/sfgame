@@ -57,7 +57,7 @@ export class SfHud extends LitElement {
     this.restartTimer = window.setTimeout(() => {
       this.restartTimer = 0
       fb.grab()
-      this.dispatchEvent(new Event('fullreset', { bubbles: true }))
+      this.dispatchEvent(new Event('fullreset'))
     }, LONG_PRESS_MS)
   }
   private onRestartUp = () => {
@@ -91,6 +91,11 @@ export class SfHud extends LitElement {
 
   override disconnectedCallback() {
     window.removeEventListener('keydown', this.onWindowKey, true)
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer)
+      this.restartTimer = 0
+    }
+    this.restartPointerId = -1
     super.disconnectedCallback()
   }
 

@@ -8,6 +8,7 @@ import { isToyHost, toyCall, toyNavigateVideo } from '../toy/sdk.ts'
 import { fb } from '../core/feedback.ts'
 import { boxReset, card, pillLink } from './shared-styles.ts'
 import logoUrl from '../../assets/logo-title.webp?url'
+import './changelog'
 
 const PROMO_VIDEO_BVID = 'BV1RMgW6nE72'
 const PROMO_VIDEO_URL = `https://www.bilibili.com/video/${PROMO_VIDEO_BVID}/`
@@ -75,6 +76,7 @@ export class SfAboutCard extends LitElement {
           alt="烧风 · 太阳精灵 · 用温度创造风"
         />
         <p class="wip"><b>WIP: Game Feel and Level Tuning.</b></p>
+        <sf-changelog></sf-changelog>
         <details class="intro">
           <summary>游戏介绍 <span class="caret" aria-hidden="true">›</span></summary>
           <p>烧风，一款关于风与温度的治愈解谜游戏。你是太阳精灵，在暖黄的手绘世界里，用温度创造风，护送纸飞机抵达远方。</p>

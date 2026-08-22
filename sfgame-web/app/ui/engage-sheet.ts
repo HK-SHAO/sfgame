@@ -9,8 +9,8 @@ import { iconHeart, iconStar, iconThumbUp, iconUser } from './icons.ts'
 const ENGAGE_ICON: Record<EngageKind, typeof iconUser> = {
   follow: iconUser,
   like: iconThumbUp,
-  coin: iconStar,
-  favorite: iconHeart,
+  coin: iconHeart,
+  favorite: iconStar,
 }
 
 // 引导互动行：follow 跳作者空间，其余跳对应视频；点击跳转让玩家操作，返回自动重取
@@ -93,7 +93,7 @@ export class SfEngageSheet extends LitElement {
       <div class="scrim" @click=${this.onClose}>
         <div class="card" role="dialog" aria-modal="true" aria-label="解锁关卡" @click=${(e: Event) => e.stopPropagation()}>
           <h2>解锁「${this.levelName}」</h2>
-          <p class="tip">给作者一点支持，即可积分解锁任意关卡。</p>
+          <p class="tip">给作者一点鼓励，即可积分解锁任意关卡～</p>
           ${isToyHost()
             ? html`
                 <div class="points">
@@ -184,20 +184,16 @@ export class SfEngageSheet extends LitElement {
         display: flex;
         align-items: baseline;
         justify-content: center;
-        gap: var(--sp-2);
+        gap: var(--sp-1-5);
         margin: 0 0 var(--sp-3);
+        font-size: 0.875rem;
+        color: var(--ink-soft);
       }
 
       .points-num {
-        font-size: 1.75rem;
-        font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--hot);
-      }
-
-      .points-label {
-        font-size: 0.75rem;
-        color: var(--ink-soft);
+        font-weight: 600;
+        color: var(--ink);
       }
 
       .rows {

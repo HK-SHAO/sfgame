@@ -1,5 +1,5 @@
-import { LitElement, css, html, nothing } from 'lit'
-import { customElement, state } from 'lit/decorators.js'
+import { LitElement, css, html } from 'lit'
+import { customElement } from 'lit/decorators.js'
 import entries from './changelog.json'
 
 interface ChangelogItem {
@@ -20,15 +20,9 @@ function formatDate(iso: string): string {
 
 @customElement('sf-changelog')
 export class SfChangelog extends LitElement {
-  @state() private entries: ChangelogEntry[] | null = null
-
-  override connectedCallback() {
-    super.connectedCallback()
-    this.entries = entries as ChangelogEntry[]
-  }
+  private entries = entries as ChangelogEntry[]
 
   protected override render() {
-    if (!this.entries) return nothing
     return html`
       <details class="changelog">
         <summary>更新历史 <span class="caret" aria-hidden="true">›</span></summary>

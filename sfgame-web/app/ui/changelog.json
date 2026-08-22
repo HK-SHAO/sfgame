@@ -4,8 +4,7 @@
     "date": "2026-08-22",
     "items": [
       { "text": "重置按钮支持长按完全清空已放置的冷热源", "hash": "0f6da89" },
-      { "text": "物理引擎改用异步编译，兼容更多机型", "hash": "7c55634" },
-      { "text": "修复部分安卓 WebView 无法加载引擎（实例化改用 WebAssembly.instantiate）", "hash": "pending" }
+      { "text": "物理引擎改用异步编译，兼容更多机型", "hash": "d7b0f7a" }
     ]
   },
   {

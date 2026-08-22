@@ -115,6 +115,10 @@ export class SfGame extends LitElement {
     this.controller?.restart()
   }
 
+  resetAll() {
+    this.controller?.resetAll()
+  }
+
   togglePause() {
     this.controller?.togglePause()
   }

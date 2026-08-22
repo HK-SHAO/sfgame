@@ -150,6 +150,13 @@ export class GameController {
     this.press = null
   }
 
+  resetAll() {
+    this.send({ t: 'applySources', list: [] })
+    this.send({ t: 'restart' })
+    bgm.setPaused(false)
+    this.press = null
+  }
+
   togglePause() {
     this.send({ t: 'pause', v: !this.paused })
   }

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { name } from '../../package.json'
 import type { HudState } from '../game/types.ts'
 import type { SourceKind } from '../sim/types.ts'
+import { LONG_PRESS_MS } from '../sim/types.ts'
 import { fb } from '../core/feedback.ts'
 import { boxReset, buttonReset, glassChip, reduceMotion } from './shared-styles.ts'
 import { iconFlame, iconHome, iconPause, iconPlay, iconReset, iconSnow, iconSoundOff, iconSoundOn } from './icons.ts'
@@ -37,6 +38,8 @@ export class SfHud extends LitElement {
   @property({ type: Boolean }) muted = false
   @property({ type: Number }) rate = 1
   @state() private helpOpen = false
+  private restartTimer = 0
+  private restartPointerId = -1
 
   private speedLabel(): string {
     return this.rate < 1 ? '0.5×' : `${this.rate}×`
@@ -45,7 +48,32 @@ export class SfHud extends LitElement {
   private onBack = () => this.dispatchEvent(new Event('back'))
   private onPause = () => this.dispatchEvent(new Event('pause'))
   private onSpeed = () => this.dispatchEvent(new Event('speed'))
-  private onRestart = () => this.dispatchEvent(new Event('restart'))
+  private onRestart = () => {
+    if (this.restartPointerId >= 0) { this.restartPointerId = -1; return }
+    this.dispatchEvent(new Event('restart'))
+  }
+  private onRestartDown = (e: PointerEvent) => {
+    this.restartPointerId = e.pointerId
+    this.restartTimer = window.setTimeout(() => {
+      this.restartTimer = 0
+      fb.grab()
+      this.dispatchEvent(new Event('fullreset', { bubbles: true }))
+    }, LONG_PRESS_MS)
+  }
+  private onRestartUp = () => {
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer)
+      this.restartTimer = 0
+      this.restartPointerId = -1
+    }
+  }
+  private onRestartCancel = () => {
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer)
+      this.restartTimer = 0
+      this.restartPointerId = -1
+    }
+  }
   private onSound = () => this.dispatchEvent(new Event('sound'))
   private openHelp = () => {
     fb.uiClick()
@@ -134,7 +162,7 @@ export class SfHud extends LitElement {
           >
             ${this.hud.paused ? iconPlay : iconPause}<span class="lbl">${this.hud.paused ? '恢复' : '暂停'}</span>
           </button>
-          <button class="icon-btn" @click=${this.onRestart} aria-label="重置关卡">
+          <button class="icon-btn" @click=${this.onRestart} @pointerdown=${this.onRestartDown} @pointerup=${this.onRestartUp} @pointercancel=${this.onRestartCancel} @pointerleave=${this.onRestartCancel} @contextmenu=${(e: Event) => e.preventDefault()} aria-label="重置关卡（长按清除已放置的源）" title="长按清除已放置的源">
             ${iconReset}<span class="lbl">重置</span>
           </button>
           <button

@@ -64,6 +64,9 @@ export class SfApp extends LitElement {
       fb.uiReset()
       this.gameEl?.restart()
     },
+    resetAll: () => {
+      this.gameEl?.resetAll()
+    },
     mute: () => {
       this.muted = fb.toggleMuted()
       if (!this.muted) fb.uiClick()
@@ -410,6 +413,7 @@ export class SfApp extends LitElement {
           @pause=${this.actions.pause}
           @speed=${this.actions.speedDown}
           @restart=${this.actions.restart}
+          @fullreset=${this.actions.resetAll}
           @sound=${this.actions.mute}
         ></sf-hud>
 

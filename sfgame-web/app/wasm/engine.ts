@@ -152,8 +152,14 @@ export function initEngine(bytes: ArrayBuffer | Uint8Array): BootResult {
 export async function bootEngine(load: () => Promise<ArrayBuffer | Uint8Array>): Promise<BootResult> {
   if (typeof WebAssembly === 'undefined') return { ok: false, error: '浏览器不支持 WebAssembly' }
   try {
-    return initEngine(await load())
+    // 异步编译：浏览器主线程禁止 new WebAssembly.Module() 编译 >4KB 的缓冲区（BiliApp WebView 等严格执行），
+    // WebAssembly.compile 走异步路径不受此限制（Chrome 57+ / Safari 11+ / Firefox 52+）
+    const bytes = await load()
+    const buf = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes
+    wasmModule = await WebAssembly.compile(buf)
+    return { ok: true, error: '' }
   } catch (err) {
+    wasmModule = null
     return fail(err)
   }
 }

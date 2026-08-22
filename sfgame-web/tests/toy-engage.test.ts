@@ -28,13 +28,40 @@ test('UnlockStore：空/损坏/未知版本载荷回空，合法载荷还原', (
   expect(new UnlockStore('{"v":1,"ids":["a","b","a"]}').snapshot().sort()).toEqual(['a', 'b']) // 去重
 })
 
-test('UnlockStore：has/add/serialize 往返，id 非字符串被忽略', () => {
+test('UnlockStore：has/serialize 往返，id 非字符串被忽略', () => {
   const s = new UnlockStore('{"v":1,"ids":["a",1,null]}')
   expect(s.snapshot()).toEqual(['a'])
   expect(s.has('a')).toBe(true)
   expect(s.has('b')).toBe(false)
-  s.add('b')
-  expect(s.has('b')).toBe(true)
   const round = new UnlockStore(s.serialize())
-  expect(round.snapshot().sort()).toEqual(['a', 'b'])
+  expect(round.snapshot().sort()).toEqual(['a'])
+})
+
+test('积分守恒：4 互动只能解锁 4 关，花完即空，无法无限解锁', () => {
+  const s = new UnlockStore(null)
+  // 4 分依次解锁 4 关，全部成功
+  for (const id of ['l1', 'l2', 'l3', 'l4']) {
+    expect(s.tryAdd(id, engagePoints(full))).toBe(true)
+  }
+  expect(s.size).toBe(4)
+  // 第 5 关：积分不足，拒绝
+  expect(s.tryAdd('l5', engagePoints(full))).toBe(false)
+  expect(s.size).toBe(4)
+})
+
+test('重复解锁不重复消耗：同一关 tryAdd 两次只算一次', () => {
+  const s = new UnlockStore(null)
+  expect(s.tryAdd('l1', engagePoints(full))).toBe(true)
+  expect(s.tryAdd('l1', engagePoints(full))).toBe(false) // 已解锁，拒绝且不增加 size
+  expect(s.size).toBe(1)
+})
+
+test('互动取消后积分回退，可用积分随之下降（不可透支）', () => {
+  const s = new UnlockStore(null)
+  // 1 互动（follow）= 1 分，解锁 1 关花光
+  expect(s.tryAdd('l1', 1)).toBe(true)
+  expect(s.tryAdd('l2', 1)).toBe(false) // 只有 1 分，第 2 关拒绝
+  // 互动取消（0 分）：已解锁数 1 > 0，任何新解锁都被拒（不会透支）
+  expect(s.tryAdd('l2', 0)).toBe(false)
+  expect(s.size).toBe(1)
 })

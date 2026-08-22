@@ -108,6 +108,7 @@ export class SfTitleScreen extends LitElement {
         ? html`<sf-engage-sheet
             .levelId=${this.engageLevel.id}
             .levelName=${this.engageLevel.name}
+            .usedPoints=${unlocks.size}
             @close=${() => (this.engageLevel = null)}
             @unlock=${this.onUnlock}
           ></sf-engage-sheet>`
@@ -115,9 +116,9 @@ export class SfTitleScreen extends LitElement {
     `
   }
 
-  private onUnlock = (e: CustomEvent<string>) => {
-    const id = e.detail
-    if (commitUnlock(id)) {
+  private onUnlock = (e: CustomEvent<{ id: string; points: number }>) => {
+    const { id, points } = e.detail
+    if (commitUnlock(id, points)) {
       fb.uiEnter()
       this.engageLevel = null
     }

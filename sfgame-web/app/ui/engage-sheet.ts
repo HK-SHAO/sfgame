@@ -26,6 +26,7 @@ export class SfEngageSheet extends LitElement {
   @property({ attribute: false }) levelId = ''
   @property({ attribute: false }) levelName = ''
   @property({ attribute: false }) cost = 1
+  @property({ attribute: false }) usedPoints = 0
   @state() private state: EngageState = EMPTY_ENGAGE
   @state() private loading = true
   @state() private pending = false
@@ -33,9 +34,12 @@ export class SfEngageSheet extends LitElement {
 
   private onUnlock = () => {
     if (this.done) return
-    if (engagePoints(this.state) < this.cost) return
+    if (this.availablePoints() < this.cost) return
     this.done = true
-    this.dispatchEvent(new CustomEvent('unlock', { detail: this.levelId }))
+    // 携带实时互动数，供父组件做原子判定落盘（commitUnlock 内聚校验）
+    this.dispatchEvent(new CustomEvent<{ id: string; points: number }>('unlock', {
+      detail: { id: this.levelId, points: engagePoints(this.state) },
+    }))
   }
 
   private onClose = () => {
@@ -76,19 +80,28 @@ export class SfEngageSheet extends LitElement {
 
   private onRefresh = () => this.refresh(true)
 
+  private refreshSeq = 0
+
   // busy = 手动刷新（按钮转「获取中…」）；静默刷新不惊扰
   private refresh(busy: boolean) {
     if (busy) this.pending = true
+    const seq = ++this.refreshSeq
     void fetchEngageState().then((s) => {
+      if (seq !== this.refreshSeq) return // 丢弃过期结果，仅最新一次生效
       this.state = s
       this.loading = false
       this.pending = false
     })
   }
 
+  // 可用积分 = 已完成互动数 − 已消耗积分（父组件传 usedPoints，消除对单例的隐式依赖）
+  private availablePoints(): number {
+    return Math.max(0, engagePoints(this.state) - this.usedPoints)
+  }
+
   protected override render() {
-    const earned = engagePoints(this.state)
-    const canUnlock = earned >= this.cost
+    const available = this.availablePoints()
+    const canUnlock = available >= this.cost
     return html`
       <div class="scrim" @click=${this.onClose}>
         <div class="card" role="dialog" aria-modal="true" aria-label="解锁关卡" @click=${(e: Event) => e.stopPropagation()}>
@@ -97,8 +110,8 @@ export class SfEngageSheet extends LitElement {
           ${isToyHost()
             ? html`
                 <div class="points">
-                  <span class="points-num">${this.loading ? '…' : earned}</span>
-                  <span class="points-label">已得积分 · 解锁需 ${this.cost} 分</span>
+                  <span class="points-num">${this.loading ? '…' : available}</span>
+                  <span class="points-label">可用积分 · 解锁需 ${this.cost} 分</span>
                 </div>
 
                 <div class="rows">

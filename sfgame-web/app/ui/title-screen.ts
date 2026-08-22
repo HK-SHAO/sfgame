@@ -367,7 +367,7 @@ export class SfTitleScreen extends LitElement {
         border-radius: var(--r-lg);
         corner-shape: squircle;
         transition: transform 120ms ease-out, box-shadow 120ms ease-out;
-        animation: level-in 300ms ease-out both;
+        animation: level-in 300ms ease-out backwards;
         animation-delay: calc(var(--i) * 50ms);
       }
 

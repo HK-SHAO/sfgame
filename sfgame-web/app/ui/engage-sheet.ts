@@ -93,8 +93,7 @@ export class SfEngageSheet extends LitElement {
       <div class="scrim" @click=${this.onClose}>
         <div class="card" role="dialog" aria-modal="true" aria-label="解锁关卡" @click=${(e: Event) => e.stopPropagation()}>
           <h2>解锁「${this.levelName}」</h2>
-          <p class="tip">给作者一点支持，即可积分解锁任意关卡。重复互动不重复计分。</p>
-
+          <p class="tip">给作者一点支持，即可积分解锁任意关卡。</p>
           ${isToyHost()
             ? html`
                 <div class="points">

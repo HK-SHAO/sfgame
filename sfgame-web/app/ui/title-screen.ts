@@ -1,13 +1,16 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
-import { customElement, property } from 'lit/decorators.js'
+import { customElement, property, state } from 'lit/decorators.js'
+import { fb } from '../core/feedback.ts'
 import { LEVEL_ERRORS, LEVEL_GROUPS, LEVELS, LEVELS_BY_ID, isUnlocked, levelHash, levelNo } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
 import { isToyHost, toyNavigateVideo } from '../toy/sdk.ts'
+import { commitUnlock, unlocks } from '../toy/unlock.ts'
 import type { LevelDef } from '../game/types.ts'
 import { artBg, boxReset, buttonReset, pillLink, reduceMotion } from './shared-styles.ts'
 import { iconChevron, iconGear, iconInfo, iconLock, iconPlay, iconSparkle, iconTrophy } from './icons.ts'
+import './engage-sheet'
 import logoUrl from '../../assets/logo-title.webp?url'
 
 const PROMO_VIDEO_BVID = 'BV1RMgW6nE72'
@@ -23,6 +26,7 @@ function bestGrade(total: number): { cls: 'good' | 'fair' | 'poor'; emoji: strin
 export class SfTitleScreen extends LitElement {
   @property({ type: Boolean }) dev = false
   @property({ type: String }) activeGroup = ''
+  @state() private engageLevel: LevelDef | null = null
 
   private startLevel(id: string) {
     this.dispatchEvent(new CustomEvent<string>('start', { detail: id }))
@@ -100,7 +104,23 @@ export class SfTitleScreen extends LitElement {
           ${this.renderLinks()}
         </section>
       </main>
+      ${this.engageLevel
+        ? html`<sf-engage-sheet
+            .levelId=${this.engageLevel.id}
+            .levelName=${this.engageLevel.name}
+            @close=${() => (this.engageLevel = null)}
+            @unlock=${this.onUnlock}
+          ></sf-engage-sheet>`
+        : nothing}
     `
+  }
+
+  private onUnlock = (e: CustomEvent<string>) => {
+    const id = e.detail
+    if (commitUnlock(id)) {
+      fb.uiEnter()
+      this.engageLevel = null
+    }
   }
 
   private renderGroups() {
@@ -129,7 +149,7 @@ export class SfTitleScreen extends LitElement {
     return html`
       <nav class="levels" aria-label="关卡列表">
         ${levels.map((l, i) => {
-          const locked = !this.dev && !isUnlocked(l.id, (id) => progress.completed(levelHash({ id }) ?? ''))
+          const locked = !this.dev && !isUnlocked(l.id, (id) => progress.completed(levelHash({ id }) ?? '')) && !unlocks.has(l.id)
           const best = progress.best(levelHash({ id: l.id }) ?? '')
           const grade = best ? bestGrade(best.total) : null
           const no = String(levelNo(l.id)).padStart(2, '0')
@@ -137,9 +157,8 @@ export class SfTitleScreen extends LitElement {
             <button
               class="level play ${locked ? 'locked' : ''}"
               style=${`--i: ${i}`}
-              ?disabled=${locked}
               aria-label=${locked ? `第 ${no} 关（未解锁）` : `进入第 ${no} 关`}
-              @click=${() => this.startLevel(l.id)}
+              @click=${() => (locked ? (this.engageLevel = l) : this.startLevel(l.id))}
             >
               <span class="no">第 ${no} 关</span>
               <span class="meta">
@@ -381,13 +400,12 @@ export class SfTitleScreen extends LitElement {
         background: rgba(255, 255, 255, 0.42);
         border-color: rgba(255, 255, 255, 0.5);
         box-shadow: none;
-        opacity: 0.55;
-        cursor: not-allowed;
+        opacity: 0.7;
+        cursor: pointer;
       }
 
       .level.locked:hover {
-        transform: none;
-        box-shadow: none;
+        box-shadow: 0 0.25rem 0.875rem rgba(61, 52, 39, 0.1);
       }
 
       .level.locked .go {

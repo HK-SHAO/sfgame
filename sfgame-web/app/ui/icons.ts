@@ -128,3 +128,21 @@ export const iconPause = fillIcon(svg`
 export const iconPlay = fillIcon(svg`
   <path d="M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5Z" />
 `)
+
+export const iconUser = outlineIcon(2, svg`
+  <circle cx="12" cy="8" r="3.75" />
+  <path d="M5 19.5c0-3.6 3.1-6 7-6s7 2.4 7 6" />
+`)
+
+export const iconThumbUp = outlineIcon(2, svg`
+  <path d="M7.5 10.5V19H5.8a1.3 1.3 0 0 1-1.3-1.3v-5.9A1.3 1.3 0 0 1 5.8 10.5h1.7z" />
+  <path d="M10 19h6.4a1.8 1.8 0 0 0 1.8-1.5l1-5.2a1.8 1.8 0 0 0-1.8-2.1h-3.7V7.6a2.6 2.6 0 0 0-2.6-2.6 1.1 1.1 0 0 0-1.1 1.1v2.9z" />
+`)
+
+export const iconStar = outlineIcon(2, svg`
+  <path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4-3.9-3.8 5.4-.8L12 4z" />
+`)
+
+export const iconHeart = outlineIcon(2, svg`
+  <path d="M12 19.5S4.5 15.5 4.5 10.4A4.4 4.4 0 0 1 12 7.5a4.4 4.4 0 0 1 7.5 2.9c0 5.1-7.5 9.1-7.5 9.1z" />
+`)

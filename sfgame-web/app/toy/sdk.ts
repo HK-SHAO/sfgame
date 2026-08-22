@@ -62,3 +62,7 @@ export async function toyCall<T>(call: (toy: ToySDK.Toy) => Promise<T>): Promise
 export function toyNavigateVideo(bvid: string): Promise<boolean> {
   return toyCall((t) => t.navigate({ type: 'video', id: bvid })).then((r) => r !== null)
 }
+
+export function toyNavigateSpace(uid: string): Promise<boolean> {
+  return toyCall((t) => t.navigate({ type: 'space', id: uid })).then((r) => r !== null)
+}

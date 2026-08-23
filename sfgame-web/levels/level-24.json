@@ -2,7 +2,7 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "yun-tan",
   "name": "云弹",
-  "tagline": "每一次破碎，都是一次温柔的成全",
+  "tagline": "破碎是温柔的成全",
   "win": {
     "title": "云做的跳板",
     "text": "彩絮纷飞的瞬间，像一场小小的祝福。带着祝福上路，山谷也温柔了几分。"

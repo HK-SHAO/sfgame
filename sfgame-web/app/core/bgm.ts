@@ -1,56 +1,25 @@
 // 全局背景乐「风息」：流式 Audio 元素（整曲不解码进内存）；fb.unlock 手势内启动（幂等可重试）；
 // 静音/隐藏/关卡暂停时暂停省资源；资源失败标记 failed 不再重试；倍率跟随关卡（变调无音高补偿，0.05 音量下掩蔽）
 import bgmUrl from '../../assets/bgm-main.ogg?url'
+import logoUrl from '../../assets/logo-title.webp?url'
 
 const BGM_VOLUME = 0.05
 // HTMLMediaElement.playbackRate 支持范围；关卡倍率最高 16 恰好在界内
 const RATE_MIN = 0.0625
 const RATE_MAX = 16
 
-// 媒体会话封面（系统媒体栏/Apple 媒体中心可见）：
-// 用 favicon.svg 栅格化为 PNG——Apple 媒体中心不认 SVG artwork，栅格图才稳定显示；
-// 栅格化失败（SVG 跨域/解析）降级用 SVG 原样，仍失败则静默不设封面（绝不破坏播放）。
-// 无 mediaSession 的环境（部分 WebView）直接跳过
+// 媒体会话封面（系统媒体栏/Apple 媒体中心可见）：logo-title.webp 为栅格图，webp 原生被
+// Apple/系统媒体中心支持，直接作 artwork。无 mediaSession 的环境跳过，构造失败静默不设（不破坏播放）
 function setMediaSessionMetadata() {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-  const media = navigator.mediaSession
-  const base = document.baseURI || location.href
-  const faviconUrl = new URL('./favicon.svg', base).href
-
-  const meta: MediaMetadataInit = {
-    title: '烧风 · 用温度创造风',
-    artist: 'Shaofeng',
-  }
-
-  const finalize = (artwork: MediaImage[] | undefined) => {
-    if (artwork && artwork.length > 0) meta.artwork = artwork
-    try {
-      media.metadata = new MediaMetadata(meta)
-    } catch {
-      // 元数据构造失败不影响播放，静默跳过
-    }
-  }
-
   try {
-    const img = new Image()
-    img.onload = () => {
-      try {
-        const c = document.createElement('canvas')
-        c.width = img.width
-        c.height = img.height
-        const ctx = c.getContext('2d')
-        if (!ctx) return finalize(undefined)
-        ctx.drawImage(img, 0, 0)
-        const png = c.toDataURL('image/png')
-        finalize([{ src: png, sizes: `${img.width}x${img.height}`, type: 'image/png' }])
-      } catch {
-        finalize([{ src: faviconUrl, type: 'image/svg+xml' }])
-      }
-    }
-    img.onerror = () => finalize([{ src: faviconUrl, type: 'image/svg+xml' }])
-    img.src = faviconUrl
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: '烧风 · 用温度创造风',
+      artist: 'Shaofeng',
+      artwork: [{ src: logoUrl }],
+    })
   } catch {
-    finalize([{ src: faviconUrl, type: 'image/svg+xml' }])
+    // 元数据构造失败不影响播放，静默跳过
   }
 }
 

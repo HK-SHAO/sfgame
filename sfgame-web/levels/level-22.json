@@ -2,10 +2,10 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "feng-ling",
   "name": "风铃",
-  "tagline": "满谷的彩云，是风写给天空的信",
+  "tagline": "满谷的彩云，写给天空的信",
   "win": {
     "title": "风有了形状",
-    "text": "看不见的风，把彩云吹得轻轻摇晃——那一刻，风有了形状。"
+    "text": "看不见的风，把彩云吹得轻轻摇晃。"
   },
   "world": { "w": 80, "h": 56, "cell": 0.8 },
   "terrain": { "sdf": "flat(50)" },

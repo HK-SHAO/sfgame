@@ -2,7 +2,7 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "man-tian",
   "name": "满天",
-  "tagline": "风把天空，染成彩色的海",
+  "tagline": "把天空染成彩色的海",
   "win": {
     "title": "满天彩絮",
     "text": "十声轻响，十场小小的彩雨。天空放晴的时候，连风都变得很轻很轻。"

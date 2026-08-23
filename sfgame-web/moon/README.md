@@ -1,11 +1,10 @@
 # sfengine
 
-Numerical core for the ShaoFeng (烧风) game: an Eulerian fluid simulation with
-vertex batching and tracer particles, compiled to a single WebAssembly module
+Numerical core for the Shaofeng (烧风) game: an Eulerian fluid simulation with vertex batching and tracer particles, compiled to a single WebAssembly module
 for in-game use.
 
-**Play the game**: <https://www.bilibili.com/toy/sf/index.html>
-**Gameplay video**: <https://www.bilibili.com/video/BV1w88367EgU>
+- **Play the game**: <https://www.bilibili.com/toy/sf/index.html>
+- **Gameplay video**: <https://www.bilibili.com/video/BV1w88367EgU>
 
 ## Kernels
 
@@ -44,4 +43,4 @@ exported surface.
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)

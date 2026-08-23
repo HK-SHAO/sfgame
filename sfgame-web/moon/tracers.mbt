@@ -223,6 +223,8 @@ fn respawn(i : Int, scatter : Bool) -> Unit {
 // SDF 场须先由宿主写入 t_sdf 再调用；count/trailLen/场容量与编译期容量不符返回非 0（拒绝创建）
 
 ///|
+/// Initialize the tracer particle system (count, trail length, world bounds, SDF grid, PRNG seed).
+/// Returns 0 on success; 1 = capacity mismatch, 2 = invalid grid.
 #export_name("tracersInit")
 pub fn tracers_init(
   count : Int,
@@ -261,6 +263,7 @@ pub fn tracers_init(
 }
 
 ///|
+/// Advance all tracer particles by dt (seconds), advected by the flow and respawned on death.
 #export_name("tracersStep")
 pub fn tracers_step(dt : Double, src_count : Int) -> Unit {
   ts.time = ts.time + dt
@@ -300,78 +303,91 @@ pub fn tracers_step(dt : Double, src_count : Int) -> Unit {
 }
 
 ///|
+/// Current simulation time (seconds).
 #export_name("tTime")
 pub fn t_time() -> Double {
   ts.time
 }
 
 ///|
+/// Linear-memory address of the tracer X positions (Float32Array, count).
 #export_name("tXBuf")
 pub fn t_x_buf() -> Int {
   addr_of_f32(tx)
 }
 
 ///|
+/// Linear-memory address of the tracer Y positions (Float32Array, count).
 #export_name("tYBuf")
 pub fn t_y_buf() -> Int {
   addr_of_f32(ty)
 }
 
 ///|
+/// Linear-memory address of the remaining lifetime per tracer (Float32Array, count).
 #export_name("tLifeBuf")
 pub fn t_life_buf() -> Int {
   addr_of_f32(t_life)
 }
 
 ///|
+/// Linear-memory address of the max lifetime per tracer (Float32Array, count).
 #export_name("tMaxLifeBuf")
 pub fn t_max_life_buf() -> Int {
   addr_of_f32(t_max_life)
 }
 
 ///|
+/// Linear-memory address of the trail X control points (Float32Array, count*trailLen).
 #export_name("tTrailXBuf")
 pub fn t_trail_x_buf() -> Int {
   addr_of_f32(trail_x)
 }
 
 ///|
+/// Linear-memory address of the trail Y control points (Float32Array, count*trailLen).
 #export_name("tTrailYBuf")
 pub fn t_trail_y_buf() -> Int {
   addr_of_f32(trail_y)
 }
 
 ///|
+/// Linear-memory address of the trail write times (Float32Array, count*trailLen).
 #export_name("tTrailTBuf")
 pub fn t_trail_t_buf() -> Int {
   addr_of_f32(trail_t)
 }
 
 ///|
+/// Linear-memory address of the trail length per tracer (Uint8Array, count).
 #export_name("tTrailNBuf")
 pub fn t_trail_n_buf() -> Int {
   addr_of_u8(trail_n)
 }
 
 ///|
+/// Linear-memory address of the tracer SDF field (Float32Array, snx*sny).
 #export_name("tSdfBuf")
 pub fn t_sdf_buf() -> Int {
   addr_of_f32(t_sdf)
 }
 
 ///|
+/// Tracer SDF field capacity (in cells, equals the fluid grid upper bound).
 #export_name("tSdfCap")
 pub fn t_sdf_cap() -> Int {
   sdf_capacity
 }
 
 ///|
+/// Linear-memory address of the hot/cold source table (Float32Array, src_cap*6).
 #export_name("tSrcBuf")
 pub fn t_src_buf() -> Int {
   addr_of_f32(src_buf)
 }
 
 ///|
+/// Source table capacity (in source slots).
 #export_name("tSrcCap")
 pub fn t_src_cap() -> Int {
   src_capacity

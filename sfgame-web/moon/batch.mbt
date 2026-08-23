@@ -7,6 +7,7 @@ let vertex_stride : Int = 6
 // 最坏帧余量（示踪/拖尾 tessellate 已迁 GPU ribbon，主批只剩场景几何）
 
 ///|
+/// Vertex stride (interleaved x, y, r, g, b, a = 6 floats).
 #export_name("bVertexStride")
 pub fn b_vertex_stride() -> Int {
   vertex_stride
@@ -104,24 +105,28 @@ let bs : BState = BState::{
 }
 
 ///|
+/// Maximum vertex-batch capacity (in vertices).
 #export_name("bCapacity")
 pub fn b_capacity() -> Int {
   capacity
 }
 
 ///|
+/// Linear-memory address of the vertex data buffer (Float32Array, stride bVertexStride).
 #export_name("bData")
 pub fn b_data() -> Int {
   addr_of_f32(data)
 }
 
 ///|
+/// Number of vertices currently in the batch.
 #export_name("bCount")
 pub fn b_count() -> Int {
   bs.count
 }
 
 ///|
+/// Reset the vertex batch (clear all queued vertices).
 #export_name("bReset")
 pub fn b_reset() -> Unit {
   bs.count = 0
@@ -147,6 +152,7 @@ fn push(
 }
 
 ///|
+/// Append a filled triangle (3 vertices) with a flat color.
 #export_name("bTri")
 pub fn b_tri(
   x0 : Double,
@@ -169,6 +175,7 @@ pub fn b_tri(
 }
 
 ///|
+/// Append a filled rectangle (2 triangles, 6 vertices) with a flat color.
 #export_name("bRect")
 pub fn b_rect(
   x0 : Double,
@@ -192,6 +199,7 @@ pub fn b_rect(
 }
 
 ///|
+/// Append a filled rectangle with a vertical color gradient (top to bottom).
 #export_name("bRectVGrad")
 pub fn b_rect_vgrad(
   x0 : Double,
@@ -258,6 +266,7 @@ fn disc(
 }
 
 ///|
+/// Append a filled ellipse/disk (rotated, segment count) with a flat color.
 #export_name("bDisc")
 pub fn b_disc(
   cx : Double,
@@ -351,6 +360,7 @@ fn stroke(
 }
 
 ///|
+/// Append a stroked segment (miter join, optional round caps) with a flat color.
 #export_name("bStroke")
 pub fn b_stroke(
   x0 : Double,
@@ -499,18 +509,22 @@ fn push_tg(x : Double, y : Double, d : Double) -> Unit {
 }
 
 ///|
+/// Linear-memory address of the terrain SDF field buffer (Float32Array, nx*ny).
 #export_name("bTerrainFieldBuf")
 pub fn b_terrain_field_buf() -> Int {
   addr_of_f32(tg_field)
 }
 
 ///|
+/// Terrain SDF field capacity (in cells, equals the fluid grid upper bound).
 #export_name("bTerrainFieldCap")
 pub fn b_terrain_field_cap() -> Int {
   tg_cap
 }
 
 ///|
+/// Configure the terrain field (grid, world origin, cell size, shading colors, depth length).
+/// Returns 0 on success, 1 on invalid parameters.
 #export_name("bTerrainField")
 pub fn b_terrain_field(
   nx : Int,
@@ -545,6 +559,8 @@ pub fn b_terrain_field(
 }
 
 ///|
+/// Tessellate the terrain d=0 contour within a cell range (i0..i1, j0..j1) into the batch.
+/// Returns the number of vertices emitted.
 #export_name("bTerrainDraw")
 pub fn b_terrain_draw(i0 : Int, j0 : Int, i1 : Int, j1 : Int) -> Int {
   if bs.tg_nx < 2 || bs.tg_ny < 2 {
@@ -689,18 +705,21 @@ pub fn b_terrain_draw(i0 : Int, j0 : Int, i1 : Int, j1 : Int) -> Int {
 }
 
 ///|
+/// Linear-memory address of the baked terrain vertex data (Float32Array).
 #export_name("bTerrainData")
 pub fn b_terrain_data() -> Int {
   addr_of_f32(tg_data)
 }
 
 ///|
+/// Baked terrain vertex data capacity (in vertices).
 #export_name("bTerrainCap")
 pub fn b_terrain_cap() -> Int {
   tg_out_cap
 }
 
 ///|
+/// Append a filled disk with a radial color gradient (center to edge).
 #export_name("bDiscGrad")
 pub fn b_disc_grad(
   cx : Double,
@@ -739,6 +758,7 @@ pub fn b_disc_grad(
 }
 
 ///|
+/// Append a stroked ellipse ring (width w, miter-joined) with a flat color.
 #export_name("bRing")
 pub fn b_ring(
   cx : Double,
@@ -838,6 +858,7 @@ fn arc(
 }
 
 ///|
+/// Append a stroked arc segment (angle a0..a1) with a flat color.
 #export_name("bArc")
 pub fn b_arc(
   cx : Double,
@@ -856,6 +877,7 @@ pub fn b_arc(
 }
 
 ///|
+/// Append a dashed stroked ring (dash on/off lengths) with a flat color.
 #export_name("bDashRing")
 pub fn b_dash_ring(
   cx : Double,

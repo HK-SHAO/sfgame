@@ -130,6 +130,8 @@ let pm : Params = Params::{
 // 导出名 init（对齐 assembly 契约）；Moonbit 保留无参 fn init 作包初始化，故本地名 fluid_init
 
 ///|
+/// Initialize the fluid grid (dimensions, cell size, tuning, margin) and reset all state.
+/// Returns 0 on success, 1 on invalid parameters.
 #export_name("init")
 pub fn fluid_init(
   nx_ : Int,
@@ -191,6 +193,7 @@ pub fn fluid_init(
 }
 
 ///|
+/// Zero the velocity, temperature and pressure fields.
 #export_name("clear")
 pub fn clear() -> Unit {
   let bytes = pm.nx * pm.ny * 4
@@ -201,6 +204,7 @@ pub fn clear() -> Unit {
 }
 
 ///|
+/// Set the ambient wind velocity (x, y) and temperature bias.
 #export_name("setAmbient")
 pub fn set_ambient(x : Double, y : Double, temp : Double) -> Unit {
   pm.ambient_x = x
@@ -367,6 +371,7 @@ fn build_air_lists() -> Unit {
 }
 
 ///|
+/// Rebuild the solid index from the terrain mask and rebake the ambient basis.
 #export_name("rebuildSolid")
 pub fn rebuild_solid() -> Unit {
   let nx = pm.nx
@@ -391,6 +396,7 @@ pub fn rebuild_solid() -> Unit {
 // 随后的平流/压强投影把注入量塑造成带卷吸的射流
 
 ///|
+/// Inject momentum at (wx, wy) in direction (fx, fy) within a radius, with falloff.
 #export_name("addForce")
 pub fn add_force(
   wx : Double,
@@ -448,6 +454,7 @@ pub fn add_force(
 }
 
 ///|
+/// Inject heat at (wx, wy) within the source radius (negative cools), clamped to ±t_max.
 #export_name("addHeat")
 pub fn add_heat(wx : Double, wy : Double, amount : Double) -> Unit {
   let nx = pm.nx
@@ -497,6 +504,7 @@ pub fn add_heat(wx : Double, wy : Double, amount : Double) -> Unit {
 }
 
 ///|
+/// Sample the flow velocity at (wx, wy) (incl. ambient); result via out_x/out_y.
 #export_name("sampleVelocity")
 pub fn sample_velocity(wx : Double, wy : Double) -> Unit {
   let nx = pm.nx
@@ -552,12 +560,14 @@ pub fn sample_velocity(wx : Double, wy : Double) -> Unit {
 }
 
 ///|
+/// Sampled velocity X component (after sample_velocity).
 #export_name("outX")
 pub fn out_x() -> Double {
   pm.out_vx
 }
 
 ///|
+/// Sampled velocity Y component (after sample_velocity).
 #export_name("outY")
 pub fn out_y() -> Double {
   pm.out_vy
@@ -586,6 +596,7 @@ fn bilinear4(
 }
 
 ///|
+/// Sample the total temperature at (wx, wy) = field temperature + ambient bias.
 #export_name("sampleTemp")
 pub fn sample_temp(wx : Double, wy : Double) -> Double {
   let nx = pm.nx
@@ -940,6 +951,7 @@ fn project() -> Unit {
 }
 
 ///|
+/// Advance the fluid simulation by dt (seconds): buoyancy, advection, sponge, projection.
 #export_name("step")
 pub fn step(dt : Double) -> Unit {
   apply_buoyancy(dt)
@@ -963,48 +975,56 @@ fn enforce_boundary() -> Unit {
 }
 
 ///|
+/// Linear-memory address of the velocity X field (Float32Array, nx*ny).
 #export_name("fieldU")
 pub fn field_u() -> Int {
   addr_of_f32(u)
 }
 
 ///|
+/// Linear-memory address of the velocity Y field (Float32Array, nx*ny).
 #export_name("fieldV")
 pub fn field_v() -> Int {
   addr_of_f32(v)
 }
 
 ///|
+/// Linear-memory address of the temperature field (Float32Array, nx*ny).
 #export_name("fieldT")
 pub fn field_t() -> Int {
   addr_of_f32(t)
 }
 
 ///|
+/// Linear-memory address of the solid mask (Uint8Array, nx*ny; nonzero = solid).
 #export_name("solidBuf")
 pub fn solid_buf() -> Int {
   addr_of_u8(solid)
 }
 
 ///|
+/// Linear-memory address of the ambient basis velocity X field (Float32Array).
 #export_name("fieldFxU")
 pub fn field_fx_u() -> Int {
   addr_of_f32(fx_u)
 }
 
 ///|
+/// Linear-memory address of the ambient basis velocity Y field (Float32Array).
 #export_name("fieldFxV")
 pub fn field_fx_v() -> Int {
   addr_of_f32(fx_v)
 }
 
 ///|
+/// Maximum grid width (nx) supported by the fixed-capacity kernel.
 #export_name("fMaxNx")
 pub fn f_max_nx() -> Int {
   grid_max_nx
 }
 
 ///|
+/// Maximum grid height (ny) supported by the fixed-capacity kernel.
 #export_name("fMaxNy")
 pub fn f_max_ny() -> Int {
   grid_max_ny

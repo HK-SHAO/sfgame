@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "sfgame/sfengine"
+package "HK-SHAO/sfengine"
 
 // Values
 pub fn add_force(Double, Double, Double, Double, Double, Double) -> Unit

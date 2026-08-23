@@ -1,7 +1,15 @@
-name = "sfgame/sfengine"
+name = "HK-SHAO/sfengine"
 
-version = "0.1.0"
+version = "0.1.1"
 
 preferred_target = "wasm"
 
-description = "烧风数值内核（Moonbit）：流体 + 顶点批 + 示踪粒子三内核编 wasm 供游戏加载"
+description = "ShaoFeng numerical core: fluid, vertex batch and tracer kernels compiled to WASM for the game"
+
+license = "Apache-2.0"
+
+repository = "https://github.com/HK-SHAO/sfgame"
+
+readme = "README.md"
+
+keywords = ["wasm", "fluid", "simulation", "physics", "game", "webgl"]

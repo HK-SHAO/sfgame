@@ -1,5 +1,5 @@
 {
-  "$schema": "https://sf.game.shao.fun/level.schema.json",
+  "$schema": "./level.schema.json",
   "id": "kou-men",
   "name": "叩门",
   "tagline": "有些门，藏在云的背面",

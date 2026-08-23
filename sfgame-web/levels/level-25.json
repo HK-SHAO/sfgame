@@ -1,5 +1,5 @@
 {
-  "$schema": "https://sf.game.shao.fun/level.schema.json",
+  "$schema": "./level.schema.json",
   "id": "man-tian",
   "name": "满天",
   "tagline": "把天空染成彩色的海",

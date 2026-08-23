@@ -2,7 +2,7 @@
   "$schema": "https://sf.game.shao.fun/level.schema.json",
   "id": "feng-ling",
   "name": "风铃",
-  "tagline": "满谷的彩云，写给天空的信",
+  "tagline": "满谷的彩云，天空的信",
   "win": {
     "title": "风有了形状",
     "text": "看不见的风，把彩云吹得轻轻摇晃。"

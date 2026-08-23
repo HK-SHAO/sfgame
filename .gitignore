@@ -51,6 +51,7 @@ coverage
 .claude/
 .qoder/
 .opencode/
+.codebuddy/
 # wasm 引擎产物（bun run build:wasm 生成）
 sfgame-web/app/wasm/*.wasm
 sfgame-web/moon/_build/

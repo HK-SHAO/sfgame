@@ -1,35 +1,35 @@
-import { levelFromJson, parseLevelText } from './level-format.ts'
 import { fnv1a } from './seed.ts'
+import { levelFromJson } from './level-format.ts'
 import type { LvValue } from './state.ts'
 import type { LevelDef, LevelJson } from './types.ts'
-// 关卡 JSON 经 ?raw 直读（vite 原生支持、随文件变更触发 HMR），解析在运行时统一走 parseLevelText——无需虚拟模块/构建插件
-import level1 from '../../levels/level-1.json?raw'
-import level2 from '../../levels/level-2.json?raw'
-import level3 from '../../levels/level-3.json?raw'
-import level4 from '../../levels/level-4.json?raw'
-import level5 from '../../levels/level-5.json?raw'
-import level6 from '../../levels/level-6.json?raw'
-import level7 from '../../levels/level-7.json?raw'
-import level8 from '../../levels/level-8.json?raw'
-import level9 from '../../levels/level-9.json?raw'
-import level10 from '../../levels/level-10.json?raw'
-import level11 from '../../levels/level-11.json?raw'
-import level12 from '../../levels/level-12.json?raw'
-import level13 from '../../levels/level-13.json?raw'
-import level14 from '../../levels/level-14.json?raw'
-import level15 from '../../levels/level-15.json?raw'
-import level16 from '../../levels/level-16.json?raw'
-import level17 from '../../levels/level-17.json?raw'
-import level18 from '../../levels/level-18.json?raw'
-import level19 from '../../levels/level-19.json?raw'
-import level20 from '../../levels/level-20.json?raw'
-import level21 from '../../levels/level-21.json?raw'
-import level22 from '../../levels/level-22.json?raw'
-import level23 from '../../levels/level-23.json?raw'
-import level24 from '../../levels/level-24.json?raw'
-import level25 from '../../levels/level-25.json?raw'
+// 关卡 JSON 直接 import（tsconfig resolveJsonModule）：无需 ?raw 字符串再 parse，随文件变更触发 HMR
+import level1 from '../../levels/level-1.json'
+import level2 from '../../levels/level-2.json'
+import level3 from '../../levels/level-3.json'
+import level4 from '../../levels/level-4.json'
+import level5 from '../../levels/level-5.json'
+import level6 from '../../levels/level-6.json'
+import level7 from '../../levels/level-7.json'
+import level8 from '../../levels/level-8.json'
+import level9 from '../../levels/level-9.json'
+import level10 from '../../levels/level-10.json'
+import level11 from '../../levels/level-11.json'
+import level12 from '../../levels/level-12.json'
+import level13 from '../../levels/level-13.json'
+import level14 from '../../levels/level-14.json'
+import level15 from '../../levels/level-15.json'
+import level16 from '../../levels/level-16.json'
+import level17 from '../../levels/level-17.json'
+import level18 from '../../levels/level-18.json'
+import level19 from '../../levels/level-19.json'
+import level20 from '../../levels/level-20.json'
+import level21 from '../../levels/level-21.json'
+import level22 from '../../levels/level-22.json'
+import level23 from '../../levels/level-23.json'
+import level24 from '../../levels/level-24.json'
+import level25 from '../../levels/level-25.json'
 
-const LEVEL_TEXTS = [
+const LEVEL_JSONS = [
   level1, level2, level3, level4, level5, level6, level7, level8, level9, level10,
   level11, level12, level13, level14, level15, level16, level17, level18, level19, level20,
   level21, level22, level23, level24, level25,
@@ -55,16 +55,11 @@ export const LEVEL_GROUPS: LevelGroup[] = [
 // 逐关容错加载：坏关卡只进 LEVEL_ERRORS 清单，绝不抛错——模块加载抛错会让整个 bundle 求值失败 → 应用白屏
 export const LEVEL_ERRORS: string[] = []
 export const LEVELS_BY_ID = new Map<string, LevelDef>()
-const LEVEL_SOURCES = new Map<string, string>()
-export function levelSource(id: string): string | undefined {
-  return LEVEL_SOURCES.get(id)
-}
-for (const text of LEVEL_TEXTS) {
+for (const j of LEVEL_JSONS) {
   try {
-    // parseLevelText 已校验，levelFromJson 跳过重复校验（启动路径省一半校验开销）
-    const level = levelFromJson(parseLevelText(text), true)
+    // 直接 import 已含 $schema 等原字段：levelFromJson(validated=true) 跳过重复校验（启动路径省一半校验开销）
+    const level = levelFromJson(j as LevelJson, true)
     LEVELS_BY_ID.set(level.id, level)
-    LEVEL_SOURCES.set(level.id, text)
   } catch (e) {
     LEVEL_ERRORS.push(e instanceof Error ? e.message : String(e))
   }
@@ -74,6 +69,27 @@ for (const text of LEVEL_TEXTS) {
 export const LEVELS: LevelDef[] = LEVEL_GROUPS.flatMap((g) =>
   g.ids.map((id) => LEVELS_BY_ID.get(id)).filter((l): l is LevelDef => l !== undefined),
 )
+
+// 内置关卡 id 集：progress trimInline / cloud 同步据此区分内置（id 键）vs 内联 DIY（hash 键）
+export const BUILTIN_LEVEL_IDS: ReadonlySet<string> = new Set(LEVELS.map((l) => l.id))
+
+// 关卡进度键（统一入口）：内置关卡 = id（任何改动进度都不丢）；内联 DIY = 内容全字段 hash
+//（DIY 同 id 不同内容互不串号；content hash 语义，DIY 本机实验）。
+export function progressKey(lv: LvValue): string | undefined {
+  if (lv === null) return undefined
+  if ('id' in lv) return lv.id
+  try {
+    return fnv1a(JSON.stringify(JSON.parse(lv.json))).toString(36)
+  } catch {
+    return undefined
+  }
+}
+
+// 关卡原文（dev 编辑器回显）：直接 import 后无原文文本，从解析对象重建（丢失源缩进/键序，仅编辑回显用）
+export function levelSource(id: string): string | undefined {
+  const l = LEVELS_BY_ID.get(id)
+  return l ? JSON.stringify(l.json) : undefined
+}
 
 function groupOf(id: string): LevelGroup | undefined {
   return LEVEL_GROUPS.find((g) => g.ids.includes(id))
@@ -112,37 +128,6 @@ export function resolveLevel(lv: LvValue): LevelDef | undefined {
     return undefined
   }
 }
-
-// 关卡内容 hash 的文本口径：JSON.parse → stringify 规范化——空白/缩进等纯格式改动不改变 hash，
-// 键序与数字往返（76 vs 76.0 同值）确定。口径曾为"文件原文"，本次变更使存量通关记录作废一次
-//（旧 hash 成孤儿）；此口径是进度身份，除非随协议升级窗口，不得再改
-function levelHashText(text: string): string {
-  let norm = text
-  try {
-    norm = JSON.stringify(JSON.parse(text))
-  } catch {
-    // 非法 JSON（内联关卡坏载荷）退化为原文口径，仅作条目身份
-  }
-  return fnv1a(norm).toString(36)
-}
-
-// 内置关卡内容 hash 预计算：标题页每渲染每关 2 次、导航/结算再各 1 次——原文不可变，模块加载算一次复用
-const BUILTIN_HASH_BY_ID = new Map<string, string>()
-for (const l of LEVELS) {
-  const text = LEVEL_SOURCES.get(l.id)
-  if (text) BUILTIN_HASH_BY_ID.set(l.id, levelHashText(text))
-}
-
-// 关卡内容 hash（base36）：内置 = 关卡文件原文（预计算）；内联 = URL 里的 JSON 文本本身。
-// 玩家解法记录据此绑定（progress.ts）：关卡改版 hash 变旧解自然失效；内联 DIY 关卡同 id 不同内容互不串号
-export function levelHash(lv: LvValue): string | undefined {
-  if (lv === null) return undefined
-  if ('id' in lv) return BUILTIN_HASH_BY_ID.get(lv.id)
-  return lv.json ? levelHashText(lv.json) : undefined
-}
-
-// 内置关卡 hash 集（progress 据此区分内联 DIY 条目做上限修剪；内置进度永不动）
-export const BUILTIN_LEVEL_HASHES: ReadonlySet<string> = new Set(BUILTIN_HASH_BY_ID.values())
 
 // 内置关卡 1 基序号（非内置/DIY = 0）：标题屏与状态条共用同源编号
 export function levelNo(id: string): number {

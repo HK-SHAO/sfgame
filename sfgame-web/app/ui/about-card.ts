@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { author, description, version } from '../../package.json'
-import { LEVELS, levelHash } from '../game/levels.ts'
+import { LEVELS } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
 import { isToyHost, toyCall, toyNavigateVideo } from '../toy/sdk.ts'
@@ -48,9 +48,7 @@ export class SfAboutCard extends LitElement {
     let done = 0
     let total = 0
     for (const l of LEVELS) {
-      const h = levelHash({ id: l.id })
-      if (!h) continue
-      const b = progress.best(h)
+      const b = progress.best(l.id)
       if (b) {
         done++
         total += b.total

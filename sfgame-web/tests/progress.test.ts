@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { PlayerProgress, type ProgressStorage } from '../app/game/progress.ts'
-import { BUILTIN_LEVEL_HASHES } from '../app/game/levels.ts'
+import { BUILTIN_LEVEL_IDS } from '../app/game/levels.ts'
 
 function memStorage(): { storage: ProgressStorage; raw(): string | null } {
   let raw: string | null = null
@@ -27,7 +27,7 @@ test('只记最佳：新纪录覆盖、非新纪录返回 -1、completed 反映�
   expect(p.record('h1', entry(15, 0, 4))).toBe(-1)
   expect(p.record('h1', entry(10, 2, 5))).toBe(0)
   expect(p.best('h1')?.total).toBe(12)
-  // 不同 hash 互不影响（关卡改版/内联 DIY 不串号）
+  // 不同 key 互不影响（关卡改版/内联 DIY 不串号）
   expect(p.best('h2')).toBeUndefined()
 
   const q = new PlayerProgress(memStorage().storage)
@@ -64,7 +64,7 @@ test('损坏数据容错：非法 JSON/未知版本/非法条目安全回落', (
   expect(new PlayerProgress(bad.storage).best('h1')).toBeUndefined()
 
   const vOld = memStorage()
-  vOld.storage.set(JSON.stringify({ v: 2, levels: {} }))
+  vOld.storage.set(JSON.stringify({ v: 999, levels: {} }))
   expect(new PlayerProgress(vOld.storage).best('h1')).toBeUndefined()
 })
 
@@ -76,10 +76,10 @@ test('负值条目被拒：不为毒化最佳纪录留后门（R3-02 回归守�
   expect(p.record('h1', { time: 1, extra: 0, at: 2 })).toBe(0) // 合法新纪录可写入
 })
 
-test('内联条目修剪：超 50 条按写入时间裁最旧（内置 hash 永不动）', () => {
+test('内联条目修剪：超 50 条按写入时间裁最旧（内置玩法 hash 永不动）', () => {
   const { storage, raw } = memStorage()
   const p = new PlayerProgress(storage)
-  const builtin = [...BUILTIN_LEVEL_HASHES][0]
+  const builtin = [...BUILTIN_LEVEL_IDS][0]
   for (let i = 0; i < 51; i++) p.record(`inline-${i}`, { time: 10 + i, extra: 0, at: 1000 + i })
   p.record(builtin, { time: 1, extra: 0, at: 1 })
   const data = JSON.parse(raw() ?? '{}') as { levels: Record<string, unknown> }

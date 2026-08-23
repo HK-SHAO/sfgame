@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { customElement, property, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
-import { LEVEL_ERRORS, LEVEL_GROUPS, LEVELS, LEVELS_BY_ID, isUnlocked, levelHash, levelNo } from '../game/levels.ts'
+import { LEVEL_ERRORS, LEVEL_GROUPS, LEVELS, LEVELS_BY_ID, isUnlocked, levelNo } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
 import { isToyHost, toyNavigateVideo } from '../toy/sdk.ts'
@@ -150,8 +150,8 @@ export class SfTitleScreen extends LitElement {
     return html`
       <nav class="levels" aria-label="关卡列表">
         ${levels.map((l, i) => {
-          const locked = !this.dev && !isUnlocked(l.id, (id) => progress.completed(levelHash({ id }) ?? '')) && !unlocks.has(l.id)
-          const best = progress.best(levelHash({ id: l.id }) ?? '')
+          const locked = !this.dev && !isUnlocked(l.id, (id) => progress.completed(id)) && !unlocks.has(l.id)
+          const best = progress.best(l.id)
           const grade = best ? bestGrade(best.total) : null
           const no = String(levelNo(l.id)).padStart(2, '0')
           return keyed(l.id, html`

@@ -1,4 +1,4 @@
-import { LEVELS, levelHash } from '../game/levels.ts'
+import { LEVELS } from '../game/levels.ts'
 import { formatTime } from '../game/timer.ts'
 
 // Toy 排行榜榜位设计：平台固定只有 3 个榜位，按「进度 + 两段速通」分配。
@@ -35,14 +35,12 @@ export function scoreToTime(score: number): number {
   return -score / 100
 }
 
-// 逐关最佳总耗时（内置关卡图序，与解锁/导航顺序一致）；缺省 = 未通关
+// 逐关最佳总耗时（内置关卡图序，与解锁/导航顺序一致）；缺省 = 未通关。
+// bestTotal 接收关卡 id（内置进度键 = id，调用方经 progress.best(id) 取）
 export type BestTotals = ReadonlyArray<number | undefined>
 
-export function builtinTotals(bestTotal: (hash: string) => number | undefined): BestTotals {
-  return LEVELS.map((l) => {
-    const h = levelHash({ id: l.id })
-    return h === undefined ? undefined : bestTotal(h)
-  })
+export function builtinTotals(bestTotal: (id: string) => number | undefined): BestTotals {
+  return LEVELS.map((l) => bestTotal(l.id))
 }
 
 // 只上报够格的榜：进度榜有 1 关即报；速通榜对应区段全通才报（半程总和没有竞速意义）

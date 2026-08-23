@@ -2,21 +2,33 @@
 // 全部 fire-and-forget：SDK 缺失/未登录/网络失败经 toyCall 静默落 null，
 // 游戏主流程从不 await 平台（拉档合并发生在首屏渲染前也无感知）。
 
-import { BUILTIN_LEVEL_HASHES } from '../game/levels.ts'
+import { BUILTIN_LEVEL_IDS } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
-import { CLOUD_PROGRESS_KEY, parseCloudProgress, serializeCloudProgress } from './cloud.ts'
+import {
+  CLOUD_PROGRESS_KEY,
+  LEGACY_CLOUD_PROGRESS_KEY,
+  migrateCloudKeys,
+  parseCloudProgress,
+  serializeCloudProgress,
+} from './cloud.ts'
 import { builtinTotals, eligibleScores } from './rank.ts'
 import { isToyHost, toyCall } from './sdk.ts'
 
-// 拉云档并合入本地（只接受改进）
+// 拉云档并合入本地（只接受改进）。读 v2（id 键）与旧 v1（hash 键，迁移到 id）两档，
+// 兼容老玩家升级前的云档速度记录——本地进度迁移保住通关数，云档速度记录经此保留
 export async function pullCloudProgress(): Promise<void> {
   if (!isToyHost()) return
-  const data = await toyCall((t) => t.getCloudStorage([CLOUD_PROGRESS_KEY]))
-  const raw = data?.[CLOUD_PROGRESS_KEY]
-  if (typeof raw !== 'string') return
-  const entries = parseCloudProgress(raw)
-  if (!entries) return
-  progress.merge(entries)
+  const data = await toyCall((t) => t.getCloudStorage([CLOUD_PROGRESS_KEY, LEGACY_CLOUD_PROGRESS_KEY]))
+  const v2 = data?.[CLOUD_PROGRESS_KEY]
+  const v1 = data?.[LEGACY_CLOUD_PROGRESS_KEY]
+  if (typeof v2 === 'string') {
+    const entries = parseCloudProgress(v2)
+    if (entries) progress.merge(entries)
+  }
+  if (typeof v1 === 'string') {
+    const entries = parseCloudProgress(v1)
+    if (entries) progress.merge(migrateCloudKeys(entries))
+  }
 }
 
 // 推本地全量内置进度覆盖云端（upsert）。只在本地发生新纪录后调用，
@@ -25,7 +37,7 @@ export async function pullCloudProgress(): Promise<void> {
 // 不加推前重拉——窗口收窄不根除，榜单成绩经 submitScore 独立留存且下条纪录自愈
 function pushCloudProgress(): void {
   if (!isToyHost()) return
-  const payload = serializeCloudProgress(progress.snapshot(), BUILTIN_LEVEL_HASHES)
+  const payload = serializeCloudProgress(progress.snapshot(), BUILTIN_LEVEL_IDS)
   void toyCall((t) => t.setCloudStorage({ [CLOUD_PROGRESS_KEY]: payload }))
 }
 
@@ -33,7 +45,7 @@ function pushCloudProgress(): void {
 // submitScore 首次会弹平台确认，故只在新纪录时触发，不重复打扰
 export function onNewRecord(): void {
   if (!isToyHost()) return
-  const totals = builtinTotals((h) => progress.best(h)?.total)
+  const totals = builtinTotals((id) => progress.best(id)?.total)
   for (const { board, score } of eligibleScores(totals)) {
     void toyCall((t) => t.submitScore({ board, score }))
   }

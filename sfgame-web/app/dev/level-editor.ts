@@ -199,16 +199,17 @@ export class SfLevelEditor extends LitElement {
     }
   }
 
+  // 编辑回显统一美化（2 空格缩进换行，内置/DIY 同观感）：levelSource 返回紧凑 JSON，这里重建缩进
   private currentText(): string | undefined {
     const lv = urlState.get('lv')
-    if (lv !== null && 'json' in lv) {
-      try {
-        return JSON.stringify(JSON.parse(lv.json), null, 2)
-      } catch {
-        return undefined
-      }
+    if (lv === null) return undefined
+    const src = 'json' in lv ? lv.json : levelSource(lv.id)
+    if (!src) return undefined
+    try {
+      return JSON.stringify(JSON.parse(src), null, 2)
+    } catch {
+      return undefined
     }
-    return lv === null ? undefined : levelSource(lv.id)
   }
 
   private collapse() {

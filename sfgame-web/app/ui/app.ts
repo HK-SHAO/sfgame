@@ -3,7 +3,7 @@ import { customElement, query, state } from 'lit/decorators.js'
 import { keyed } from 'lit/directives/keyed.js'
 import { fb } from '../core/feedback.ts'
 import { bgm } from '../core/bgm.ts'
-import { LEVELS, LEVELS_BY_ID, LEVEL_GROUPS, nextLevel, levelHash } from '../game/levels.ts'
+import { LEVELS, LEVELS_BY_ID, LEVEL_GROUPS, nextLevel, progressKey } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { onNewRecord, pullCloudProgress } from '../toy/sync.ts'
 import { SfGame, type DenyDetail, type UnsupportedDetail } from './sf-game.ts'
@@ -143,7 +143,7 @@ export class SfApp extends LitElement {
     this.screen = s.screen
     if (s.level) {
       this.activeLevel = s.level
-      this.activeLevelHash = levelHash(urlState.get('lv')) ?? ''
+      this.activeLevelHash = progressKey(urlState.get('lv')) ?? ''
     }
     this.initialSources = s.sources
     if (s.screen !== 'game' && this.rate !== 1) {
@@ -302,7 +302,7 @@ export class SfApp extends LitElement {
 
   private recordWin() {
     const lv = urlState.get('lv')
-    const h = levelHash(lv)
+    const h = progressKey(lv)
     if (!h) return
     this.winRank = progress.record(h, {
       time: this.hud.time,

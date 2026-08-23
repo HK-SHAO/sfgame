@@ -7,6 +7,53 @@ const BGM_VOLUME = 0.05
 const RATE_MIN = 0.0625
 const RATE_MAX = 16
 
+// 媒体会话封面（系统媒体栏/Apple 媒体中心可见）：
+// 用 favicon.svg 栅格化为 PNG——Apple 媒体中心不认 SVG artwork，栅格图才稳定显示；
+// 栅格化失败（SVG 跨域/解析）降级用 SVG 原样，仍失败则静默不设封面（绝不破坏播放）。
+// 无 mediaSession 的环境（部分 WebView）直接跳过
+function setMediaSessionMetadata() {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  const media = navigator.mediaSession
+  const base = document.baseURI || location.href
+  const faviconUrl = new URL('./favicon.svg', base).href
+
+  const meta: MediaMetadataInit = {
+    title: '烧风 · 用温度创造风',
+    artist: 'Shaofeng',
+  }
+
+  const finalize = (artwork: MediaImage[] | undefined) => {
+    if (artwork && artwork.length > 0) meta.artwork = artwork
+    try {
+      media.metadata = new MediaMetadata(meta)
+    } catch {
+      // 元数据构造失败不影响播放，静默跳过
+    }
+  }
+
+  try {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = img.width
+        c.height = img.height
+        const ctx = c.getContext('2d')
+        if (!ctx) return finalize(undefined)
+        ctx.drawImage(img, 0, 0)
+        const png = c.toDataURL('image/png')
+        finalize([{ src: png, sizes: `${img.width}x${img.height}`, type: 'image/png' }])
+      } catch {
+        finalize([{ src: faviconUrl, type: 'image/svg+xml' }])
+      }
+    }
+    img.onerror = () => finalize([{ src: faviconUrl, type: 'image/svg+xml' }])
+    img.src = faviconUrl
+  } catch {
+    finalize([{ src: faviconUrl, type: 'image/svg+xml' }])
+  }
+}
+
 class Bgm {
   private el: HTMLAudioElement | null = null
   private failed = false
@@ -24,6 +71,8 @@ class Bgm {
         this.failed = true
         return
       }
+      // 媒体会话封面（系统媒体栏可见），设置失败静默降级不影响播放
+      setMediaSessionMetadata()
       el.loop = true
       el.preload = 'none'
       el.volume = this.muted ? 0 : BGM_VOLUME

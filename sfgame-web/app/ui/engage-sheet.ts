@@ -226,7 +226,7 @@ export class SfEngageSheet extends LitElement {
         border: 1px solid var(--glass-line);
         border-radius: var(--r-md);
         corner-shape: squircle;
-        transition: background 120ms ease-out;
+        transition: transform 100ms ease-out, background 120ms ease-out;
       }
 
       .row.hit {

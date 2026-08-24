@@ -48,7 +48,7 @@ TypeScript · Lit · WebGL · WASM 数值内核（Moonbit）· Vite · Bun
 
 ## MoonBit
 
-数值核心（[`sfgame-web/moon/`](sfgame-web/moon/)，包名 `HK-SHAO/sfengine`）用 **MoonBit**（面向 WASM 的系统语言）编写，编译为单个 WASM 模块：欧拉流体（浮力、MacCormack 平流、GS 投影 + SIMD）、SDF 顶点批、示踪粒子。依赖经 **Mooncakes**（MoonBit 官方包注册中心）管理，仅含标准库 `moonbitlang/core`；`scripts/build-wasm.ts` 在构建时自动产出 `app/wasm/sfengine.wasm`。
+数值核心（[`sfgame-web/moon/`](sfgame-web/moon/)，包名 `HK-SHAO/sfengine`）用 **MoonBit** 编写，编译为单个 WASM 模块：欧拉流体（浮力、MacCormack 平流、GS 投影 + SIMD）、SDF 顶点批、示踪粒子。依赖经 **Mooncakes** 管理，仅含标准库 `moonbitlang/core`；`scripts/build-wasm.ts` 在构建时自动产出 `app/wasm/sfengine.wasm`。
 
 详见 [内核 README](sfgame-web/moon/README.md) 与 [Mooncakes 包页](https://mooncakes.io/docs/HK-SHAO/sfengine)。
 

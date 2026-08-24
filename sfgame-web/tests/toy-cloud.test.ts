@@ -7,7 +7,10 @@ import {
   LEGACY_CLOUD_PROGRESS_KEY,
   migrateCloudKeys,
   parseCloudProgress,
+  parseUnlocks,
   serializeCloudProgress,
+  serializeUnlocks,
+  UNLOCKS_CLOUD_KEY,
 } from '../app/toy/cloud.ts'
 
 const entry = (time: number, extra: number): ScoreEntry => ({ time, extra, total: time + extra, at: 1 })
@@ -66,4 +69,35 @@ test('云档键迁移：已是内置 id 的条目原样保留', () => {
   const firstId = LEVELS[0].id
   const migrated = migrateCloudKeys({ [firstId]: { time: 5, extra: 0 } })
   expect(migrated[firstId]).toEqual({ time: 5, extra: 0 })
+})
+
+// ---- 积分解锁（unlocks）云同步 ----
+
+test('unlocks key 契约钉死', () => {
+  expect(UNLOCKS_CLOUD_KEY).toBe('unlocks-v1')
+  expect(/^[a-zA-Z0-9_-]{1,128}$/.test(UNLOCKS_CLOUD_KEY)).toBe(true)
+})
+
+test('unlocks 序列化：只收内置 id，逗号连接，满载远低于 1KB', () => {
+  const builtin = [...BUILTIN_LEVEL_IDS]
+  const raw = serializeUnlocks([builtin[0], 'inline-diy', builtin[1]], BUILTIN_LEVEL_IDS)
+  expect(raw).toBe(`${builtin[0]},${builtin[1]}`) // DIY 剔除
+  expect(new TextEncoder().encode(raw).length).toBeLessThan(CLOUD_VALUE_MAX)
+  expect(serializeUnlocks([], BUILTIN_LEVEL_IDS)).toBe('')
+})
+
+test('unlocks 往返：序列化 → 反序列化还原内置 id 集', () => {
+  const builtin = [...BUILTIN_LEVEL_IDS]
+  const ids = builtin.slice(0, 3)
+  const parsed = parseUnlocks(serializeUnlocks(ids, BUILTIN_LEVEL_IDS), BUILTIN_LEVEL_IDS)
+  expect(parsed).not.toBeNull()
+  expect([...parsed!]).toEqual(ids)
+  expect(parseUnlocks('', BUILTIN_LEVEL_IDS)).toEqual(new Set())
+})
+
+test('unlocks 容错：非法 id / 非内置 id 整体拒绝落 null', () => {
+  expect(parseUnlocks('BAD-ID', BUILTIN_LEVEL_IDS)).toBeNull() // 大写非法
+  expect(parseUnlocks('inline-diy', BUILTIN_LEVEL_IDS)).toBeNull() // 非内置
+  expect(parseUnlocks('luo-yu,invalid!', BUILTIN_LEVEL_IDS)).toBeNull() // 任一非法整体拒绝
+  expect(parseUnlocks('luo-yu,', BUILTIN_LEVEL_IDS)).toBeNull() // 尾部空项
 })

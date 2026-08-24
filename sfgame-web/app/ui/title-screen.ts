@@ -7,6 +7,7 @@ import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
 import { isToyHost, toyNavigateVideo } from '../toy/sdk.ts'
 import { commitUnlock, unlocks } from '../toy/unlock.ts'
+import { pushUnlocks } from '../toy/sync.ts'
 import type { LevelDef } from '../game/types.ts'
 import { artBg, boxReset, buttonReset, pillLink, reduceMotion } from './shared-styles.ts'
 import { iconChevron, iconGear, iconInfo, iconLock, iconPlay, iconSparkle, iconTrophy } from './icons.ts'
@@ -120,6 +121,7 @@ export class SfTitleScreen extends LitElement {
     const { id, points } = e.detail
     if (commitUnlock(id, points)) {
       fb.uiEnter()
+      pushUnlocks()
       this.engageLevel = null
     }
   }

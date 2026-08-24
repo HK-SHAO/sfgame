@@ -5,7 +5,7 @@ import { fb } from '../core/feedback.ts'
 import { bgm } from '../core/bgm.ts'
 import { LEVELS, LEVELS_BY_ID, LEVEL_GROUPS, nextLevel, progressKey } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
-import { onNewRecord, pullCloudProgress } from '../toy/sync.ts'
+import { onNewRecord, pullCloudProgress, pullUnlocks } from '../toy/sync.ts'
 import { SfGame, type DenyDetail, type UnsupportedDetail } from './sf-game.ts'
 import type { SfHud } from './hud.ts'
 import { DevTools } from '../dev/devtools.ts'
@@ -97,6 +97,7 @@ export class SfApp extends LitElement {
     this.bindUrlState()
     this.bindKeys()
     void pullCloudProgress()
+    void pullUnlocks()
   }
 
   override disconnectedCallback() {

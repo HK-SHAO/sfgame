@@ -61,3 +61,29 @@ export function migrateCloudKeys(
   }
   return out
 }
+
+// 积分解锁云档：只同步内置关卡 id 列表（DIY 属本机实验，无同步意义）。
+// 载荷 = 内置 id 逗号连接（满载 25 关 ~100B，远低于 1KB 上限）；
+// 解锁单调不回退（UnlockStore.tryAdd 一旦 add 永不移除），合并取并集即安全幂等。
+export const UNLOCKS_CLOUD_KEY = 'unlocks-v1'
+
+// 载荷键 = 内置关卡 id（小写/数字/连字符），非法条目任一即整体拒绝（宁可不同步不写坏本地）
+const UNLOCK_ID_RE = /^[a-z0-9-]{1,32}$/
+
+export function serializeUnlocks(ids: Iterable<string>, builtin: ReadonlySet<string>): string {
+  const items: string[] = []
+  for (const id of ids) {
+    if (builtin.has(id)) items.push(id)
+  }
+  return items.join(',')
+}
+
+export function parseUnlocks(raw: string, builtin: ReadonlySet<string>): Set<string> | null {
+  if (raw === '') return new Set()
+  const out = new Set<string>()
+  for (const id of raw.split(',')) {
+    if (!UNLOCK_ID_RE.test(id) || !builtin.has(id)) return null
+    out.add(id)
+  }
+  return out
+}

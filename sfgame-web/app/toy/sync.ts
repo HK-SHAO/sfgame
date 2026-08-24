@@ -4,12 +4,16 @@
 
 import { BUILTIN_LEVEL_IDS } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
+import { commitCloudUnlocks, unlocks } from './unlock.ts'
 import {
   CLOUD_PROGRESS_KEY,
   LEGACY_CLOUD_PROGRESS_KEY,
   migrateCloudKeys,
   parseCloudProgress,
+  parseUnlocks,
   serializeCloudProgress,
+  serializeUnlocks,
+  UNLOCKS_CLOUD_KEY,
 } from './cloud.ts'
 import { builtinTotals, eligibleScores } from './rank.ts'
 import { isToyHost, toyCall } from './sdk.ts'
@@ -50,4 +54,27 @@ export function onNewRecord(): void {
     void toyCall((t) => t.submitScore({ board, score }))
   }
   pushCloudProgress()
+}
+
+// 拉积分解锁云档并入本地（取并集——解锁单调不回退，并集安全幂等）。
+// 并集需落盘本地，否则每次会话重复合并；与 pullCloudProgress 同容错（损坏整体拒绝）
+export async function pullUnlocks(): Promise<void> {
+  if (!isToyHost()) return
+  const data = await toyCall((t) => t.getCloudStorage([UNLOCKS_CLOUD_KEY]))
+  const raw = data?.[UNLOCKS_CLOUD_KEY]
+  if (typeof raw !== 'string') return
+  const ids = parseUnlocks(raw, BUILTIN_LEVEL_IDS)
+  if (!ids) return
+  let changed = false
+  for (const id of ids) {
+    if (unlocks.addFromCloud(id)) changed = true
+  }
+  if (changed) commitCloudUnlocks()
+}
+
+// 推本地全量积分解锁覆盖云端（unlocks 载荷极小，全量覆盖即收敛）
+export function pushUnlocks(): void {
+  if (!isToyHost()) return
+  const payload = serializeUnlocks(unlocks.snapshot(), BUILTIN_LEVEL_IDS)
+  void toyCall((t) => t.setCloudStorage({ [UNLOCKS_CLOUD_KEY]: payload }))
 }

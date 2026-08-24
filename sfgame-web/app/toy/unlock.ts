@@ -44,6 +44,14 @@ export class UnlockStore {
     return true
   }
 
+  // 云档合并专用：纯添加不校验积分（解锁记录单调不回退——玩家在别的设备解锁过，本地不应因
+  // 当前积分不足而拒绝）。已存在返回 false。返回是否实际新增
+  addFromCloud(id: string): boolean {
+    if (this.ids.has(id)) return false
+    this.ids.add(id)
+    return true
+  }
+
   snapshot(): string[] {
     return [...this.ids]
   }
@@ -80,4 +88,9 @@ export function commitUnlock(id: string, engagePoints: number): boolean {
   if (!unlocks.tryAdd(id, engagePoints)) return false
   storage.set(unlocks.serialize())
   return true
+}
+
+// 云档合并落盘：sync.ts 并集合并后调用（本地单调保留云档解锁记录）
+export function commitCloudUnlocks(): void {
+  storage.set(unlocks.serialize())
 }

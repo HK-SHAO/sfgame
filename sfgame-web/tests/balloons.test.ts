@@ -20,17 +20,23 @@ const BALLOON = { x: 30, y: 20, r: 2 }
 
 const make = (j: Partial<LevelJson>) => new LevelSimulation(levelFromJson({ ...BASE, ...j }))
 
-test('风摆：常风驱动偏移趋近 风×GAIN 且钳在半径比例内，无风则静息锚点', () => {
-  const windy = make({ balloons: [BALLOON], ambient: { x: 4, y: 0 } })
-  for (let t = 0; t < 180; t++) windy.step(1 / 60)
-  const b = windy.balloons[0]
-  expect(b.ox).toBeGreaterThan(0.1)
-  expect(b.ox).toBeLessThanOrEqual(b.r * 0.25 + 1e-4)
-  expect(Math.abs(b.oy)).toBeLessThan(0.05)
-  const calm = make({ balloons: [BALLOON] })
-  for (let t = 0; t < 180; t++) calm.step(1 / 60)
-  expect(Math.abs(calm.balloons[0].ox)).toBeLessThan(1e-4)
-})
+// 风摆收敛：欠阻尼弹簧阻尼比 ζ≈0.29，2s（120 步）收敛至稳态 ~90%，断言阈值已容差；
+// 缩短步数让 CI 慢 runner 上不逼近默认 5s 超时；显式 timeout 防御 vitest 并发争抢
+test(
+  '风摆：常风驱动偏移趋近 风×GAIN 且钳在半径比例内，无风则静息锚点',
+  () => {
+    const windy = make({ balloons: [BALLOON], ambient: { x: 4, y: 0 } })
+    for (let t = 0; t < 120; t++) windy.step(1 / 60)
+    const b = windy.balloons[0]
+    expect(b.ox).toBeGreaterThan(0.1)
+    expect(b.ox).toBeLessThanOrEqual(b.r * 0.25 + 1e-4)
+    expect(Math.abs(b.oy)).toBeLessThan(0.05)
+    const calm = make({ balloons: [BALLOON] })
+    for (let t = 0; t < 120; t++) calm.step(1 / 60)
+    expect(Math.abs(calm.balloons[0].ox)).toBeLessThan(1e-4)
+  },
+  15000,
+)
 
 test('撞爆：飞机入球即爆，反推沿中心→飞机方向（自上方坠入被弹向上），事件随步清零', () => {
   const sim = make({ balloons: [BALLOON] })

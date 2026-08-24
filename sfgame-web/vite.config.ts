@@ -23,5 +23,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
+    // CI runner 算力约为本地 1/17，长循环模拟测试需要更宽裕的时限
+    testTimeout: 30000,
   },
 })

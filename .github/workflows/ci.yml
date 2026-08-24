@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web:
+    name: Web check (bun)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Full check (typecheck → build:wasm → test:moon + vitest)
+        run: bun run check
+
+  moon:
+    name: MoonBit check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: moon check (wasm)
+        working-directory: sfgame-web/moon
+        run: moon check --target wasm
+      - name: moon test (wasm)
+        working-directory: sfgame-web/moon
+        run: moon test --target wasm
+      - name: moon fmt --check
+        working-directory: sfgame-web/moon
+        run: moon fmt --check
+      - name: moon info (interface consistency)
+        working-directory: sfgame-web/moon
+        run: |
+          moon info
+          git diff --exit-code -- pkg.generated.mbti

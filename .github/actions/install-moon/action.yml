@@ -1,0 +1,11 @@
+name: Install MoonBit toolchain
+description: Install the MoonBit compiler via the official script and add it to PATH
+
+runs:
+  using: composite
+  steps:
+    - name: Install MoonBit toolchain
+      shell: bash
+      run: |
+        curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+        echo "$HOME/.moon/bin" >> "$GITHUB_PATH"

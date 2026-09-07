@@ -59,3 +59,6 @@ sfgame-web/moon/_build/
 *-export-*.md
 dist.zip
 .local*
+.mooncakes/
+_build/
+_deploy/

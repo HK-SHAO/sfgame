@@ -59,10 +59,10 @@ export async function toyCall<T>(call: (toy: ToySDK.Toy) => Promise<T>): Promise
 
 // navigate 是唯一端内端外都支持的能力（端内原生跳转、端外新开标签），且必须在用户手势内调用。
 // 返回 boolean 供调用方在失败时回落常规链接（toyCall 的 void 成功值为 undefined ≠ null）
-export function toyNavigateVideo(bvid: string): Promise<boolean> {
-  return toyCall((t) => t.navigate({ type: 'video', id: bvid })).then((r) => r !== null)
+export async function toyNavigateVideo(bvid: string): Promise<boolean> {
+  return await toyCall((t) => t.navigate({ type: 'video', id: bvid })).then((r) => r !== null)
 }
 
-export function toyNavigateSpace(uid: string): Promise<boolean> {
-  return toyCall((t) => t.navigate({ type: 'space', id: uid })).then((r) => r !== null)
+export async function toyNavigateSpace(uid: string): Promise<boolean> {
+  return await toyCall((t) => t.navigate({ type: 'space', id: uid })).then((r) => r !== null)
 }

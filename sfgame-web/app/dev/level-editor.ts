@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js'
 import { parseLevelText } from '../game/level-format.ts'
 import { levelSource } from '../game/levels.ts'
 import { urlState } from '../game/state.ts'
+import { isToyHost } from '../toy/sdk.ts'
 import { iconAlert, iconChevron } from '../ui/icons.ts'
 import { boxReset, buttonReset } from '../ui/shared-styles.ts'
 
@@ -26,6 +27,16 @@ export class SfLevelEditor extends LitElement {
     textarea {
       font-family: inherit;
       color: inherit;
+    }
+
+    .note {
+      margin: 0;
+      padding: var(--sp-1) var(--sp-2);
+      font-size: 0.6875rem;
+      line-height: 1.5;
+      opacity: 0.6;
+      -webkit-user-select: none;
+      user-select: none;
     }
 
     .toggle {
@@ -166,6 +177,7 @@ export class SfLevelEditor extends LitElement {
   ]
 
   protected override render() {
+    if (isToyHost()) return html`<p class="note">哔哩哔哩 Toy 版本暂不提供关卡编辑，您可前往: https://sf.game.shao.fun/</p>`
     return html`
       <button class="toggle" @click=${this.toggle} aria-expanded=${this.expanded}>
         ${iconChevron}

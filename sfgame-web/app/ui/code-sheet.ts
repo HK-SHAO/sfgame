@@ -60,6 +60,7 @@ export class SfCodeSheet extends LitElement {
   }
 
   protected override render() {
+    const toy = isToyHost()
     return html`
       <div class="scrim" @click=${this.close}>
         <div
@@ -70,16 +71,20 @@ export class SfCodeSheet extends LitElement {
           @click=${(e: Event) => e.stopPropagation()}
         >
           <h2>关卡码</h2>
-          <p class="tip">复制分享给他人；修改后应用，还原关卡状态。</p>
-          <input
-            type="text"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            aria-label="关卡码文本"
-            .value=${this.value}
-            @input=${this.onInput}
-          />${this.qr
+          <p class="tip">
+            ${toy ? '长按复制或扫码，把当前摆法分享给他人' : '复制分享给他人；修改后应用，还原关卡状态。'}
+          </p>
+          ${toy
+            ? html`<p class="code">${this.value}</p>`
+            : html`<input
+                type="text"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                aria-label="关卡码文本"
+                .value=${this.value}
+                @input=${this.onInput}
+              />`}${this.qr
             ? html`
                 <div class="qr">
                   <img src=${this.qr} alt="二维码：扫码在手机打开当前摆法" width="256" height="256" />
@@ -89,8 +94,8 @@ export class SfCodeSheet extends LitElement {
             : nothing}
           ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
           <div class="actions">
-            <button class="ghost" @click=${this.close}>关闭</button>
-            <button class="primary" @click=${this.apply}>应用</button>
+            <button class=${toy ? 'primary' : 'ghost'} @click=${this.close}>关闭</button>
+            ${toy ? nothing : html`<button class="primary" @click=${this.apply}>应用</button>`}
           </div>
         </div>
       </div>
@@ -165,6 +170,25 @@ export class SfCodeSheet extends LitElement {
       input:focus {
         outline: 2px solid rgba(255, 90, 60, 0.5);
         outline-offset: -1px;
+      }
+
+      .code {
+        margin: 0;
+        padding: var(--sp-2-5) var(--sp-3);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: max(1rem, 16px);
+        line-height: 1.6;
+        text-align: left;
+        word-break: break-all;
+        max-height: 8rem;
+        overflow: auto;
+        color: var(--ink);
+        background: rgba(255, 253, 248, 0.7);
+        border: 1px solid var(--glass-line);
+        border-radius: var(--r-md);
+        corner-shape: squircle;
+        -webkit-user-select: all;
+        user-select: all;
       }
 
       .qr {

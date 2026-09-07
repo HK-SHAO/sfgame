@@ -82,6 +82,7 @@ description: 本项目（Lit 3 + WebGL + WASM·Moonbit 数值内核 + vite/bun �
 - gtag/js 加载 200 却零条 collect（GA 上报静默全断）→ I14（snippet 别做 JS 延迟注入，老实放 head 内联）
 - 新增 @types 包后 `-p tsconfig.app.json` 过但 `tsc -b` 报找不到类型 → I15（node config 覆盖 types，两处都得加）
 - worker 打包丢失（运行期指向未编译 .ts）→ I16（new Worker( 与 new URL( 必须内联字面，抽变量断 Vite 检测）
+- Toy 宿主内出现输入框/关卡码可编辑/关卡 JSON textarea（平台合规风险）→ I17（宿主内一律只读，编辑器不挂载）
 
 ## A. Lit + Shadow DOM
 
@@ -630,3 +631,9 @@ iPhone 上 `performance.now()` 分辨率 ~1ms：p95 出现整齐的 1.000ms 是�
 **症状**：构建不报错，运行期 worker 加载指向未编译的 .ts 源码（或直接 404）。
 **根因**：Vite 对 `new Worker(new URL('…', import.meta.url), …)` 是静态语法模式检测（含 options 可选参数形式）；把 `new URL(…)` 抽成变量再传入即打断检测，worker 不进打包流水线，且 dev 下表面正常（dev 直接服务源码）——只有 build 产物会坏。
 **修法**：`new Worker(` 与 `new URL(` 恒保持内联字面形态；若同处存在多处构造（如回落分支）每处都内联。验证 = build 后 dist/assets 存在 worker 独立 chunk 且主 chunk 引用其 hash 文件名。
+
+### I17 Toy 宿主内出现文本输入框 = 合规风险（2026-09 定案）
+**症状**：Toy 平台审核/合规要求——包内任何可输入文本的地方（input/textarea/contenteditable）都要过内容审查，宿主内出现即可能被卡。
+**根因**：本项目有两处自由文本输入，都是开发者/玩家侧工具，却被同一份包带进 Toy：`ui/code-sheet.ts`（关卡码输入框 +「应用」）、`dev/level-editor.ts`（关卡 JSON textarea，dev 面板里挂）。Toy 是唯一发布面，包内残留 = 审核面残留。
+**修法**：判定统一走 `isToyHost()`（`app/toy/sdk.ts`，`?toy` 后门同判定，本地可验）——关卡码面板在宿主内渲染为只读文本（`user-select: all` 长按复制）+ 二维码分享，不渲染输入框与「应用」按钮；关卡编辑器在宿主内整块退化为一行「Toy 版本暂不提供关卡编辑」（保留位置说明，比凭空消失清楚）。非宿主部署（独立站点/dev）保持原样。
+**信号**：新增任何 UI 前先问「宿主内会渲染出输入框吗」；分支写进组件 render（`isToyHost()` 早退）而不是散在调用方，免得漏掉某条挂载路径。自查：宿主模式下 grep 渲染树的 `input`/`textarea`。

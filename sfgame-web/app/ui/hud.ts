@@ -1,8 +1,10 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import type { HudState, LevelDef } from '../game/types.ts'
 import type { SourceKind } from '../sim/types.ts'
 import { fb } from '../core/feedback.ts'
+import { formatTime } from '../game/timer.ts'
 import { levelNo } from '../game/levels.ts'
 import { base } from './shared-styles.ts'
 import { glass } from './glass.ts'
@@ -26,23 +28,65 @@ import {
 import './help-sheet.ts'
 
 const KINDS = [
-  { kind: 'hot', name: '热源', icon: iconFlame },
-  { kind: 'cold', name: '冷源', icon: iconSnow },
+  {
+    kind: 'hot',
+    get name() {
+      return t.hot
+    },
+    icon: iconFlame,
+  },
+  {
+    kind: 'cold',
+    get name() {
+      return t.cold
+    },
+    icon: iconSnow,
+  },
 ] as const
 
 const count = (n: number) => (n === Infinity ? '∞' : String(n))
+
+@customElement('sf-flight-time')
+class SfFlightTime extends LitElement {
+  @property({ type: Number }) seconds = 0
+  @property({ attribute: false }) par?: number
+
+  protected override createRenderRoot() {
+    return this
+  }
+
+  protected override render() {
+    return html`<p class="time ${this.par !== undefined && this.seconds > this.par ? 'late' : ''}" title=${t.totalTime}>
+      ${iconStar}<b>${formatTime(this.seconds)}</b>${this.par ? html`<small>/ ${formatTime(this.par)}</small>` : nothing}
+    </p>`
+  }
+}
 
 @customElement('sf-hud')
 export class SfHud extends LitElement {
   @property({ attribute: false }) hud!: HudState
   @property({ attribute: false }) level!: LevelDef
   @property({ attribute: false }) kind: SourceKind = 'hot'
-  @property({ type: Number }) time = 0
+  @query('sf-flight-time', true) private clock?: SfFlightTime
+  private elapsed = 0
+
+  set time(value: number) {
+    this.elapsed = value
+    if (this.clock) this.clock.seconds = value
+  }
+
   @property({ type: Boolean }) muted = false
   @property({ type: Number }) rate = 1
-  @state() private menu = false
+  @property({ type: Boolean, reflect: true }) menu = false
   @state() private help = false
   @query('.dock') private dock?: HTMLElement
+
+  protected override willUpdate() {
+    if (this.hud.phase === 'won') {
+      this.menu = false
+      this.help = false
+    }
+  }
 
   private send(type: string) {
     this.menu = false
@@ -53,6 +97,13 @@ export class SfHud extends LitElement {
     if (kind === this.kind) return
     fb.uiClick()
     this.dispatchEvent(new CustomEvent<SourceKind>('kind', { detail: kind }))
+  }
+
+  closeMenu(): boolean {
+    if (!this.menu) return false
+    this.toggleMenu()
+    this.renderRoot.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus({ preventScroll: true })
+    return true
   }
 
   private toggleMenu = () => {
@@ -68,6 +119,7 @@ export class SfHud extends LitElement {
 
   deny(kind: SourceKind) {
     const el = this.dock?.querySelector<HTMLElement>(`.${kind}`)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     el?.animate(
       {
         transform: [
@@ -89,27 +141,38 @@ export class SfHud extends LitElement {
     return html`
       <header>
         <div ${glass('float')} class="bar where">
-          <button @click=${() => this.send('back')}>${iconHome}<span>主页</span></button>
-          <p>${no > 0 ? html`<small>第 ${no} 关</small>` : nothing}<b>${level.name}</b></p>
+          <button aria-label=${t.home} @click=${() => this.send('back')}>${iconHome}<span>${t.home}</span></button>
+          <p>${no > 0 ? html`<small>${t.level(no)}</small>` : nothing}<b>${level.name}</b></p>
         </div>
         ${this.renderScore()}
         <div ${glass('float')} class="bar tools">
-          <button @click=${() => this.send('speed')} aria-label="速度 ${this.rate} 倍">
-            <b class="rate">${iconFast}${this.rate}×</b><span>速度</span>
+          <button @click=${() => this.send('speed')} aria-label=${t.rate(this.rate)}>
+            <b class="rate">${iconFast}${this.rate}×</b><span>${t.speed}</span>
           </button>
-          <button class="pause" @click=${() => this.send('pause')} aria-pressed=${hud.paused}>
-            ${hud.paused ? iconPlay : iconPause}<span>${hud.paused ? '继续' : '暂停'}</span>
+          <button
+            aria-label=${hud.paused ? t.resume : t.pause}
+            class="pause"
+            @click=${() => this.send('pause')}
+            aria-pressed=${hud.paused}
+          >
+            ${hud.paused ? iconPlay : iconPause}<span>${hud.paused ? t.resume : t.pause}</span>
           </button>
-          <button @click=${() => this.send('restart')} aria-label="重新飞">${iconReset}<span>重飞</span></button>
-          <button @click=${this.toggleMenu} aria-expanded=${this.menu} aria-haspopup="menu" aria-label="更多">
-            ${iconMore}<span>更多</span>
+          <button @click=${() => this.send('restart')} aria-label=${t.restart}>
+            ${iconReset}<span>${t.retry}</span>
+          </button>
+          <button @click=${this.toggleMenu} aria-expanded=${this.menu} aria-haspopup="menu" aria-label=${t.more}>
+            ${iconMore}<span>${t.more}</span>
           </button>
         </div>
       </header>
-      ${this.renderMenu()} ${this.renderDock()}
+      ${this.renderDock()} ${this.renderMenu()}
       ${
         this.help
-          ? html`<sf-help-sheet .cold=${level.budget.cold > 0} @close=${() => (this.help = false)}></sf-help-sheet>`
+          ? html`<sf-help-sheet
+              .hot=${hud.hotLeft === Infinity || level.budget.hot > 0}
+              .cold=${hud.coldLeft === Infinity || level.budget.cold > 0}
+              @close=${() => (this.help = false)}
+            ></sf-help-sheet>`
           : nothing
       }
     `
@@ -117,16 +180,16 @@ export class SfHud extends LitElement {
 
   private renderScore() {
     const { par, feathers } = this.level
-    const late = par !== undefined && this.time > par
     const all = this.hud.feathers >= feathers.length
     return html`
       <div ${glass('float')} class="bar score">
-        <p class="time ${late ? 'late' : ''}" title="总用时 = 飞行时间 + 罚时">
-          ${iconStar}<b>${this.time.toFixed(1)}</b>${par ? html`<small>/ ${par} 秒</small>` : html`<small>秒</small>`}
-        </p>
+        <sf-flight-time .par=${par} .seconds=${this.elapsed}></sf-flight-time>
         ${
           feathers.length > 0
-            ? html`<p class="feathers ${all ? 'all' : ''}" aria-label="光羽 ${this.hud.feathers} / ${feathers.length}">
+            ? html`<p
+                class="feathers ${all ? 'all' : ''}"
+                aria-label="${t.feathers} ${this.hud.feathers} / ${feathers.length}"
+              >
                 ${iconFeather}<b>${this.hud.feathers}</b><small>/ ${feathers.length}</small>
               </p>`
             : nothing
@@ -139,13 +202,13 @@ export class SfHud extends LitElement {
     return html`
       <div class="away" ?hidden=${!this.menu} @click=${this.toggleMenu}></div>
       <div ${glass('panel')} class="menu" role="menu" ?inert=${!this.menu}>
-        <button role="menuitem" @click=${this.openHelp}>${iconHelp}怎么玩</button>
+        <button role="menuitem" @click=${this.openHelp}>${iconHelp}${t.howTo}</button>
         <button role="menuitem" @click=${() => this.dispatchEvent(new Event('sound'))}>
-          ${this.muted ? iconSoundOff : iconSoundOn}声音：${this.muted ? '关' : '开'}
+          ${this.muted ? iconSoundOn : iconSoundOff}${this.muted ? t.unmute : t.mute}
         </button>
-        <button role="menuitem" @click=${() => this.send('share')}>${iconShare}分享我的摆法</button>
+        <button role="menuitem" @click=${() => this.send('share')}>${iconShare}${t.shareLayout}</button>
         <button role="menuitem" @click=${() => this.send('fullreset')} ?disabled=${this.hud.sources === 0}>
-          ${iconTrash}清空热源冷源
+          ${iconTrash}${t.clear}
         </button>
       </div>
     `
@@ -153,7 +216,7 @@ export class SfHud extends LitElement {
 
   private renderDock() {
     const { budget } = this.level
-    const kinds = KINDS.filter((k) => budget[k.kind] > 0)
+    const kinds = KINDS.filter((k) => budget[k.kind] > 0 || this.hud.hotLeft === Infinity)
     if (kinds.length === 0) return nothing
     const left = { hot: this.hud.hotLeft, cold: this.hud.coldLeft }
     const at = Math.max(
@@ -165,7 +228,7 @@ export class SfHud extends LitElement {
         ${glass('float')}
         class="dock is-${kinds[at].kind}"
         role="radiogroup"
-        aria-label="选择要放的东西"
+        aria-label=${t.choose}
         style=${`--at: ${at}; --n: ${kinds.length}`}
       >
         <i ${glass('thumb')} class="thumb"></i>
@@ -175,7 +238,7 @@ export class SfHud extends LitElement {
               class="${k.kind} ${left[k.kind] === 0 ? 'empty' : ''}"
               role="radio"
               aria-checked=${i === at}
-              aria-label="${k.name}，还剩 ${count(left[k.kind])} 个"
+              aria-label=${t.left(k.name, count(left[k.kind]))}
               @click=${() => this.pick(k.kind)}
             >
               ${k.icon}<span>${k.name}</span><b>${count(left[k.kind])}</b>
@@ -216,6 +279,15 @@ export class SfHud extends LitElement {
         pointer-events: none !important;
       }
 
+      sf-dev-panel {
+        opacity: calc(var(--ui) * var(--glass));
+        transition: --glass 280ms var(--ease);
+      }
+
+      :host([menu]) sf-dev-panel {
+        --glass: 0;
+      }
+
       .bar,
       .dock,
       .menu,
@@ -227,19 +299,21 @@ export class SfHud extends LitElement {
         display: grid;
         grid-template-columns: 1fr auto 1fr;
         align-items: start;
-        gap: var(--s2);
+        gap: var(--s3);
         padding: calc(var(--s3) + var(--safe-t)) calc(var(--s3) + var(--safe-r)) 0 calc(var(--s3) + var(--safe-l));
       }
 
       .bar {
         display: flex;
         align-items: center;
-        min-height: 3.5rem;
+        min-height: var(--hud-height);
         padding: 0 var(--s1);
         border-radius: 1.75rem;
       }
 
       .where {
+        min-width: 0;
+        max-width: 100%;
         justify-self: start;
       }
 
@@ -253,7 +327,7 @@ export class SfHud extends LitElement {
         justify-items: center;
         gap: 0.125rem;
         min-width: 3.375rem;
-        min-height: 3.5rem;
+        min-height: var(--hud-height);
         border-radius: 1.5rem;
         transition: opacity 260ms var(--ease);
       }
@@ -283,6 +357,7 @@ export class SfHud extends LitElement {
       }
 
       .where p {
+        min-width: 0;
         display: flex;
         flex-direction: column;
         padding: 0 1rem 0 0.375rem;
@@ -291,6 +366,8 @@ export class SfHud extends LitElement {
       }
 
       .where p b {
+        overflow: hidden;
+        text-overflow: ellipsis;
         font: 700 1.25rem / 1.15 var(--font-title);
       }
 
@@ -318,8 +395,12 @@ export class SfHud extends LitElement {
       }
 
       .time b {
-        min-width: 2.75rem;
+        min-width: 3.8em;
         text-align: right;
+      }
+
+      :host(:lang(en)) .time b {
+        min-width: 3.1em;
       }
 
       .score small {
@@ -344,13 +425,18 @@ export class SfHud extends LitElement {
       }
 
       .away {
+        z-index: 2;
         position: absolute;
         inset: 0;
       }
 
       .menu {
+        z-index: 3;
         position: absolute;
-        top: calc(4.75rem + var(--safe-t));
+        top: var(--hud-clearance);
+        max-height: calc(100% - var(--hud-clearance) - var(--safe-b) - 6rem);
+        overflow-y: auto;
+        scrollbar-width: thin;
         right: calc(var(--s3) + var(--safe-r));
         display: grid;
         min-width: 13.5rem;
@@ -395,8 +481,8 @@ export class SfHud extends LitElement {
       .dock {
         --accent: var(--hot);
         position: absolute;
-        left: 50%;
-        bottom: calc(var(--s4) + var(--safe-b));
+        left: calc((100% + var(--safe-l) - var(--safe-r)) / 2);
+        bottom: calc(var(--edge) + var(--safe-b));
         display: grid;
         grid-template-columns: repeat(var(--n), minmax(9.5rem, 1fr));
         padding: 0.3125rem;
@@ -453,26 +539,47 @@ export class SfHud extends LitElement {
       @media (max-height: 460px) {
         .bar button {
           min-width: 3rem;
-          min-height: 3rem;
         }
 
         .bar {
-          min-height: 3rem;
           border-radius: 1.5rem;
         }
 
         .bar button span {
-          display: none;
+          font-size: 0.6875rem;
         }
 
         .menu {
-          top: calc(4.25rem + var(--safe-t));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          width: min(28rem, 100% - 2 * var(--s3) - var(--safe-l) - var(--safe-r));
+          column-gap: var(--s2);
+        }
+
+        .menu button {
+          font-size: var(--t-sm);
+          gap: var(--s2);
         }
       }
 
-      @media (max-width: 620px) {
+      @media (max-width: 360px) {
+        .bar button {
+          min-width: var(--tap);
+        }
+        .where p {
+          padding-right: var(--s2);
+        }
+
+        .score {
+          gap: var(--s2);
+          padding-inline: var(--s3);
+        }
+        .where p b {
+          font-size: var(--t-md);
+        }
+      }
+      @media (max-width: 700px) {
         header {
-          grid-template-columns: auto 1fr;
+          grid-template-columns: minmax(0, 1fr) auto;
         }
 
         .score {
@@ -483,7 +590,6 @@ export class SfHud extends LitElement {
         }
 
         .menu {
-          top: calc(8.25rem + var(--safe-t));
           transform-origin: calc(100% - 2rem) -4.5rem;
         }
       }

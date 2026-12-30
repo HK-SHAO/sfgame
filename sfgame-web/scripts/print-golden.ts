@@ -5,21 +5,21 @@ import { initEngine } from '../app/wasm/engine.ts'
 
 const boot = initEngine(readFileSync(new URL('../app/wasm/sfengine.wasm', import.meta.url)))
 if (!boot.ok) {
-  console.error(`wasm 加载失败：${boot.error}——先 node scripts/build-wasm.ts`)
+  console.error(`WASM load failed — ${boot.error} — run node scripts/build-wasm.ts`)
   process.exit(1)
 }
 
-console.log('===== 流体 golden =====')
+console.log('===== Fluid golden =====')
 for (const [name, sc] of FLUID_SCENARIOS) {
   const got = runFluidGolden(sc)
   const same = JSON.stringify(got) === JSON.stringify(sc.golden)
-  console.log(`${same ? '✓' : '✗ 漂移'} ${name}`)
+  console.log(`${same ? '✓' : '✗ drift'} ${name}`)
   for (const k of ['u', 'v', 't', 'fx', 'probes'] as const) {
     console.log(`  ${k}: got=${got[k]}  want=${sc.golden[k]}${got[k] === sc.golden[k] ? '' : '  ←'}`)
   }
 }
 
-console.log('\n===== 示踪 golden =====')
+console.log('\n===== Tracer golden =====')
 {
   const got = runTracerGolden()
   const flat: Record<string, string> = {
@@ -52,6 +52,6 @@ console.log('\n===== 示踪 golden =====')
   }
   for (const k of Object.keys(want)) {
     const same = flat[k] === want[k]
-    console.log(`${same ? '✓' : '✗ 漂移'} ${k}: got=${flat[k]} want=${want[k]}`)
+    console.log(`${same ? '✓' : '✗ drift'} ${k}: got=${flat[k]} want=${want[k]}`)
   }
 }

@@ -1,6 +1,12 @@
 // 流式播放，整曲不解码进内存；起停与变速一律渐变
-import bgmUrl from '../../assets/bgm-main.ogg?url'
+import { locale } from './locale.ts'
 import { Glide } from './motion.ts'
+
+const bgmUrl = import.meta.glob<string>('../../assets/bgm-main.ogg', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})['../../assets/bgm-main.ogg']
 
 const BGM_VOLUME = 0.05
 // HTMLMediaElement.playbackRate 的支持范围
@@ -13,7 +19,7 @@ function describe() {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: '烧风 · 用温度创造风',
+      title: locale === 'en' ? 'Shaofeng · Shape the wind' : '烧风 · 用温度创造风',
       artist: 'Shaofeng',
       artwork: [{ src: './icon.png', sizes: '512x512', type: 'image/png' }],
     })
@@ -32,6 +38,7 @@ class Bgm {
 
   // 幂等：在用户手势里反复调用，直到浏览器放行
   start() {
+    if (!bgmUrl) return
     if (!this.el && !this.failed) {
       try {
         this.el = new Audio(bgmUrl)
@@ -54,6 +61,10 @@ class Bgm {
       })
     }
     this.drive()
+  }
+
+  updateMetadata() {
+    if (this.el && bgmUrl) describe()
   }
 
   setPaused(p: boolean) {

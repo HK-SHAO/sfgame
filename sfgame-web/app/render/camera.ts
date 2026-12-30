@@ -18,7 +18,8 @@ export class Camera {
   private w = 1
   private h = 1
   private framing: Framing = { target: new Vector3(38, -28, 0), distance: 150 }
-  private at = { x: new Glide(), y: new Glide(), distance: new Glide(150), pitch: new Glide(PITCH), yaw: new Glide() }
+  // 运镜只保存相对取景框的偏移和倍率，转屏后首帧即按新画幅投影，避免落点继续漂移。
+  private at = { x: new Glide(), y: new Glide(), scale: new Glide(1), pitch: new Glide(PITCH), yaw: new Glide() }
   private lookTo = { x: 0, y: 0 }
   private inset = new Glide()
   private insetTo = 0
@@ -53,11 +54,10 @@ export class Camera {
     this.arriving = true
     this.frame(world)
     const back = home || this.calm ? 0 : 1
-    const { target, distance } = this.framing
     this.inset.jump(this.insetTo)
-    this.at.x.jump(target.x)
-    this.at.y.jump(target.y)
-    this.at.distance.jump(distance * (1 + 0.16 * back))
+    this.at.x.jump(0)
+    this.at.y.jump(0)
+    this.at.scale.jump(1 + 0.16 * back)
     this.at.pitch.jump(PITCH + 0.07 * back)
     this.at.yaw.jump(-0.16 * back)
   }
@@ -78,9 +78,9 @@ export class Camera {
     if (this.arriving && this.at.yaw.settled(0, 1e-3)) this.arriving = false
     const lx = this.look.x.step(this.lookTo.x, dt, 6)
     const ly = this.look.y.step(this.lookTo.y, dt, 6)
-    const x = this.at.x.step(target.x + (shot.subject.x - target.x) * 0.42 * close, dt, omega)
-    const y = this.at.y.step(target.y + (shot.subject.y - target.y) * 0.42 * close, dt, omega)
-    const far = this.at.distance.step(distance * (shot.home ? 0.9 : 1 - 0.22 * close), dt, omega)
+    const x = target.x + this.at.x.step((shot.subject.x - target.x) * 0.42 * close, dt, omega)
+    const y = target.y + this.at.y.step((shot.subject.y - target.y) * 0.42 * close, dt, omega)
+    const far = distance * this.at.scale.step(shot.home ? 0.9 : 1 - 0.22 * close, dt, omega)
     const sway = this.sway.step(live * (shot.home ? 1 : 0.05 + 0.3 * close), dt, 2.4)
     const pitch = this.at.pitch.step(PITCH + (shot.home ? 0.02 : 0), dt, omega)
     const yaw = this.at.yaw.step(0, dt, omega)

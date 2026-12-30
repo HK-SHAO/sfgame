@@ -15,11 +15,13 @@ import {
   NormalBlending,
   PlaneGeometry,
   RGBAFormat,
+  RGBAIntegerFormat,
+  UnsignedShortType,
   ShaderMaterial,
   Vector2,
 } from 'three'
 import { AIR_GLSL, COLD, HOT, air } from './air.ts'
-import { TRACER_COUNT, TRACER_TEX_W } from '../worker/protocol.ts'
+import { TRACER_COUNT, TRACER_TEX_W, TRACER_SCALE, TRACER_BIAS } from '../worker/protocol.ts'
 import { fadeRetention, PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS } from '../sim/trail.ts'
 import { FLUID_MARGIN } from '../sim/terrain.ts'
 
@@ -34,7 +36,11 @@ const floatTexture = (w: number, h: number) => {
 // 每行一条折线：顶点着色器在 texel 间做 Catmull-Rom 求值并展开成带，CPU 零曲线计算
 const RIBBON_VERTEX = /* glsl */ `
 ${AIR_GLSL}
+#ifdef TRACER_LINES
+uniform highp usampler2D uLines;
+#else
 uniform highp sampler2D uLines;
+#endif
 uniform vec2 uWidth;
 uniform float uSpreadZ;
 attribute float aRow;
@@ -42,7 +48,17 @@ varying float vAlpha;
 varying float vSide;
 varying float vAlong;
 varying vec2 vAt;
-vec4 knot(int row, int k, int n) { return texelFetch(uLines, ivec2(clamp(k, 0, n - 1) + 1, row), 0); }
+vec4 knot(int row, int k, int n) {
+  ivec2 at = ivec2(clamp(k, 0, n - 1) + 1, row);
+#ifdef TRACER_LINES
+  uvec4 data = texelFetch(uLines, at, 0);
+  uvec2 high = uvec2(data.w & 255u, data.w >> 8u);
+  vec2 xy = (vec2(data.xy | (high << 16u)) - ${TRACER_BIAS.toFixed(1)}) / ${TRACER_SCALE.toFixed(1)};
+  return vec4(xy, float(data.z) / 65535.0, 0.0);
+#else
+  return texelFetch(uLines, at, 0);
+#endif
+}
 void main() {
   int row = int(aRow);
   int n = int(texelFetch(uLines, ivec2(0, row), 0).r);
@@ -82,7 +98,15 @@ function ribbons(rows: number, segments: number): InstancedBufferGeometry {
 
 export class Wind {
   readonly group = new Group()
-  private lines = floatTexture(TRACER_TEX_W, TRACER_COUNT)
+  private lines = new DataTexture(
+    new Uint16Array(TRACER_TEX_W * TRACER_COUNT * 4),
+    TRACER_TEX_W,
+    TRACER_COUNT,
+    RGBAIntegerFormat,
+    UnsignedShortType,
+  )
+  private oldTrail!: Mesh
+  private lastTime = -1
   private trail = floatTexture(PLANE_TRAIL_MAX_POINTS + 3, 1)
   private uWind = { value: new Color(0xffffff) }
   private uTrail = { value: new Color(0xffffff) }
@@ -119,8 +143,8 @@ export class Wind {
     for (const [tex, fade] of [
       [this.trail, { value: 1 }],
       [this.old, this.uFade],
-    ] as const)
-      this.add(
+    ] as const) {
+      const mesh = this.add(
         tg,
         tex,
         this.uTrail,
@@ -133,6 +157,8 @@ export class Wind {
   gl_FragColor = vec4(mix(uTint, vec3(1.0), core * 0.7) * (1.0 + core * 0.5), vAlpha * uFade * (edge * 0.42 + core * 0.3));`,
         fade,
       )
+      if (tex === this.old) this.oldTrail = mesh
+    }
   }
 
   private add(
@@ -151,6 +177,7 @@ export class Wind {
         transparent: true,
         depthWrite: false,
         side: DoubleSide,
+        defines: tex === this.lines ? { TRACER_LINES: 1 } : {},
         uniforms: {
           ...air,
           uLines: { value: tex },
@@ -174,6 +201,7 @@ void main() {${body}
     m.frustumCulled = false
     m.renderOrder = order
     this.group.add(m)
+    return m
   }
 
   // 冷热气团：噪声沿当地速度平流（双相位交叠消除拉伸），热如焰流、冷如寒雾
@@ -219,10 +247,11 @@ void main() {
     ;(this.trail.image.data as Float32Array)[0] = 0
     this.trail.needsUpdate = true
     this.uFade.value = 0
+    this.lastTime = -1
   }
 
-  setTracers(data: Float32Array): Float32Array {
-    const old = this.lines.image.data as Float32Array
+  setTracers(data: Uint16Array): Uint16Array {
+    const old = this.lines.image.data as Uint16Array
     this.lines.image.data = data as never
     this.lines.needsUpdate = true
     return old
@@ -230,6 +259,8 @@ void main() {
 
   // 尾迹末点恒接在机身上；时刻晚于当前显示的采样先不画
   setTrail(points: Float32Array, time: number, head: { x: number; y: number }) {
+    if (time === this.lastTime) return
+    this.lastTime = time
     const d = this.trail.image.data as Float32Array
     let n = 0
     for (let i = 0; i < points.length && points[i + 2] < time; i += 3) {
@@ -238,7 +269,12 @@ void main() {
       d[o + 1] = points[i + 1]
       d[o + 2] = fadeRetention(time, points[i + 2], PLANE_TRAIL_FADE)
     }
-    if (n > 0) d.set([head.x, head.y, 1], ++n * 4)
+    if (n > 0) {
+      const o = ++n * 4
+      d[o] = head.x
+      d[o + 1] = head.y
+      d[o + 2] = 1
+    }
     d[0] = n
     this.trail.needsUpdate = true
   }
@@ -253,5 +289,6 @@ void main() {
   step(dt: number) {
     this.uFade.value *= Math.exp(-dt * 3.2)
     if (this.uFade.value < 0.01) this.uFade.value = 0
+    this.oldTrail.visible = this.uFade.value > 0
   }
 }

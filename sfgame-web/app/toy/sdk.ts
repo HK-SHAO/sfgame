@@ -21,17 +21,19 @@ let loadPromise: Promise<ToySDK.Toy | null> | null = null
 
 export function toySdk(): Promise<ToySDK.Toy | null> {
   if (!isToyHost()) return Promise.resolve(null)
-  loadPromise ??= loadSdk()
+  if (window.toy) return Promise.resolve(window.toy)
+  loadPromise ??= loadSdk().catch(() => null)
   return loadPromise
 }
 
 function loadSdk(): Promise<ToySDK.Toy | null> {
-  if (window.toy) return Promise.resolve(window.toy)
   return new Promise((resolve) => {
     let settled = false
+    let timer = 0
     const finish = (v: ToySDK.Toy | null) => {
       if (!settled) {
         settled = true
+        clearTimeout(timer)
         resolve(v)
       }
     }
@@ -40,24 +42,41 @@ function loadSdk(): Promise<ToySDK.Toy | null> {
     el.async = true
     el.onload = () => finish(window.toy ?? null)
     el.onerror = () => finish(null)
+    timer = window.setTimeout(() => finish(window.toy ?? null), LOAD_TIMEOUT_MS)
     document.head.appendChild(el)
-    window.setTimeout(() => finish(window.toy ?? null), LOAD_TIMEOUT_MS)
   })
 }
 
-export async function toyCall<T>(call: (toy: ToySDK.Toy) => Promise<T>): Promise<T | null> {
+export async function toyCall<T>(call: (toy: ToySDK.Toy) => Promise<T>, retryRead = false): Promise<T | null> {
   try {
     const sdk = await toySdk()
     if (!sdk) return null
-    return await call(sdk)
+    try {
+      return await call(sdk)
+    } catch (error) {
+      if (!retryRead || !/\b307044\b/.test(String(error))) return null
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      return await call(sdk)
+    }
   } catch {
     return null
   }
 }
 
 // 画面在等结果的只读查询：宿主可能永不应答，限时后按失败处理。会弹授权框的调用不适用
-export function toyQuery<T>(call: (toy: ToySDK.Toy) => Promise<T>, withinMs = QUERY_TIMEOUT_MS): Promise<T | null> {
-  return Promise.race([toyCall(call), new Promise<null>((resolve) => setTimeout(() => resolve(null), withinMs))])
+export async function toyQuery<T>(
+  call: (toy: ToySDK.Toy) => Promise<T>,
+  withinMs = QUERY_TIMEOUT_MS,
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), withinMs)
+  })
+  try {
+    return await Promise.race([toyCall(call, withinMs > 1000), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 // 须在用户手势内调用；返回 false 时调用方回落为普通链接

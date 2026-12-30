@@ -25,3 +25,22 @@ test('canPlaceAt：顶部禁带随世界高度比例收缩', () => {
   expect(tiny.canPlaceAt(0.5, 0.6)).toBe(false)
   expect(tiny.canPlaceAt(0.5, 2.0)).toBe(true)
 })
+
+test('reject non-finite and off-world placements before projection, including URL restores', () => {
+  const sim = new LevelSimulation(levelFromJson(mk(40, 20, '10')))
+  for (const y of [NaN, Infinity, -Infinity, 21, 1e308]) {
+    expect(sim.canPlaceAt(5, y)).toBe(false)
+    expect(sim.placeSource(5, y, 'hot', true)).toBeNull()
+  }
+  expect(sim.placeSource(NaN, 10, 'hot')).toBeNull()
+  expect(sim.hotLeft).toBe(1)
+})
+
+test('a snapped hillside placement stays bit-identical after sharing', () => {
+  const sim = new LevelSimulation(levelFromJson(mk(76, 56, '44 - 0.47*x - y')))
+  const first = sim.placeSource(6.69, 49, 'hot')!
+  expect(first).not.toBeNull()
+  sim.removeSource(first.id)
+  sim.applySources([first])
+  expect(sim.sources[0]).toMatchObject({ x: first.x, y: first.y })
+})

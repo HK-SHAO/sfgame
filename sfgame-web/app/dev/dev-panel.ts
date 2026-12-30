@@ -1,13 +1,15 @@
+import { t } from '../ui/messages.ts'
 import { LitElement, css, html } from 'lit'
-import { customElement, query } from 'lit/decorators.js'
+import { customElement, property, query } from 'lit/decorators.js'
 import { glass } from '../ui/glass.ts'
-import { iconGear } from '../ui/icons.ts'
+import { iconGear, iconNext } from '../ui/icons.ts'
 
 const INERTIA_DAMP = 6
-const INERTIA_ANIM = 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+const INERTIA_ANIM = 'transform 360ms var(--glide)'
 
 @customElement('sf-dev-panel')
 export class SfDevPanel extends LitElement {
+  @property({ type: Boolean, reflect: true }) expanded = !matchMedia('(max-height: 460px), (max-width: 700px)').matches
   private dragging = false
   private x = 0
   private y = 0
@@ -28,12 +30,10 @@ export class SfDevPanel extends LitElement {
     :host {
       position: fixed;
       inset: 0;
-      margin: calc(4.75rem + var(--safe-t)) calc(var(--dev-gap) + env(safe-area-inset-right, 0px))
-        calc(var(--dev-gap) + env(safe-area-inset-bottom, 0px)) calc(var(--dev-gap) + env(safe-area-inset-left, 0px));
-      transition: margin 180ms ease-out;
-      z-index: 9999;
+      margin: var(--hud-clearance) calc(var(--s3) + var(--safe-r)) calc(6rem + var(--safe-b))
+        calc(var(--s3) + var(--safe-l));
+      z-index: 1;
       pointer-events: none;
-      --dev-gap: 0.5625rem;
       --dev-fg: var(--ink);
       --dev-hairline: var(--line);
       --dev-hover: var(--fill);
@@ -41,12 +41,6 @@ export class SfDevPanel extends LitElement {
       --dev-accent-fg: #fff;
       --dev-accent-bg: var(--accent);
       --dev-error: var(--hot);
-    }
-
-    @media (max-width: 620px) {
-      :host {
-        margin-top: calc(8.25rem + var(--safe-t));
-      }
     }
 
     .panel {
@@ -59,11 +53,8 @@ export class SfDevPanel extends LitElement {
       display: flex;
       flex-direction: column;
       gap: var(--s1);
-      overflow-y: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--line) transparent;
       padding: var(--s1) var(--s2);
-      border-radius: 1.25rem;
+      border-radius: var(--r-group);
       color: var(--dev-fg);
       pointer-events: auto;
       user-select: none;
@@ -75,6 +66,8 @@ export class SfDevPanel extends LitElement {
       display: flex;
       align-items: center;
       gap: var(--s2);
+      min-height: var(--tap);
+      box-sizing: border-box;
       padding: var(--s1);
       font-size: 0.8125rem;
       line-height: 1.5;
@@ -89,6 +82,44 @@ export class SfDevPanel extends LitElement {
       width: 0.75rem;
       height: 0.75rem;
       opacity: 0.75;
+    }
+
+    .head button {
+      display: grid;
+      place-content: center;
+      color: inherit;
+      background: var(--fill);
+      border: 0;
+      border-radius: var(--r-pill);
+      width: var(--tap);
+      height: var(--tap);
+      margin: calc(-1 * var(--s1)) 0 calc(-1 * var(--s1)) auto;
+      cursor: pointer;
+    }
+
+    .head button svg {
+      width: var(--t-md);
+      height: var(--t-md);
+      transition: transform 260ms var(--glide);
+    }
+
+    :host([expanded]) .head button svg {
+      transform: rotate(90deg);
+    }
+
+    .body {
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line) transparent;
+      overscroll-behavior: contain;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .head button svg,
+      .panel {
+        transition: none !important;
+      }
     }
 
     .head:active {
@@ -137,6 +168,7 @@ export class SfDevPanel extends LitElement {
       this.ready = true
       this.resizeObs = new ResizeObserver(this.onBoundsChange)
       this.resizeObs.observe(this.panelEl)
+      this.resizeObs.observe(this)
     })
   }
 
@@ -145,18 +177,26 @@ export class SfDevPanel extends LitElement {
       <div ${glass('panel')} class="panel">
         <div class="head">
           ${iconGear}
-          <span>开发面板</span>
+          <span>${t.panel}</span>
+          <button aria-label=${t.panel} aria-expanded=${this.expanded} @click=${this.toggle}>${iconNext}</button>
         </div>
-        <div class="divider"></div>
-        <slot></slot>
+        <div class="body" ?hidden=${!this.expanded}>
+          <div class="divider"></div>
+          <slot></slot>
+        </div>
       </div>
     `
+  }
+
+  private toggle = () => {
+    this.expanded = !this.expanded
+    this.dispatchEvent(new CustomEvent('expand', { detail: this.expanded }))
   }
 
   private onDown = (e: PointerEvent) => {
     if (e.button !== 0 || this.dragging) return
     const target = e.composedPath()[0] as Element | null
-    if (!target || !target.closest('.head')) return
+    if (!target?.closest('.head') || target.closest('button')) return
     this.panelEl.style.transition = 'none'
     const r = this.panelEl.getBoundingClientRect()
     this.dragging = true
@@ -166,6 +206,7 @@ export class SfDevPanel extends LitElement {
     this.prevX = e.clientX
     this.prevY = e.clientY
     this.prevT = e.timeStamp
+    this.vx = this.vy = 0
     try {
       this.panelEl.setPointerCapture(e.pointerId)
     } catch {}

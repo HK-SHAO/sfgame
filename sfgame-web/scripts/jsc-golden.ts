@@ -8,7 +8,8 @@ import { build } from 'vite-plus'
 const JSC = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc'
 
 if (!existsSync(JSC)) {
-  console.log('[jsc] 本机没有 JavaScriptCore，跳过（仅 macOS 可跑）')
+  if (process.env.REQUIRE_JSC === '1') throw new Error('JavaScriptCore is required on this runner')
+  console.log('[jsc] Skipped. JavaScriptCore requires macOS.')
   process.exit(0)
 }
 
@@ -23,14 +24,14 @@ try {
     build: { write: false, minify: false, target: 'es2023', lib: { entry, formats: ['iife'], name: 'golden' } },
   })
   const [chunk] = (Array.isArray(out) ? out[0] : (out as Extract<typeof out, { output: unknown }>)).output
-  if (chunk.type !== 'chunk') throw new Error('打包未产出脚本')
+  if (chunk.type !== 'chunk') throw new Error('Missing JavaScript bundle')
   const wasm = [...readFileSync(join(root, 'app/wasm/sfengine.wasm'))].join()
   const file = join(tmp, 'golden.js')
   writeFileSync(file, `globalThis.SF_WASM = new Uint8Array([${wasm}]);\n${chunk.code}`)
   const r = spawnSync(JSC, [file], { encoding: 'utf8' })
   process.stdout.write(r.stdout)
   process.stderr.write(r.stderr)
-  process.exitCode = r.status === 0 && r.stdout.includes('[jsc] 通过') ? 0 : 1
+  process.exitCode = r.status === 0 && r.stdout.includes('[jsc] Passed') ? 0 : 1
 } finally {
   rmSync(tmp, { recursive: true, force: true })
 }

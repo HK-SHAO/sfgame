@@ -25,10 +25,13 @@ let v0 : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
 let t0 : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
 
 ///|
-let q1 : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
+let forward_u : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
 
 ///|
-let q2 : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
+let forward_v : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
+
+///|
+let forward_t : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
 
 ///|
 let p : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
@@ -168,14 +171,15 @@ pub fn fluid_init(
   pm.ambient_x = 0.0
   pm.ambient_y = 0.0
   pm.ambient_t = 0.0
-  // 须与全新实例等价：q1/q2 只在空气格写，回推采样却会读固体格，旧关残留会污染新关
+  // 须与全新实例等价：前推只在空气格写，回推采样却会读固体格，旧关残留会污染新关
   clear()
   let fbytes = nx_ * ny_ * 4
   mem_fill(addr_of_f32(u0), 0, fbytes)
   mem_fill(addr_of_f32(v0), 0, fbytes)
   mem_fill(addr_of_f32(t0), 0, fbytes)
-  mem_fill(addr_of_f32(q1), 0, fbytes)
-  mem_fill(addr_of_f32(q2), 0, fbytes)
+  mem_fill(addr_of_f32(forward_u), 0, fbytes)
+  mem_fill(addr_of_f32(forward_v), 0, fbytes)
+  mem_fill(addr_of_f32(forward_t), 0, fbytes)
   mem_fill(addr_of_f64(div_h2), 0, nx_ * ny_ * 8)
   mem_fill(addr_of_u8(solid), 0, nx_ * ny_)
   pm.solid_count = 0
@@ -349,12 +353,30 @@ fn build_air_lists() -> Unit {
     }
   }
   pm.air_count = c
-  pm.air_even_count = ce
-  pm.air_odd_count = co
   // JavaScriptCore（Safari）会误编译无地形时的 gs_pair，故纯空域改走标量
   if pm.solid_count == 0 {
     mem_fill(addr_of_u8(bulk), 0, nx * ny)
   }
+  pm.air_even_count = plan_gs(air_even, ce)
+  pm.air_odd_count = plan_gs(air_odd, co)
+}
+
+///|
+// 地形不变时，红黑扫描中能成对执行的格点也不变。原地压缩，负下标代表一对，保留写入顺序。
+fn plan_gs(list : FixedArray[Int], count : Int) -> Int {
+  let mut read = 0
+  let mut write = 0
+  while read < count {
+    let a = list[read]
+    let pair = read + 1 < count &&
+      list[read + 1] == a + 2 &&
+      bulk[a] != b'\x00' &&
+      bulk[a + 2] != b'\x00'
+    list[write] = if pair { -a } else { a }
+    read = read + (if pair { 2 } else { 1 })
+    write = write + 1
+  }
+  write
 }
 
 ///|
@@ -609,15 +631,27 @@ fn copy_fields() -> Unit {
 }
 
 ///|
-fn advect_pass(
-  dst : FixedArray[Float],
+fn interpolate(
   src : FixedArray[Float],
-  dt : Double,
-  sign : Double,
-) -> Unit {
+  a : Int,
+  nx : Int,
+  fx : Double,
+  fy : Double,
+) -> Float {
+  Float::from_double(
+    src[a].to_double() * (1.0 - fx) * (1.0 - fy) +
+    src[a + 1].to_double() * fx * (1.0 - fy) +
+    src[a + nx].to_double() * (1.0 - fx) * fy +
+    src[a + nx + 1].to_double() * fx * fy,
+  )
+}
+
+///|
+// 三场共用回溯坐标。回推值仍经 f32 舍入，但直接送入校正，不再写回整张网格。
+fn advect_pass(dt : Double, reverse : Bool) -> Unit {
   let nx = pm.nx
   let ny = pm.ny
-  let dt0 = dt / pm.cell * sign
+  let dt0 = if reverse { -(dt / pm.cell) } else { dt / pm.cell }
   let ac = pm.air_count
   for m in 0..<ac {
     let idx = air_list[m]
@@ -638,15 +672,36 @@ fn advect_pass(
     let fx = x - i0.to_double()
     let fy = y - j0.to_double()
     let a = i0 + j0 * nx
-    let b = a + 1
-    let c = a + nx
-    let d = c + 1
-    dst[idx] = Float::from_double(
-      src[a].to_double() * (1.0 - fx) * (1.0 - fy) +
-      src[b].to_double() * fx * (1.0 - fy) +
-      src[c].to_double() * (1.0 - fx) * fy +
-      src[d].to_double() * fx * fy,
-    )
+    if reverse {
+      correct_cell(
+        idx,
+        u,
+        u0,
+        forward_u[idx],
+        interpolate(forward_u, a, nx, fx, fy),
+        pm.vel_damping,
+      )
+      correct_cell(
+        idx,
+        v,
+        v0,
+        forward_v[idx],
+        interpolate(forward_v, a, nx, fx, fy),
+        pm.vel_damping,
+      )
+      correct_cell(
+        idx,
+        t,
+        t0,
+        forward_t[idx],
+        interpolate(forward_t, a, nx, fx, fy),
+        pm.t_damping,
+      )
+    } else {
+      forward_u[idx] = interpolate(u0, a, nx, fx, fy)
+      forward_v[idx] = interpolate(v0, a, nx, fx, fy)
+      forward_t[idx] = interpolate(t0, a, nx, fx, fy)
+    }
   }
 }
 
@@ -657,82 +712,48 @@ fn correct_cell(
   idx : Int,
   dst : FixedArray[Float],
   src : FixedArray[Float],
+  forward : Float,
+  backward : Float,
   damping : Double,
 ) -> Unit {
   let nx = pm.nx
-  let mut lo = src[idx].to_double()
-  let mut hi = lo
-  let mut s = src[idx - nx - 1].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx - nx].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx - nx + 1].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx - 1].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx + 1].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx + nx - 1].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx + nx].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  s = src[idx + nx + 1].to_double()
-  if s < lo {
-    lo = s
-  } else if s > hi {
-    hi = s
-  }
-  let mut val = q1[idx].to_double() +
-    (src[idx].to_double() - q2[idx].to_double()) * 0.5
-  if val < lo {
-    val = lo
-  } else if val > hi {
+  let center = src[idx].to_double()
+  let mut val = forward.to_double() + (center - backward.to_double()) * 0.5
+  // 中心值已给出一侧边界。常见的平滑区只需找到另一个包住校正值的邻点。
+  if val > center {
+    let mut hi = center
+    for row in -1..<2 {
+      let start = idx + row * nx
+      for col in -1..<2 {
+        let s = src[start + col].to_double()
+        if s >= val {
+          dst[idx] = Float::from_double(val * damping)
+          return
+        }
+        if s > hi {
+          hi = s
+        }
+      }
+    }
     val = hi
+  } else if val < center {
+    let mut lo = center
+    for row in -1..<2 {
+      let start = idx + row * nx
+      for col in -1..<2 {
+        let s = src[start + col].to_double()
+        if s <= val {
+          dst[idx] = Float::from_double(val * damping)
+          return
+        }
+        if s < lo {
+          lo = s
+        }
+      }
+    }
+    val = lo
   }
   dst[idx] = Float::from_double(val * damping)
-}
-
-///|
-fn advect_maccormack(
-  dst : FixedArray[Float],
-  src : FixedArray[Float],
-  dt : Double,
-  damping : Double,
-) -> Unit {
-  advect_pass(q1, src, dt, 1.0)
-  advect_pass(q2, q1, dt, -1.0)
-  let ac = pm.air_count
-  for m in 0..<ac {
-    correct_cell(air_list[m], dst, src, damping)
-  }
 }
 
 ///|
@@ -868,19 +889,13 @@ fn project_gs() -> Unit {
     for phase in 0..<2 {
       let list = if phase == 0 { air_even } else { air_odd }
       let n = if phase == 0 { pm.air_even_count } else { pm.air_odd_count }
-      let mut k = 0
-      while k < n {
+      for k in 0..<n {
         let a = list[k]
-        if k + 1 < n &&
-          list[k + 1] == a + 2 &&
-          bulk[a] != b'\x00' &&
-          bulk[a + 2] != b'\x00' {
-          gs_pair(a)
-          k = k + 2
-          continue
+        if a < 0 {
+          gs_pair(-a)
+        } else {
+          gs_cell(a)
         }
-        gs_cell(a)
-        k = k + 1
       }
     }
   }
@@ -931,9 +946,8 @@ fn project() -> Unit {
 pub fn step(dt : Double) -> Unit {
   apply_buoyancy(dt)
   copy_fields()
-  advect_maccormack(u, u0, dt, pm.vel_damping)
-  advect_maccormack(v, v0, dt, pm.vel_damping)
-  advect_maccormack(t, t0, dt, pm.t_damping)
+  advect_pass(dt, false)
+  advect_pass(dt, true)
   apply_sponge()
   project()
   enforce_boundary()

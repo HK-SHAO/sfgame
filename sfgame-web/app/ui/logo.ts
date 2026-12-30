@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { svg } from 'lit'
 
 const FIRE =
@@ -8,7 +9,7 @@ const PLANE = 'M67 27.5 26.8 47.2l13.6 7zM67 27.5 43.6 57l3.2 16.8z'
 
 const glyphs = svg`<path class="fire" d=${FIRE} /><path d=${BODY} /><path d=${PLANE} transform="translate(104 0)" />`
 
-export const logo = svg`<svg class="logo" viewBox="-9 -6 226 112" role="img" aria-label="烧风">
+export const logo = () => svg`<svg class="logo" viewBox="-9 -6 226 112" role="img" aria-label=${t.brand}>
   <g class="rim">${glyphs}</g>
   <g class="face">${glyphs}</g>
 </svg>`

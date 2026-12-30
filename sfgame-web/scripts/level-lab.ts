@@ -3,6 +3,7 @@
 //   pnpm levels search <关卡.json…> [--flights 80] [--cap 42] [--out 目录]
 //   pnpm levels check  [关卡.json…]   登记解 / 挂机 / 鲁棒性 / 光羽 / 标准时间
 //   pnpm levels try    <关卡.json> <s 编码>  单个摆法，附航迹
+import { setLocale } from '../app/core/locale.ts'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
@@ -13,6 +14,8 @@ import type { LevelDef, LevelJson, SourcePlacement } from '../app/game/types.ts'
 import { bakeTerrain, FLUID_MARGIN, surfaceY } from '../app/sim/terrain.ts'
 import { bootEngine, createEngine, type EngineHandle } from '../app/wasm/engine.ts'
 import { SOLUTIONS } from './solutions.ts'
+
+setLocale('en')
 
 const DT = 1 / 60
 const ROBUST_MIN = 0.75
@@ -54,7 +57,7 @@ export function fly(
   for (let i = 0; ; i++) {
     sim.step(DT)
     const { x, y } = sim.plane
-    if (!Number.isFinite(x + y)) throw new Error('流场发散（NaN）')
+    if (!Number.isFinite(x + y)) throw new Error('Non-finite flow')
     if (trace && i % Math.round(0.1 / DT) === 0) path.push([x, y])
     if (sim.phase === 'won') break
     if (sim.revealed) {
@@ -92,7 +95,7 @@ function mulberry32(a: number) {
 
 async function boot() {
   const r = await bootEngine(() => Promise.resolve(readFileSync(`${import.meta.dirname}/../app/wasm/sfengine.wasm`)))
-  if (!r.ok) throw new Error(`内核加载失败：${r.error}（先 node scripts/build-wasm.ts）`)
+  if (!r.ok) throw new Error(`Kernel load failed — ${r.error} (run node scripts/build-wasm.ts)`)
 }
 
 if (!isMainThread) {
@@ -115,6 +118,7 @@ class Pool {
   private seq = 0
 
   constructor(size: number) {
+    if (!Number.isSafeInteger(size) || size < 1) throw new Error('Expected a positive worker count')
     for (let i = 0; i < size; i++) {
       const w = new Worker(new URL(import.meta.url))
       w.on('message', (m: { id: number; r: Flight }) => {
@@ -156,7 +160,7 @@ const decode = (raw: string) =>
     .filter(Boolean)
     .map((p) => {
       const s = sourceItem.decode(p)
-      if (!s) throw new Error(`无法解析摆法：${p}`)
+      if (!s) throw new Error(`Invalid layout — ${p}`)
       return s as SourcePlacement
     })
 
@@ -286,7 +290,11 @@ async function search(pool: Pool, text: string, flights: number, cap: number): P
 async function check(pool: Pool, text: string): Promise<string[]> {
   const level = levelFromJson(JSON.parse(text) as LevelJson)
   const known = SOLUTIONS[level.id]
-  if (!known) return [`${level.id} 未登记解`]
+  if (!known) {
+    const message = `${level.id} has no registered solution`
+    console.error(message)
+    return [message]
+  }
   const errs: string[] = []
   const routes = [known.pace, known.feathers].map(decode)
   const [idle, pace, wings, ...robust] = await Promise.all([
@@ -295,15 +303,16 @@ async function check(pool: Pool, text: string): Promise<string[]> {
     ...jitter(routes[1]).map((s) => pool.run(text, s, 90)),
   ])
   const ratio = robust.filter((r) => r.won).length / robust.length
-  if (idle.won) errs.push(`挂机 ${idle.time.toFixed(1)}s 通关`)
-  if (!pace.won) errs.push('竞速解失效')
+  if (idle.won) errs.push(`idle ${idle.time.toFixed(1)}s cleared`)
+  if (!pace.won) errs.push('Pace route failed')
   else if (level.par !== undefined && pace.total > level.par)
-    errs.push(`竞速解 ${pace.total.toFixed(1)}s 超过标准 ${level.par}s`)
-  if (!wings.won) errs.push('光羽解失效')
-  else if (wings.feathers < level.feathers.length) errs.push(`光羽解只收集 ${wings.feathers}/${level.feathers.length}`)
-  if (ratio < ROBUST_MIN) errs.push(`鲁棒性 ${(ratio * 100).toFixed(0)}%`)
+    errs.push(`Pace route ${pace.total.toFixed(1)}s exceeds par ${level.par}s`)
+  if (!wings.won) errs.push('Feather route failed')
+  else if (wings.feathers < level.feathers.length)
+    errs.push(`Feather route collected ${wings.feathers}/${level.feathers.length}`)
+  if (ratio < ROBUST_MIN) errs.push(`robustness ${(ratio * 100).toFixed(0)}%`)
   console.log(
-    `${errs.length ? '✗' : '✓'} ${level.id.padEnd(12)} 竞速 ${pace.total.toFixed(1)} / 标准 ${level.par ?? '—'} · 光羽 ${wings.feathers}/${level.feathers.length} ${wings.total.toFixed(1)}s · 鲁棒 ${(ratio * 100).toFixed(0)}%${errs.length ? ` · ${errs.join('；')}` : ''}`,
+    `${errs.length ? '✗' : '✓'} ${level.id.padEnd(12)} pace ${pace.total.toFixed(1)} / par ${level.par ?? '—'} · feathers ${wings.feathers}/${level.feathers.length} ${wings.total.toFixed(1)}s · robustness ${(ratio * 100).toFixed(0)}%${errs.length ? ` · ${errs.join(', ')}` : ''}`,
   )
   return errs
 }
@@ -334,7 +343,7 @@ async function main() {
         )
         const mark = (r: Flight) => (r.won ? '●' : r.score >= 1000 ? '○' : r.time < 0 ? ' ' : '·')
         console.log(
-          `\n${f.split('/').pop()}  挂机${idle.won ? `✗ ${idle.time.toFixed(1)}s 通关` : '✓'}  ● 过关 ○ 到过一站 · 未到\n${cells.map((row, i) => `${String(rows[i]).padStart(4)}  ${row.map(mark).join(' ')}`).join('\n')}`,
+          `\n${f.split('/').pop()}  idle${idle.won ? `✗ ${idle.time.toFixed(1)}s cleared` : '✓'}  ● cleared ○ checkpoint · missed\n${cells.map((row, i) => `${String(rows[i]).padStart(4)}  ${row.map(mark).join(' ')}`).join('\n')}`,
         )
       }),
     )
@@ -348,15 +357,15 @@ async function main() {
           const f = files[next++]
           const r = await search(pool, read(f), Number(flags.get('flights') ?? 80), cap)
           console.log(
-            `\n${r.id}  挂机${r.idle.won ? `✗ ${r.idle.time.toFixed(1)}s 通关` : '✓'} · 首批命中率 ${(r.rate * 100).toFixed(0)}% · ${r.tries} 次`,
+            `\n${r.id}  idle${r.idle.won ? `✗ ${r.idle.time.toFixed(1)}s cleared` : '✓'} · first batch hit rate ${(r.rate * 100).toFixed(0)}% · ${r.tries} tries`,
           )
           for (const b of r.best)
             console.log(
-              `  ${b.total.toFixed(1)}s（飞行 ${b.time.toFixed(1)}）鲁棒 ${(b.robust * 100).toFixed(0)}%  ${b.s}`,
+              `  ${b.total.toFixed(1)}s (flight ${b.time.toFixed(1)}) robustness ${(b.robust * 100).toFixed(0)}%  ${b.s}`,
             )
           if (r.best.length === 0)
             console.log(
-              `  无解 · 挂机航迹 ${r.idle
+              `  No solution · idle path ${r.idle
                 .path!.filter((_, i) => i % 40 === 0)
                 .map((p) => p.map(Math.round).join(','))
                 .join(' ')}`,
@@ -382,7 +391,7 @@ async function main() {
         .join(' '),
     })
   } else {
-    console.error('用法：level-lab.ts map|search|check|try …')
+    console.error('Usage: level-lab.ts map|search|check|try …')
     failed = true
   }
   pool.close()

@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
@@ -26,7 +27,7 @@ export class SfShareSheet extends LitElement {
     void toyCall((t) => t.isSupport('share')).then((v) => (this.canShare = v === true))
     void toyQuery((t) => t.getQrCode({ path: this.path, size: 480 })).then((r) => {
       if (r) this.qr = r.base64
-      else this.note = '二维码暂时打不开'
+      else this.note = t.qrFailed
     })
   }
 
@@ -41,25 +42,25 @@ export class SfShareSheet extends LitElement {
       await navigator.clipboard.writeText(new URL(`?${this.query}`, location.href).href)
       this.copied = true
     } catch {
-      this.note = '浏览器不让复制，请直接复制地址栏里的网址'
+      this.note = t.copyFailed
     }
   }
 
   protected override render() {
     return html`
-      <sf-sheet ?wide=${isToyHost()} label="分享" @close=${() => this.dispatchEvent(new Event('close'))}>
+      <sf-sheet ?wide=${isToyHost()} label=${t.share} @close=${() => this.dispatchEvent(new Event('close'))}>
         <div class=${isToyHost() ? 'split' : ''}>
           <p class="tip">${this.tip}</p>
           ${
             isToyHost()
               ? html`<div class="qr">
-                  ${this.qr ? html`<img src=${this.qr} alt="二维码，用手机扫一扫打开" />` : html`<span>${this.note || '正在生成…'}</span>`}
+                  ${this.qr ? html`<img src=${this.qr} alt=${t.qr} />` : html`<span>${this.note || t.generating}</span>`}
                 </div>`
               : nothing
           }
           ${!isToyHost() && this.note ? html`<p class="tip" role="alert">${this.note}</p>` : nothing}
-          ${this.renderAction()}
         </div>
+        <div slot="actions">${this.renderAction()}</div>
       </sf-sheet>
     `
   }
@@ -67,11 +68,11 @@ export class SfShareSheet extends LitElement {
   private renderAction() {
     if (!isToyHost())
       return html`<button class="btn primary" @click=${this.copy}>
-        ${this.copied ? iconCheck : iconShare}${this.copied ? '链接已复制' : '复制链接'}
+        ${this.copied ? iconCheck : iconShare}${this.copied ? t.copied : t.copyLink}
       </button>`
     return this.canShare
-      ? html`<button class="btn primary" @click=${this.share}>${iconShare}分享到 B站</button>`
-      : html`<button class="btn primary" @click=${() => this.sheet.close()}>好的</button>`
+      ? html`<button class="btn primary" @click=${this.share}>${iconShare}${t.shareBili}</button>`
+      : html`<button class="btn primary" @click=${() => this.sheet.close()}>${t.ok}</button>`
   }
 
   static styles = [
@@ -80,7 +81,7 @@ export class SfShareSheet extends LitElement {
     css`
       .tip {
         font-size: var(--t-md);
-        line-height: 1.6;
+        line-height: var(--leading);
         text-wrap: pretty;
         color: var(--ink-2);
       }
@@ -91,7 +92,7 @@ export class SfShareSheet extends LitElement {
         aspect-ratio: 1;
         margin: var(--s4) auto 0;
         padding: var(--s3);
-        border-radius: 1.5rem;
+        border-radius: var(--r-group);
         background: #fff;
         color: #2c4257;
       }
@@ -99,29 +100,27 @@ export class SfShareSheet extends LitElement {
       .qr img,
       .qr span {
         margin: auto;
-        max-width: 100%;
+        width: 100%;
+        min-width: 0;
+        text-align: center;
         animation: show 420ms var(--ease);
       }
 
       .btn {
         width: 100%;
-        margin-top: var(--s5);
+        min-height: var(--tap);
       }
 
-      @media (max-height: 460px) {
+      @media (max-height: 460px) and (min-width: 500px) {
         .split {
           display: grid;
-          grid-template: 1fr auto / 1fr auto;
-          column-gap: var(--s5);
+          grid-template-columns: 1fr auto;
+          align-items: center;
+          gap: var(--s4) var(--s5);
         }
 
         .split .qr {
-          grid-area: 1 / 2 / 3 / 3;
-          margin: 0;
-        }
-
-        .split .btn {
-          grid-area: 2 / 1;
+          width: min(14rem, 44dvh);
           margin: 0;
         }
       }

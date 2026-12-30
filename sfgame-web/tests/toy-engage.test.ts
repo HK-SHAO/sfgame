@@ -60,3 +60,16 @@ test('互动取消后积分回退，可用积分随之下降（不可透支）',
   expect(s.tryAdd('l2', 0)).toBe(false)
   expect(s.size).toBe(1)
 })
+
+test('retired levels do not consume points and invalid balances cannot unlock levels', () => {
+  const store = new UnlockStore('{"v":1,"ids":["old","live"]}', new Set(['live']))
+  expect(store.snapshot()).toEqual(['live'])
+  expect(store.tryAdd('test', NaN)).toBe(false)
+  const updates: string[][] = []
+  const off = store.subscribe(() => updates.push(store.snapshot()))
+  store.addFromCloud('remote')
+  store.addFromCloud('remote')
+  off()
+  store.tryAdd('new', 3)
+  expect(updates).toEqual([['live', 'remote']])
+})

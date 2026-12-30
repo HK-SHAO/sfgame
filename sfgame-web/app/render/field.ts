@@ -8,6 +8,7 @@ export class FieldFeed {
   private raw: Uint8Array = new Uint8Array()
   private from: Uint8Array | null = null
   private age = 0
+  private dirty = false
 
   reset(raw: Uint8Array) {
     this.raw = raw
@@ -18,7 +19,7 @@ export class FieldFeed {
   push(raw: Uint8Array): Uint8Array {
     const old = this.raw
     this.raw = raw
-    this.upload()
+    this.dirty = true
     return old
   }
 
@@ -29,9 +30,12 @@ export class FieldFeed {
   }
 
   step(dt: number) {
-    if (!this.from) return
-    this.age += dt
-    if (this.age >= FADE_S) this.from = null
+    if (!this.dirty && !this.from) return
+    if (this.from) {
+      this.age += dt
+      if (this.age >= FADE_S) this.from = null
+    }
+    this.dirty = false
     this.upload()
   }
 

@@ -6,10 +6,10 @@ import subsetFont from 'subset-font'
 import { titleGlyphs } from './title-glyphs.ts'
 
 const [file] = process.argv.slice(2)
-if (!file) throw new Error('用法：pnpm font <NotoSerifSC_700Bold.ttf>')
+if (!file) throw new Error('Usage: pnpm font <NotoSerifSC_700Bold.ttf>')
 const assets = join(import.meta.dirname, '../assets')
 const glyphs = titleGlyphs()
 const out = await subsetFont(readFileSync(file), glyphs, { targetFormat: 'woff2' })
 writeFileSync(join(assets, 'title.woff2'), out)
 writeFileSync(join(assets, 'title.glyphs.txt'), glyphs)
-console.log(`assets/title.woff2：${Array.from(glyphs).length} 字，${(out.length / 1024).toFixed(1)} KB`)
+console.log(`assets/title.woff2 — ${Array.from(glyphs).length} glyphs, ${(out.length / 1024).toFixed(1)} KB`)

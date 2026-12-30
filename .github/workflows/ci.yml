@@ -4,36 +4,55 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   web:
-    name: Web verify (vite-plus + pnpm)
-    runs-on: ubuntu-latest
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@v1
+      - uses: actions/setup-node@v5
         with:
-          cache: true
+          node-version: 26
+      - uses: pnpm/action-setup@v4
       - uses: ./.github/actions/install-moon
-      - name: Verify (fmt, lint, types, build, tests)
-        run: pnpm verify
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+        env:
+          REQUIRE_JSC: ${{ runner.os == 'macOS' && '1' || '0' }}
+      - name: Validate levels and inspect the static package
+        if: runner.os == 'Linux'
+        working-directory: sfgame-web
+        run: |
+          pnpm toy:doctor
+          pnpm levels check
 
   moon:
-    name: MoonBit fmt & info
+    name: MoonBit formatting and public interface
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-moon
-      - name: moon fmt --check
-        working-directory: sfgame-web/moon
-        run: moon fmt --check
-      - name: moon info (interface consistency)
-        working-directory: sfgame-web/moon
+      - working-directory: sfgame-web/moon
         run: |
+          moon fmt --check
           moon info
           git diff --exit-code -- pkg.generated.mbti

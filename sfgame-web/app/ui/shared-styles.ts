@@ -1,6 +1,7 @@
 import { css } from 'lit'
 
 export const base = css`
+  :host,
   *,
   *::before,
   *::after {
@@ -68,12 +69,81 @@ export const base = css`
   }
 
   @media (prefers-reduced-motion: reduce) {
+    :host,
     *,
     *::before,
     *::after {
+      animation-delay: 0ms !important;
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+    }
+  }
+`
+
+export const panel = css`
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-height: 100%;
+    overflow: hidden;
+    border-radius: var(--r-panel);
+  }
+
+  header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--s4);
+    padding: var(--s4) var(--panel-pad) var(--s3);
+  }
+
+  header :is(h1, h2) {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    font: 700 var(--t-xl) / 1.2 var(--font-title);
+  }
+
+  header button {
+    flex: none;
+    min-height: var(--tap);
+    border-radius: var(--r-pill);
+    background: var(--fill);
+    transition:
+      background-color 260ms var(--glide),
+      transform 260ms var(--glide);
+  }
+
+  header button:active {
+    transform: scale(0.96);
+  }
+
+  @media (hover: hover) {
+    header button:hover {
+      background: var(--fill-2);
+    }
+  }
+
+  .scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-bottom: var(--s2);
+    padding: var(--s2) var(--panel-pad) calc(var(--panel-pad) - var(--s2));
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+    mask-image: linear-gradient(transparent, #000 var(--s2), #000 calc(100% - var(--s2)), transparent);
+  }
+
+  @media (max-height: 460px) {
+    header {
+      padding-block: var(--s3) var(--s1);
+    }
+    header :is(h1, h2) {
+      font-size: 1.5rem;
     }
   }
 `
@@ -149,7 +219,7 @@ export const rows = css`
   .rows {
     margin: 0;
     padding: 0;
-    border-radius: 1.5rem;
+    border-radius: var(--r-group);
     background: var(--fill);
     list-style: none;
     overflow: clip;
@@ -163,7 +233,7 @@ export const rows = css`
     content: '';
     position: absolute;
     top: 0;
-    right: 0;
+    right: var(--s4);
     left: var(--rule, 3.25rem);
     height: 1px;
     background: var(--line);
@@ -174,7 +244,7 @@ export const rows = css`
     align-items: center;
     gap: var(--s3);
     width: 100%;
-    min-height: 3.5rem;
+    min-height: var(--row-height);
     padding: var(--s2) var(--s4);
     color: inherit;
     font-size: var(--t-md);
@@ -182,6 +252,15 @@ export const rows = css`
     text-decoration: none;
     list-style: none;
     transition: background-color 260ms var(--glide);
+  }
+
+  :is(a, button, summary).row:active {
+    background: var(--fill-2);
+  }
+
+  .row:focus-visible {
+    outline-offset: -0.25rem;
+    border-radius: var(--r-md);
   }
 
   .row::-webkit-details-marker {
@@ -198,6 +277,8 @@ export const rows = css`
   .row > .text {
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
     font-weight: 600;
   }
 

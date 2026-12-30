@@ -125,17 +125,18 @@ const colors = new Map<string, [number, number, number]>()
 const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
 
 function rgbOf(css: string): [number, number, number] {
-  const m = /^rgb\((\d+),? (\d+),? (\d+)/.exec(css)
-  if (m) return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255]
   let c = colors.get(css)
-  if (!c) {
+  if (c) return c
+  const m = /^rgb\((\d+),? (\d+),? (\d+)/.exec(css)
+  if (m) c = [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255]
+  else {
     probe.fillStyle = css
     probe.fillRect(0, 0, 1, 1)
     const d = probe.getImageData(0, 0, 1, 1).data
     c = [d[0] / 255, d[1] / 255, d[2] / 255]
-    if (colors.size > 64) colors.clear()
-    colors.set(css, c)
   }
+  if (colors.size > 64) colors.clear()
+  colors.set(css, c)
   return c
 }
 
@@ -170,7 +171,7 @@ class GlassDirective extends AsyncDirective {
 
   constructor(info: PartInfo) {
     super(info)
-    if (info.type !== PartType.ELEMENT) throw new Error('glass() 只能用在元素上')
+    if (info.type !== PartType.ELEMENT) throw new Error('glass() requires an element')
   }
 
   render(_kind: GlassKind) {

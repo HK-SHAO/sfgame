@@ -110,6 +110,8 @@
   --r-sm: 0.625rem;
   --r-md: 1rem;
   --r-lg: 1.625rem;
+  --r-panel: 2rem;
+  --r-group: 1.375rem;
   --r-pill: 999px;
 
   --tap: 2.875rem;
@@ -118,6 +120,16 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
+
+  --edge: var(--s4);
+  --frame: calc(var(--edge) + var(--safe-t)) calc(var(--edge) + var(--safe-r)) calc(var(--edge) + var(--safe-b))
+    calc(var(--edge) + var(--safe-l));
+  --panel-pad: var(--s5);
+  --row-height: 3.5rem;
+  --hud-height: 3.5rem;
+  --score-height: 0rem;
+  --leading: 1.6;
+  --hud-clearance: calc(var(--safe-t) + var(--s3) * 2 + var(--hud-height) + var(--score-height));
 
   --ease: linear(
     0,
@@ -178,6 +190,26 @@
   }
 }
 
+@media (max-width: 420px), (max-height: 460px) {
+  :root {
+    --edge: var(--s3);
+    --panel-pad: var(--s4);
+    --row-height: 3.25rem;
+  }
+}
+
+@media (max-height: 460px) {
+  :root {
+    --hud-height: 3rem;
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --score-height: calc(2.75rem + var(--s3));
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -199,9 +231,11 @@ body {
 }
 
 .noscript {
-  min-height: 100svh;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
   display: flex;
-  padding: var(--s5);
+  padding: var(--frame);
 }
 
 .noscript > div {
@@ -278,4 +312,8 @@ body {
   --fill-2: rgb(255 255 255 / 0.24);
   --line: rgb(255 255 255 / 0.26);
   --paper: #262657;
+}
+
+[data-theme='cosmos'] {
+  --paper: #14394b;
 }

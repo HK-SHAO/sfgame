@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import type { LevelDef } from '../game/types.ts'
@@ -23,6 +24,10 @@ export class SfBanner extends LitElement {
   intro(level: LevelDef) {
     clearTimeout(this.introTimer)
     this.note = ''
+    if (level.hint) {
+      this.level = null
+      return
+    }
     this.level = level
     this.introTimer = window.setTimeout(() => (this.level = null), INTRO_MS)
   }
@@ -63,9 +68,11 @@ export class SfBanner extends LitElement {
       ${
         this.level
           ? html`<div class="intro">
-              ${no > 0 ? html`<span>第 ${no} 关</span>` : nothing}
+              ${no > 0 ? html`<span>${t.level(no)}</span>` : nothing}
               <h2 class="title-font">
-                ${Array.from(this.level.name).map((c, i) => html`<i style=${`--i: ${i}`}>${c}</i>`)}
+                ${Array.from(this.level.name)
+                  .slice(0, 64)
+                  .map((c, i) => html`<i style=${`--i: ${Math.min(i, 12)}`}>${c}</i>`)}
               </h2>
               <p>${this.level.tagline}</p>
             </div>`
@@ -88,7 +95,9 @@ export class SfBanner extends LitElement {
 
       .intro {
         position: absolute;
-        inset: 22% 0 auto;
+        filter: opacity(var(--banner, 1));
+        transition: filter 280ms var(--ease);
+        inset: max(22%, var(--hud-clearance)) var(--safe-r) auto var(--safe-l);
         text-align: center;
         color: #fff;
         text-shadow:
@@ -108,7 +117,15 @@ export class SfBanner extends LitElement {
         justify-content: center;
         gap: 0.12em;
         font-size: 5rem;
+        flex-wrap: wrap;
+        overflow: hidden;
+        max-height: 2.4em;
         line-height: 1.2;
+      }
+
+      :host(:lang(en)) h2 {
+        font-size: min(4rem, 12vw);
+        gap: 0;
       }
 
       h2 i {
@@ -117,6 +134,8 @@ export class SfBanner extends LitElement {
       }
 
       .intro p {
+        padding-inline: var(--s4);
+        overflow-wrap: anywhere;
         font-size: 1.375rem;
         font-weight: 600;
         animation: lift 900ms 240ms var(--glide) both;
@@ -124,7 +143,7 @@ export class SfBanner extends LitElement {
 
       .low {
         position: absolute;
-        inset: auto var(--s4) calc(6rem + var(--safe-b));
+        inset: auto calc(var(--safe-r) + var(--s4)) calc(6rem + var(--safe-b)) calc(var(--safe-l) + var(--s4));
         display: flex;
         justify-content: center;
       }
@@ -132,8 +151,11 @@ export class SfBanner extends LitElement {
       .low p {
         padding: 0.625rem 1.375rem;
         border-radius: 1.5rem;
-        font-size: 1.125rem;
+        font-size: var(--t-md);
         font-weight: 600;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
         text-align: center;
         --glass: 0;
         opacity: 0;
@@ -145,8 +167,8 @@ export class SfBanner extends LitElement {
       }
 
       .low p.on {
-        --glass: 1;
-        opacity: 1;
+        --glass: var(--banner, 1);
+        opacity: var(--banner, 1);
         transform: none;
       }
 

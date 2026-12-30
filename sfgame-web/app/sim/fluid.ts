@@ -84,6 +84,7 @@ export class WasmFluid implements FluidLike {
   readonly nx: number
   readonly ny: number
   readonly cell: number
+  private disturbed = false
   private ex: EngineHandle['ex']
   private engine: EngineHandle
   private solidView: Uint8Array
@@ -136,6 +137,7 @@ export class WasmFluid implements FluidLike {
 
   clear() {
     this.ex.clear()
+    this.disturbed = false
   }
 
   setAmbient(x: number, y: number, temp = 0) {
@@ -152,10 +154,12 @@ export class WasmFluid implements FluidLike {
   }
 
   addHeat(wx: number, wy: number, amount: number) {
+    this.disturbed = true
     this.ex.addHeat(wx, wy, amount)
   }
 
   addForce(wx: number, wy: number, fx: number, fy: number, amount: number, radius: number) {
+    this.disturbed = true
     this.ex.addForce(wx, wy, fx, fy, amount, radius)
   }
 
@@ -184,6 +188,9 @@ export class WasmFluid implements FluidLike {
   }
 
   step(dt: number) {
+    // 水平、竖直环境风在采样时叠加；零扰动是求解器的不动点。撤源后仍须演化到重开。
+    if (!this.disturbed && this.engine.ambient.t === 0) return
+    this.disturbed = true
     this.ex.step(dt)
   }
 
@@ -195,6 +202,6 @@ export class WasmFluid implements FluidLike {
 // 未加载或超容量即抛错，不带病启动
 export function createFluid(cfg: FluidConfig, engine?: EngineHandle): WasmFluid {
   const f = WasmFluid.create(cfg, engine)
-  if (!f) throw new Error('流体 WASM 内核不可用（未加载或网格超出编译容量）')
+  if (!f) throw new Error('Fluid kernel is unavailable or grid capacity exceeded')
   return f
 }

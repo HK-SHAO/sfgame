@@ -24,7 +24,7 @@ import {
 const LAND_MIN_GAP = 0.15
 // 高倍速一批多步时按墙钟穿插出帧，画面不因批量推进而掉帧
 const FRAME_GAP_MS = 14
-const TRACER_FLOATS = TRACER_COUNT * TRACER_TEX_W * 4
+const TRACER_WORDS = TRACER_COUNT * TRACER_TEX_W * 4
 
 type Body<T> = T extends unknown ? Omit<T, 'epoch'> : never
 
@@ -40,7 +40,8 @@ let lastLand = -Infinity
 let lostSent = false
 let cues: SimCue[] = []
 let fieldPool: ArrayBuffer[] = []
-let tracerPool: ArrayBuffer[] = []
+const tracerPool: ArrayBuffer[] = []
+const TRACER_BYTES = TRACER_WORDS * Uint16Array.BYTES_PER_ELEMENT
 const tmpAir = { x: 0, y: 0 }
 const wind = { field: 0, rel: 0 }
 
@@ -54,19 +55,23 @@ function post(msg: Body<SimEvent>, transfer: Transferable[] = []) {
 const enginePromise = bootEngine(async () => {
   const res = await fetch(engineUrl)
   if (!res.ok) throw new Error(`wasm ${res.status}`)
-  return new Uint8Array(await res.arrayBuffer())
-}).then((boot) => {
-  if (!boot.ok) throw new Error(`WASM 引擎加载失败：${boot.error}`)
-  return mainEngine()
+  return res.arrayBuffer()
 })
 
 self.addEventListener('message', (e: MessageEvent<SimRequest>) => {
   void enginePromise
-    .then((h) => {
-      engine = h
+    .then((boot) => {
+      if (!boot.ok) throw new Error(`WASM load failed: ${boot.error}`)
+      engine ??= mainEngine()
       handle(e.data)
     })
-    .catch((err: unknown) => post({ t: 'fatal', message: err instanceof Error ? err.message : String(err) }))
+    .catch((err: unknown) => {
+      self.postMessage({
+        t: 'fatal',
+        epoch: e.data.epoch,
+        message: err instanceof Error ? err.message : String(err),
+      } satisfies SimEvent)
+    })
 })
 
 function handle(m: SimRequest) {
@@ -92,7 +97,7 @@ function handle(m: SimRequest) {
       break
     }
     case 'remove':
-      if (!sim.removeSource(m.id)) return
+      if (sim.phase === 'won' || !sim.removeSource(m.id)) return
       post({ t: 'removed' })
       postSources()
       break
@@ -136,7 +141,8 @@ function load(m: Extract<SimRequest, { t: 'load' }>) {
   lastLand = -Infinity
   lostSent = false
   cues = []
-  fieldPool = []
+  // 自定义网格与尾迹可能等长，此时共用同一个回收池。
+  fieldPool = sim.terrain.nx * sim.terrain.ny * 4 === TRACER_BYTES ? tracerPool : []
   const t = sim.terrain
   const field = t.field.slice()
   post(
@@ -186,7 +192,6 @@ function stepOnce() {
   const p = sim.plane
   const altBefore = sim.terrain.sample(p.x, p.y)
   const vyBefore = p.vy
-  const visitedBefore = sim.visited.slice()
   const revealedBefore = sim.revealed
 
   sim.step(SIM_DT)
@@ -203,9 +208,7 @@ function stepOnce() {
   for (const i of sim.ringNow) cues.push({ k: 'ring', i })
   for (const i of sim.featherNow) cues.push({ k: 'feather', i, n: sim.featherCount })
   if (sim.revealed && !revealedBefore) cues.push({ k: 'reveal' })
-  sim.visited.forEach((v, i) => {
-    if (v && !visitedBefore[i]) cues.push({ k: 'goal', i, won: (sim.phase as string) === 'won' })
-  })
+  for (const i of sim.goalsNow) cues.push({ k: 'goal', i, won: (sim.phase as string) === 'won' })
   if (sim.lost && !lostSent) {
     lostSent = true
     cues.push({ k: 'lost' })
@@ -228,7 +231,7 @@ function postSources() {
 function recycle(bufs: ArrayBuffer[]) {
   const fieldBytes = sim.terrain.nx * sim.terrain.ny * 4
   for (const b of bufs) {
-    if (b.byteLength === TRACER_FLOATS * 4) tracerPool.push(b)
+    if (b.byteLength === TRACER_BYTES) tracerPool.push(b)
     else if (b.byteLength === fieldBytes) fieldPool.push(b)
   }
 }
@@ -237,7 +240,7 @@ function postFrame(steps: number, tickMs: number) {
   const { nx, ny, mask } = sim.terrain
   const field = new Uint8Array(fieldPool.pop() ?? new ArrayBuffer(nx * ny * 4))
   packField(field, sim.fluid.fieldViews(), mask, engine.ambient)
-  const packed = new Float32Array(tracerPool.pop() ?? new ArrayBuffer(TRACER_FLOATS * 4))
+  const packed = new Uint16Array(tracerPool.pop() ?? new ArrayBuffer(TRACER_BYTES))
   packTracers(packed, tracers)
   const out = cues
   cues = []
@@ -250,7 +253,13 @@ function postFrame(steps: number, tickMs: number) {
 function snapshot(): FrameSnapshot {
   const p = sim.plane
   const cloud = new Float32Array(clouds.count * 4)
-  for (let i = 0; i < clouds.count; i++) cloud.set([clouds.x[i], clouds.y[i], clouds.radius[i], clouds.alpha[i]], i * 4)
+  for (let i = 0; i < clouds.count; i++) {
+    const k = i * 4
+    cloud[k] = clouds.x[i]
+    cloud[k + 1] = clouds.y[i]
+    cloud[k + 2] = clouds.radius[i]
+    cloud[k + 3] = clouds.alpha[i]
+  }
   const trail = new Float32Array(planeTrail.count * 3)
   planeTrail.forEachPoint((x, y, t, k) => {
     trail[k * 3] = x

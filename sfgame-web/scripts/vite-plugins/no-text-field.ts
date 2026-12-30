@@ -26,7 +26,7 @@ export function noTextField(): Plugin {
       for (const [file, out] of Object.entries(bundle)) {
         const code = out.type === 'chunk' ? out.code : typeof out.source === 'string' ? out.source : ''
         const hit = /\.(js|html)$/.test(file) ? findTextField(code) : null
-        if (hit) this.error(`${file} 含文本输入框，B站 Toy 不允许：…${hit}…`)
+        if (hit) this.error(`${file} contains a text field prohibited by Bilibili Toy — …${hit}…`)
       }
     },
   }

@@ -51,7 +51,7 @@ export class SfPerf extends LitElement {
       justify-content: space-between;
       gap: var(--s1);
       min-width: 0;
-      font-size: 0.8125rem;
+      font-size: var(--t-xs);
       line-height: 1.5;
     }
 

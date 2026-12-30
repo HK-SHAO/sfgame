@@ -1,5 +1,7 @@
+import { FLORA, cloudGeometry } from '../app/render/shapes.ts'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { expect, test } from 'vite-plus/test'
+import { Camera } from '../app/render/camera.ts'
 import { frameWorld, PITCH, placeCamera } from '../app/render/rig.ts'
 import { scatter } from '../app/render/scatter.ts'
 import { buildTerrainMesh } from '../app/render/terrain-mesh.ts'
@@ -79,4 +81,38 @@ test.each([16 / 9, 4 / 3, 390 / 844])('取景：宽高比 %f 下世界四角完�
     reach = Math.max(reach, Math.abs(p.x), Math.abs(p.y))
   }
   expect(reach).toBeGreaterThan(0.93)
+})
+
+test('rotation uses the resized framing on the first frame without restarting the camera motion', () => {
+  const rotated = new Camera(false)
+  const reference = new Camera(false)
+  const shot = { home: false, close: false, subject: new Vector3() }
+  rotated.resize(568, 320, world)
+  reference.resize(360, 760, world)
+  for (const camera of [rotated, reference]) {
+    camera.arrive(world, false)
+    for (let i = 0; i < 36; i++) camera.step(1 / 60, shot)
+  }
+  rotated.resize(360, 760, world)
+  for (let i = 0; i < 90; i++) {
+    for (const camera of [rotated, reference]) camera.step(1 / 60, shot)
+    const source = new Vector3(28, -18, 0)
+    const difference = source.clone().project(rotated.cam).distanceTo(source.project(reference.cam))
+    expect(difference).toBeLessThan(1e-8)
+  }
+})
+
+test('云和植被的合并网格保留完整三角形与有效顶点属性', () => {
+  const cloud = cloudGeometry()
+  expect(cloud.index!.count).toBeGreaterThan(cloud.attributes.position.count)
+  for (const g of [cloud, ...Object.values(FLORA).map((make) => make())]) {
+    const count = g.attributes.position.count
+    for (const a of Object.values(g.attributes)) {
+      expect(a.count).toBe(count)
+      expect(a.array.every(Number.isFinite)).toBe(true)
+    }
+    expect((g.index?.count ?? count) % 3).toBe(0)
+    if (g.index) expect(g.index.array.every((i) => i >= 0 && i < count)).toBe(true)
+    g.dispose()
+  }
 })

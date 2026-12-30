@@ -60,14 +60,27 @@ export class GameController {
     this.events = events
     this.host = host
     this.governor = new Governor(undefined, window.matchMedia('(pointer: coarse)').matches ? 1 : 0)
-    this.stage = new Stage(canvas, this.calm)
-    this.stage.setQuality(this.governor.quality)
-    this.sim.onEvent = this.onSim
+    this.sim.preload()
+    try {
+      this.stage = new Stage(canvas, this.calm)
+      this.stage.setQuality(this.governor.quality)
+    } catch (error) {
+      this.sim.dispose()
+      throw error
+    }
+    this.sim.onEvent = (event) => {
+      try {
+        this.onSim(event)
+      } catch (error) {
+        events.onFatal(error instanceof Error ? error.message : String(error))
+      }
+    }
     this.loop = new GameLoop({
       advance: (n) => {
         if (this.view && !this.paused) this.sim.advance(n)
       },
       render: this.render,
+      onError: (error) => events.onFatal(error instanceof Error ? error.message : String(error)),
     })
     this.input = new GestureInput(canvas, {
       toWorld: (x, y) => this.stage.toWorld(x, y),
@@ -95,8 +108,20 @@ export class GameController {
     this.loop.start()
   }
 
+  dispose() {
+    clearTimeout(this.timer)
+    this.ro.disconnect()
+    this.loop.stop()
+    this.input.dispose()
+    this.sim.dispose()
+    this.stage.dispose()
+    sfx.fadeOutWind()
+    bgm.setPaused(true)
+  }
+
   load(level: LevelDef, sources: SourcePlacement[], mode: StageMode, ghost: GhostPath | null) {
     clearTimeout(this.timer)
+    this.input.cancel()
     this.level = level
     this.mode = mode
     this.view = null
@@ -118,7 +143,7 @@ export class GameController {
 
   restart() {
     clearTimeout(this.timer)
-    this.press = null
+    this.input.cancel()
     this.sim.send({ t: 'restart' })
   }
 
@@ -307,6 +332,8 @@ export class GameController {
   private onCue(c: SimCue) {
     this.stage.cue(c)
     if (c.k === 'goal' && c.won) {
+      clearTimeout(this.timer)
+      this.input.cancel()
       sfx.fadeOutWind()
       if (this.mode === 'attract') this.later(ATTRACT_REPLAY_MS)
     }

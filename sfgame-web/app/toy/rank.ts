@@ -1,4 +1,5 @@
-import { LEVELS } from '../game/levels.ts'
+import { locale } from '../core/locale.ts'
+import { LEVELS, LEVEL_ERRORS } from '../game/levels.ts'
 import { formatTime } from '../game/timer.ts'
 
 // 平台只有 3 个榜位且只留历史最高分：速通榜上报负耗时。
@@ -13,9 +14,43 @@ export interface ToyBoardDef {
 }
 
 export const TOY_BOARDS: readonly ToyBoardDef[] = [
-  { board: 1, key: 'progress', name: '过关数', desc: '通过的关卡越多越靠前', levelCount: LEVELS.length },
-  { board: 2, key: 'half', name: '前 10 关', desc: '前 10 关的最好成绩加起来，越短越靠前', levelCount: 10 },
-  { board: 3, key: 'full', name: '前 20 关', desc: '前 20 关的最好成绩加起来，越短越靠前', levelCount: 20 },
+  {
+    board: 1,
+    key: 'progress',
+    get name() {
+      return locale === 'en' ? 'Cleared' : '过关数'
+    },
+    get desc() {
+      return locale === 'en' ? 'Clear more levels to move up the board.' : '通过的关卡越多越靠前'
+    },
+    levelCount: LEVELS.length,
+  },
+  {
+    board: 2,
+    key: 'half',
+    get name() {
+      return locale === 'en' ? 'First 10' : '前 10 关'
+    },
+    get desc() {
+      return locale === 'en'
+        ? 'Lowest combined time for the first 10 levels wins.'
+        : '前 10 关的最好成绩加起来，越短越靠前'
+    },
+    levelCount: 10,
+  },
+  {
+    board: 3,
+    key: 'full',
+    get name() {
+      return locale === 'en' ? 'First 20' : '前 20 关'
+    },
+    get desc() {
+      return locale === 'en'
+        ? 'Lowest combined time for the first 20 levels wins.'
+        : '前 20 关的最好成绩加起来，越短越靠前'
+    },
+    levelCount: 20,
+  },
 ]
 
 // 平台分数取值钉死整数 ±16777215；越界本地抛错，这里先钳
@@ -39,12 +74,13 @@ export function builtinTotals(bestTotal: (id: string) => number | undefined): Be
 
 export function eligibleScores(totals: BestTotals): Array<{ board: number; score: number }> {
   const out: Array<{ board: number; score: number }> = []
-  const completed = totals.reduce<number>((n, t) => (t === undefined ? n : n + 1), 0)
+  const valid = (t: number | undefined) => t !== undefined && Number.isFinite(t) && t >= 0
+  const completed = totals.filter(valid).length
   if (completed > 0) out.push({ board: 1, score: completed })
   for (const def of TOY_BOARDS) {
-    if (def.key === 'progress') continue
+    if (def.key === 'progress' || LEVEL_ERRORS.length) continue
     const part = totals.slice(0, def.levelCount)
-    if (part.some((t) => t === undefined)) continue
+    if (part.length !== def.levelCount || !Array.from(part).every(valid)) continue
     const sum = part.reduce<number>((s, t) => s + (t ?? 0), 0)
     out.push({ board: def.board, score: timeToScore(sum) })
   }
@@ -52,6 +88,6 @@ export function eligibleScores(totals: BestTotals): Array<{ board: number; score
 }
 
 export function formatBoardScore(key: ToyBoardDef['key'], score: number): string {
-  if (key === 'progress') return `${score} 关`
+  if (key === 'progress') return locale === 'en' ? `${score} ${score === 1 ? 'level' : 'levels'}` : `${score} 关`
   return formatTime(scoreToTime(score))
 }

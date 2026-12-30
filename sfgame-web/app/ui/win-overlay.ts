@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import type { HudState, LevelDef } from '../game/types.ts'
@@ -43,6 +44,10 @@ export class SfWinOverlay extends LitElement {
       const n = nth++
       this.timers.push(window.setTimeout(() => fb.star(n), STAR_AT_MS + i * STAR_GAP_MS))
     })
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.counted = 1
+      return
+    }
     const t0 = performance.now()
     const tick = (now: number) => {
       this.counted = ramp(now - t0, 200, 1200)
@@ -62,12 +67,15 @@ export class SfWinOverlay extends LitElement {
     const { par, feathers, win } = this.level
     const ground = Math.max(0, extra - sources * SOURCE_PENALTY)
     const goals = [
-      { bit: STAR.clear, label: '到达旗帜' },
-      { bit: STAR.pace, label: par ? `${par} 秒内` : '不限时' },
-      { bit: STAR.feathers, label: feathers.length ? `光羽 ${this.hud.feathers}/${feathers.length}` : '没有光羽' },
+      { bit: STAR.clear, label: t.arrive },
+      { bit: STAR.pace, label: par ? t.within(formatTime(par)) : t.noLimit },
+      {
+        bit: STAR.feathers,
+        label: feathers.length ? `${t.feathers} ${this.hud.feathers}/${feathers.length}` : t.noFeathers,
+      },
     ]
     return html`
-      <section ${glass('panel')} role="dialog" aria-label="过关">
+      <section ${glass('panel')} role="dialog" aria-label=${t.won}>
         <ul>
           ${goals.map(
             (g, i) =>
@@ -79,34 +87,53 @@ export class SfWinOverlay extends LitElement {
               </li>`,
           )}
         </ul>
-        <h2 class="title-font">${win.title}</h2>
-        <p class="text">${win.text}</p>
-        <p class="total">
-          <b>${((time + extra) * this.counted).toFixed(1)}</b> 秒 ${this.result.best ? html`<em>新纪录</em>` : nothing}
-        </p>
-        <p class="parts">
-          飞行 ${formatTime(time)} · 放源 +${sources * SOURCE_PENALTY}
-          秒${ground >= 0.05 ? ` · 贴地 +${ground.toFixed(1)} 秒` : ''}
-          ${this.bestTotal !== undefined && !this.result.best ? html` · 最好 ${formatTime(this.bestTotal)}` : nothing}
-        </p>
-        <button class="btn primary next" @click=${() => this.send(this.hasNext ? 'next' : 'replay')}>
-          ${this.hasNext ? html`下一关${iconNext}` : html`${iconReset}再飞一次`}
-        </button>
-        <div class="row">
-          ${this.hasNext ? html`<button class="btn" @click=${() => this.send('replay')}>${iconReset}再飞一次</button>` : nothing}
-          <button class="btn" @click=${() => this.send('back')}>${iconHome}主页</button>
-          ${
-            this.shareable
-              ? html`<button class="btn" @click=${() => (this.shareOpen = true)}>${iconShare}分享</button>`
-              : nothing
-          }
+        <div class="summary">
+          <h2 class="title-font">${win.title}</h2>
+          <p class="text">${win.text}</p>
+          <p class="total">
+            <b>${formatTime((time + extra) * this.counted)}</b>
+            ${this.result.best ? html`<em>${t.record}</em>` : nothing}
+          </p>
+          <dl class="parts">
+            <div>
+              <dt>${t.flight}</dt>
+              <dd>${formatTime(time)}</dd>
+            </div>
+            <div>
+              <dt>${t.sources}</dt>
+              <dd>+${formatTime(sources * SOURCE_PENALTY)}</dd>
+            </div>
+            ${
+              ground >= 0.05
+                ? html`<div>
+                    <dt>${t.ground}</dt>
+                    <dd>+${formatTime(ground)}</dd>
+                  </div>`
+                : nothing
+            }
+          </dl>
+          ${this.bestTotal !== undefined && !this.result.best ? html`<p class="best">${t.best} ${formatTime(this.bestTotal)}</p>` : nothing}
+        </div>
+        <div class="actions">
+          <button class="btn primary next" @click=${() => this.send(this.hasNext ? 'next' : 'replay')}>
+            ${this.hasNext ? html`${t.next}${iconNext}` : html`${iconReset}${t.replay}`}
+          </button>
+          <div class="row">
+            ${this.hasNext ? html`<button class="btn" @click=${() => this.send('replay')}>${iconReset}${t.replay}</button>` : nothing}
+            <button class="btn" @click=${() => this.send('back')}>${iconHome}${t.home}</button>
+            ${
+              this.shareable
+                ? html`<button class="btn" @click=${() => (this.shareOpen = true)}>${iconShare}${t.share}</button>`
+                : nothing
+            }
+          </div>
         </div>
       </section>
       ${
         this.shareOpen
           ? html`<sf-share-sheet
               .query=${`lv=${this.level.id}`}
-              tip="把这一关发给朋友，看谁飞得更快。"
+              tip=${t.challenge}
               @close=${() => (this.shareOpen = false)}
             ></sf-share-sheet>`
           : nothing
@@ -123,17 +150,18 @@ export class SfWinOverlay extends LitElement {
         inset: 0;
         z-index: 5;
         display: flex;
-        padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b))
-          calc(var(--s4) + var(--safe-l));
+        padding: var(--frame);
       }
 
       section {
-        width: min(25rem, 100%);
+        width: min(27rem, 100%);
         max-height: 100%;
         margin: auto;
         overflow-y: auto;
-        padding: var(--s5);
-        border-radius: 2.25rem;
+        padding: var(--panel-pad);
+        border-radius: var(--r-panel);
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
         text-align: center;
         opacity: var(--ui);
         animation: open 760ms 120ms var(--glide) backwards;
@@ -150,19 +178,23 @@ export class SfWinOverlay extends LitElement {
       ul {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        margin-bottom: var(--s3);
+        margin-bottom: var(--s4);
+        column-gap: var(--s1);
       }
 
       li {
         display: grid;
         justify-items: center;
-        gap: 0.375rem;
+        align-content: start;
+        gap: var(--s2);
+        line-height: 1.35;
+        text-wrap: balance;
         font-size: var(--t-sm);
         font-weight: 600;
         color: var(--ink-2);
       }
 
-      li:nth-child(2) {
+      li:nth-child(2) i {
         translate: 0 -0.5rem;
       }
 
@@ -207,20 +239,28 @@ export class SfWinOverlay extends LitElement {
       }
 
       h2 {
-        font-size: 2.375rem;
+        font-size: 2.25rem;
+        overflow-wrap: anywhere;
         line-height: 1.25;
       }
 
       .text {
-        margin-top: var(--s1);
-        line-height: 1.6;
+        width: fit-content;
+        margin: var(--s1) auto 0;
+        line-height: var(--leading);
         font-size: var(--t-md);
         color: var(--ink-2);
-        text-wrap: balance;
+        text-wrap: pretty;
+        text-align: left;
+        overflow-wrap: anywhere;
       }
 
       .total {
-        margin-top: var(--s3);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        margin-top: var(--s4);
         font-weight: 600;
       }
 
@@ -242,8 +282,37 @@ export class SfWinOverlay extends LitElement {
       }
 
       .parts {
+        display: flex;
+        margin: var(--s3) 0 0;
+        padding: var(--s3) 0;
+        border-radius: var(--r-group);
+        background: var(--fill);
         font-size: var(--t-sm);
+        line-height: 1.4;
         color: var(--ink-2);
+      }
+
+      .parts div {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .parts div + div {
+        border-left: 1px solid var(--line);
+      }
+
+      dd {
+        margin: var(--s1) 0 0;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .best {
+        margin-top: var(--s2);
+        color: var(--ink-2);
+        font-size: var(--t-sm);
       }
 
       .next {
@@ -261,51 +330,100 @@ export class SfWinOverlay extends LitElement {
       .row .btn {
         flex: auto;
         padding: 0 var(--s2);
+        font-size: var(--t-sm);
       }
 
-      @media (max-height: 460px) {
+      @media (max-height: 500px) and (min-width: 460px) {
         section {
-          width: min(38rem, 100%);
+          width: min(44rem, 100%);
           display: grid;
-          grid-template-columns: 1fr 1fr;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+          grid-template-rows: 1fr auto;
           column-gap: var(--s5);
         }
 
-        ul,
-        .next,
-        .row {
-          grid-column: 2;
-        }
-
-        h2,
-        .text,
-        .total,
-        .parts {
-          grid-column: 1;
+        .summary {
+          grid-area: 1 / 1 / 3 / 2;
+          align-self: center;
+          text-align: left;
         }
 
         h2 {
-          padding-top: var(--s4);
+          font-size: var(--t-xl);
+        }
+
+        .text {
+          margin-inline: 0;
+          font-size: var(--t-sm);
+        }
+
+        .total {
+          margin-top: var(--s2);
+          justify-content: start;
+        }
+
+        .total b {
+          font-size: 2rem;
+        }
+
+        .parts {
+          display: grid;
+          margin-top: var(--s2);
+          padding: var(--s2) var(--s3);
+          gap: var(--s1);
+          border-radius: var(--r-md);
+        }
+
+        .parts div {
+          display: flex;
+          justify-content: space-between;
+        }
+
+        .parts div + div {
+          border: 0;
+        }
+
+        dd {
+          margin: 0;
         }
 
         ul {
-          grid-row: 1 / 4;
+          grid-area: 1 / 2;
           align-self: center;
+          margin: var(--s2) 0 var(--s4);
+        }
+
+        .actions {
+          grid-area: 2 / 2;
         }
 
         .next {
-          grid-row: 4;
           margin: 0 0 var(--s2);
-          min-height: 3rem;
-        }
-
-        .row {
-          grid-row: 5;
+          min-height: 3.25rem;
         }
 
         li .icon {
           width: 3rem;
           height: 3rem;
+        }
+      }
+
+      @media (max-width: 360px), (max-height: 500px) and (max-width: 640px) {
+        li {
+          font-size: var(--t-xs);
+        }
+
+        .row .btn {
+          flex-direction: column;
+          border-radius: var(--r-md);
+          padding: var(--s2) var(--s1);
+          font-size: var(--t-xs);
+          gap: var(--s1);
+        }
+
+        .row .icon {
+          width: var(--t-lg);
+          height: var(--t-lg);
         }
       }
 
@@ -315,7 +433,7 @@ export class SfWinOverlay extends LitElement {
         }
       }
 
-      @media (min-width: 900px) and (min-height: 461px) {
+      @media (min-width: 900px) and (min-height: 501px) {
         section {
           margin-right: 7%;
         }

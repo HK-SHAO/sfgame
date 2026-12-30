@@ -6,6 +6,7 @@ import {
   CLOUD_VALUE_MAX,
   parseCloudProgress,
   parseUnlocks,
+  restorePrecision,
   serializeCloudProgress,
   serializeUnlocks,
   UNLOCKS_CLOUD_KEY,
@@ -46,4 +47,19 @@ test('解锁集往返只含内置关卡', () => {
   const raw = serializeUnlocks([ids[0], 'my-diy', ids[3]], BUILTIN_LEVEL_IDS)
   expect([...parseUnlocks(raw, BUILTIN_LEVEL_IDS)]).toEqual([ids[0], ids[3]])
   expect(parseUnlocks('', BUILTIN_LEVEL_IDS).size).toBe(0)
+})
+
+test('cloud validation is atomic for invalid star masks, duplicates and large values', () => {
+  const valid = `${ids[0]}:12:4:1`
+  for (const mask of [0, 2, 3.5, 4, 6, 8]) {
+    expect(parseCloudProgress(`${valid},${ids[1]}:7:4:${mask}`, BUILTIN_LEVEL_IDS)).toBeNull()
+  }
+  expect(parseCloudProgress([valid, valid].join(','), BUILTIN_LEVEL_IDS)).toBeNull()
+  expect(parseCloudProgress('a'.repeat(CLOUD_VALUE_MAX) + ':1:1:1', BUILTIN_LEVEL_IDS)).toBeNull()
+})
+
+test('reading back a rounded score preserves local precision while merging stars', () => {
+  const local = entry(12.34, 4.04, 1)
+  expect(restorePrecision(entry(12.3, 4, 3), local)).toEqual({ time: 12.34, extra: 4.04, stars: 3 })
+  expect(restorePrecision(entry(12.1, 4, 3), local).time).toBe(12.1)
 })

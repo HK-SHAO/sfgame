@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import { codecs } from '../app/core/url-state.ts'
-import { lvCodec, snapCoord, sourceItem } from '../app/game/state.ts'
+import { lvCodec, sCodec, snapCoord, sourceItem } from '../app/game/state.ts'
 import { toBase64Url } from '../app/core/base64.ts'
 import type { SourcePlacement } from '../app/game/types.ts'
 
@@ -43,4 +43,9 @@ test('lv 解码：超长内联载荷被拒（防恶意 URL 驱动无界工作量
   expect(lvCodec.decode(encoded)).toEqual({ json })
   const big = toBase64Url(new TextEncoder().encode('{'.repeat(20_000)))
   expect(lvCodec.decode(big)).toBeNull()
+})
+
+test('oversized source layouts are discarded before splitting', () => {
+  expect(sCodec.decode('1,2,h_'.repeat(10000))).toEqual([])
+  expect(sCodec.decode('1,2,h')).toHaveLength(1)
 })

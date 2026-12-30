@@ -9,11 +9,13 @@ export interface DevToolsOptions {
 }
 
 export class DevTools implements PerfRecorder {
+  private host: HTMLElement | null = null
   private panel: SfDevPanel
   private perfEl: SfPerf
 
   constructor(opts: DevToolsOptions) {
     this.panel = new SfDevPanel()
+    this.panel.addEventListener('expand', () => this.host?.toggleAttribute('inspecting', this.panel.expanded))
     this.perfEl = new SfPerf()
     this.panel.append(this.perfEl)
     if (isToyHost()) return
@@ -24,7 +26,10 @@ export class DevTools implements PerfRecorder {
 
   mount(host: HTMLElement) {
     const root = host.shadowRoot
-    if (root && this.panel.parentNode !== root) root.appendChild(this.panel)
+    if (!root || this.panel.parentNode === root) return
+    this.host = host
+    host.toggleAttribute('inspecting', this.panel.expanded)
+    root.appendChild(this.panel)
   }
 
   record(sample: PerfSample) {
@@ -32,6 +37,8 @@ export class DevTools implements PerfRecorder {
   }
 
   destroy() {
+    this.host?.removeAttribute('inspecting')
+    this.host = null
     this.panel.remove()
   }
 }

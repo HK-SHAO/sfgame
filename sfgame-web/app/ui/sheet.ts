@@ -1,9 +1,10 @@
+import { t } from './messages.ts'
 import { LitElement, css, html } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
 import { glass } from './glass.ts'
 import { iconClose } from './icons.ts'
-import { base } from './shared-styles.ts'
+import { base, panel } from './shared-styles.ts'
 
 const LEAVE_MS = 260
 let open = 0
@@ -71,7 +72,8 @@ export class SfSheet extends LitElement {
         ? stops.length - 1
         : stops.indexOf(root.activeElement as HTMLElement)
       e.preventDefault()
-      stops[(now + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus()
+      const start = now === -1 && e.shiftKey ? 0 : now
+      stops[(start + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus()
     } else {
       e.stopPropagation()
     }
@@ -84,12 +86,20 @@ export class SfSheet extends LitElement {
   protected override render() {
     return html`
       <div class="scrim ${this.leaving ? 'leaving' : ''}" @click=${this.onScrim}>
-        <section ${glass('panel')} class="card" role="dialog" aria-modal="true" aria-label=${this.label} tabindex="-1">
+        <section
+          ${glass('panel')}
+          class="card panel"
+          role="dialog"
+          aria-modal="true"
+          aria-label=${this.label}
+          tabindex="-1"
+        >
           <header>
             <h2>${this.label}</h2>
-            <button class="x" @click=${this.close} aria-label="关闭">${iconClose}</button>
+            <button class="x" @click=${this.close} aria-label=${t.close}>${iconClose}</button>
           </header>
-          <div class="body"><slot></slot></div>
+          <div class="body scroll"><slot></slot></div>
+          <slot name="actions"></slot>
         </section>
       </div>
     `
@@ -97,6 +107,7 @@ export class SfSheet extends LitElement {
 
   static styles = [
     base,
+    panel,
     css`
       :host {
         position: fixed;
@@ -111,8 +122,7 @@ export class SfSheet extends LitElement {
         position: absolute;
         inset: 0;
         display: flex;
-        padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b))
-          calc(var(--s4) + var(--safe-l));
+        padding: var(--frame);
         animation: fade 260ms var(--ease);
         transition:
           opacity ${LEAVE_MS}ms var(--ease),
@@ -121,12 +131,7 @@ export class SfSheet extends LitElement {
 
       .card {
         width: min(27rem, 100%);
-        display: flex;
-        flex-direction: column;
-        max-height: 100%;
         margin: auto;
-        overflow: hidden;
-        border-radius: 2rem;
         outline: none;
         animation: rise 520ms var(--glide);
         transition: transform ${LEAVE_MS}ms var(--ease);
@@ -142,36 +147,15 @@ export class SfSheet extends LitElement {
         transform: translateY(1rem) scale(0.98);
       }
 
-      header {
-        display: flex;
-        align-items: center;
-        gap: var(--s3);
-        padding: var(--s5) var(--s5) var(--s3);
-      }
-
-      .body {
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding: var(--s1) var(--s5) var(--s5);
-        scrollbar-width: thin;
-        scrollbar-color: var(--line) transparent;
-        mask-image: linear-gradient(transparent, #000 0.25rem, #000 calc(100% - 1.25rem), transparent);
-      }
-
-      h2 {
-        flex: 1;
-        font: 700 var(--t-xl) / 1.25 var(--font-title);
-      }
-
       .x {
         display: grid;
         width: var(--tap);
-        height: var(--tap);
-        margin: -0.375rem -0.375rem -0.375rem 0;
-        border-radius: 50%;
-        background: var(--fill);
+        margin-right: calc(var(--s4) - var(--panel-pad));
+      }
+
+      ::slotted([slot='actions']) {
+        flex: none;
+        margin: 0 var(--panel-pad) var(--panel-pad);
       }
 
       .x .icon {
@@ -181,10 +165,6 @@ export class SfSheet extends LitElement {
       @media (max-height: 460px) {
         :host([wide]) .card {
           width: min(44rem, 100%);
-        }
-
-        header {
-          padding-block: var(--s4) var(--s2);
         }
       }
 

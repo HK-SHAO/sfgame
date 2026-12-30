@@ -38,7 +38,7 @@ export function wasmRebuild(): Plugin {
     apply: ({ mode }) => mode === 'development',
     async configureServer(server) {
       if (!(await compileWasm())) {
-        throw new Error('[wasm] 初始编译失败，请先修复 moon/ 源码')
+        throw new Error('[wasm] Initial build failed. Check moon/ sources.')
       }
       server.watcher.on('all', (event, p) => {
         // 新增或删除源文件只发 add/unlink

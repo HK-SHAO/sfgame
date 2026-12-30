@@ -1,19 +1,20 @@
+import { t } from './messages.ts'
 import { LitElement, css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { glass } from './glass.ts'
 import { iconBack } from './icons.ts'
-import { base } from './shared-styles.ts'
+import { base, panel } from './shared-styles.ts'
 
 @customElement('sf-page')
 export class SfPage extends LitElement {
+  @property({ type: Boolean, reflect: true }) wide = false
   @property() label = ''
-  @property({ type: Boolean, reflect: true }) tall = false
 
   protected override render() {
     return html`
-      <main ${glass('panel')}>
+      <main class="panel" ${glass('panel')}>
         <header>
-          <button @click=${() => this.dispatchEvent(new CustomEvent('back'))}>${iconBack}<span>返回</span></button>
+          <button @click=${() => this.dispatchEvent(new CustomEvent('back'))}>${iconBack}<span>${t.back}</span></button>
           <h1>${this.label}</h1>
         </header>
         <div class="scroll"><slot></slot></div>
@@ -23,60 +24,34 @@ export class SfPage extends LitElement {
 
   static styles = [
     base,
+    panel,
     css`
       :host {
         display: flex;
         height: 100%;
-        padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b))
-          calc(var(--s4) + var(--safe-l));
+        padding: var(--frame);
         opacity: var(--ui);
       }
 
       main {
-        display: flex;
-        flex-direction: column;
+        --panel-pad: var(--s4);
         width: min(36rem, 100%);
-        max-height: 100%;
-        margin: 0 auto auto;
-        border-radius: 2rem;
-        overflow: hidden;
+        margin: auto;
       }
 
-      :host([tall]) main {
-        height: 100%;
-      }
-
-      header {
-        display: flex;
-        align-items: center;
-        gap: var(--s4);
-        padding: var(--s4) var(--s5) var(--s3) var(--s4);
-      }
-
-      h1 {
-        font: 700 var(--t-xl) / 1.2 var(--font-title);
+      @media (min-width: 860px) {
+        :host([wide]) main {
+          width: min(56rem, 100%);
+          --panel-pad: var(--s5);
+        }
       }
 
       button {
         display: flex;
         align-items: center;
         gap: var(--s1);
-        min-height: var(--tap);
-        padding: 0 1.125rem 0 0.625rem;
-        border-radius: var(--r-pill);
-        background: var(--fill);
+        padding: 0 var(--s4) 0 var(--s2);
         font-weight: 600;
-      }
-
-      .scroll {
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding: var(--s2) var(--s4) var(--s5);
-        scrollbar-width: thin;
-        scrollbar-color: var(--line) transparent;
-        mask-image: linear-gradient(transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent);
       }
     `,
   ]

@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, type PropertyValues } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
 import type { SourceKind } from '../sim/types.ts'
@@ -64,11 +65,17 @@ export class SfGame extends LitElement {
     if (changed.has('rate')) c.setRate(this.rate)
     if (changed.has('kind')) c.setKind(this.kind)
     if (changed.has('inset')) c.setInset(this.inset)
-    if (this.level && (changed.has('level') || changed.has('mode'))) {
+    if (this.level && (changed.has('level') || changed.has('mode') || changed.has('devTools'))) {
       c.load(this.level, this.sources, this.mode, this.ghost)
     } else if (changed.has('ghost')) {
       c.setGhost(this.ghost)
     }
+  }
+
+  override disconnectedCallback() {
+    this.controller?.dispose()
+    this.controller = null
+    super.disconnectedCallback()
   }
 
   restart() {
@@ -97,6 +104,7 @@ export class SfGame extends LitElement {
 
   private showDeny(clientX: number, clientY: number) {
     const host = this.getBoundingClientRect()
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     this.denyRing.style.left = `${clientX - host.left}px`
     this.denyRing.style.top = `${clientY - host.top}px`
     this.denyRing.animate(
@@ -110,11 +118,7 @@ export class SfGame extends LitElement {
 
   protected override render() {
     return html`
-      <canvas
-        class=${this.mode}
-        role="img"
-        aria-label=${this.mode === 'play' ? '放置热源与冷源，用风把纸飞机送达旗帜' : '风中飞行的纸飞机'}
-      ></canvas>
+      <canvas class=${this.mode} role="img" aria-label=${this.mode === 'play' ? t.canvas : t.demo}></canvas>
       <div class="deny-ring" aria-hidden="true"></div>
     `
   }

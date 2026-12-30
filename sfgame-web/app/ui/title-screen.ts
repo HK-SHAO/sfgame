@@ -1,3 +1,6 @@
+import { locale } from '../core/locale.ts'
+import { bgm } from '../core/bgm.ts'
+import { switchLanguage, t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
@@ -9,7 +12,17 @@ import { commitUnlock, unlocks } from '../toy/unlock.ts'
 import { pushUnlocks } from '../toy/sync.ts'
 import type { LevelDef } from '../game/types.ts'
 import { base } from './shared-styles.ts'
-import { iconGear, iconInfo, iconPencil, iconPlane, iconPlay, iconStar, iconTrophy, themeIcons } from './icons.ts'
+import {
+  iconGear,
+  iconGlobe,
+  iconInfo,
+  iconPencil,
+  iconPlane,
+  iconPlay,
+  iconStar,
+  iconTrophy,
+  themeIcons,
+} from './icons.ts'
 import { glass } from './glass.ts'
 import { logo } from './logo.ts'
 import { PROMO_VIDEO_URL, onPromoClick } from './promo.ts'
@@ -25,6 +38,7 @@ export class SfTitleScreen extends LitElement {
   @property({ attribute: false }) chapter: Chapter = CHAPTERS[0]
   @state() private engageLevel: LevelDef | null = null
   @query('.deck') private deck!: HTMLElement
+  private offUnlocks: (() => void) | null = null
   private offProgress: (() => void) | null = null
   private ro = new ResizeObserver(() => this.emit('inset', this.clientHeight - this.deck.offsetTop))
   private swipeX: number | null = null
@@ -36,12 +50,18 @@ export class SfTitleScreen extends LitElement {
 
   override connectedCallback() {
     super.connectedCallback()
-    this.offProgress = progress.subscribe(() => this.requestUpdate())
+    const refresh = () => {
+      if (this.engageLevel && this.isOpen(this.engageLevel.id)) this.engageLevel = null
+      this.requestUpdate()
+    }
+    this.offUnlocks = unlocks.subscribe(refresh)
+    this.offProgress = progress.subscribe(refresh)
     window.addEventListener('keydown', this.onKey)
   }
 
   override disconnectedCallback() {
     this.offProgress?.()
+    this.offUnlocks?.()
     this.ro.disconnect()
     clearTimeout(this.holdTimer)
     window.removeEventListener('keydown', this.onKey)
@@ -57,7 +77,7 @@ export class SfTitleScreen extends LitElement {
 
   private get nextUp(): LevelDef | undefined {
     const todo = (l: LevelDef) => !progress.completed(l.id) && this.isOpen(l.id)
-    return this.chapter.levels.find(todo) ?? LEVELS.find(todo)
+    return this.chapter.levels.find(todo) ?? this.chapter.levels[0]
   }
 
   private turn(dir: number) {
@@ -66,7 +86,7 @@ export class SfTitleScreen extends LitElement {
   }
 
   private onKey = (e: KeyboardEvent) => {
-    if (this.engageLevel || e.ctrlKey || e.metaKey || e.altKey) return
+    if (this.closest('[inert]') || this.engageLevel || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'ArrowLeft') this.turn(-1)
     else if (e.key === 'ArrowRight') this.turn(1)
   }
@@ -98,7 +118,7 @@ export class SfTitleScreen extends LitElement {
     const { id, points } = e.detail
     if (!commitUnlock(id, points)) return
     fb.uiEnter()
-    pushUnlocks()
+    void pushUnlocks()
     this.engageLevel = null
   }
 
@@ -108,7 +128,7 @@ export class SfTitleScreen extends LitElement {
     return html`
       <main>
         <header>
-          <h1>${logo}<span>用温度创造风</span></h1>
+          <h1>${logo()}<span>${t.tagline}</span></h1>
           ${this.renderLinks(stars)}
         </header>
         <section
@@ -122,12 +142,12 @@ export class SfTitleScreen extends LitElement {
           <div class="lead">
             <div class="where">
               <h2 class="title-font">${next?.name ?? this.chapter.name}</h2>
-              <p>${next ? `第 ${levelNo(next.id)} 关 · ${next.tagline}` : this.chapter.motto}</p>
+              <p>${next ? `${t.level(levelNo(next.id))} · ${next.tagline}` : this.chapter.motto}</p>
             </div>
             ${
               next
                 ? html`<button ${glass('accent')} class="cta" @click=${() => this.emit('start', next.id)}>
-                    ${iconPlane}${stars === 0 ? '开始玩' : '继续玩'}
+                    ${iconPlane}${progress.completed(next.id) ? t.replay : next === this.chapter.levels[0] ? t.play : t.continuePlay}
                   </button>`
                 : nothing
             }
@@ -135,7 +155,7 @@ export class SfTitleScreen extends LitElement {
           <sf-level-route
             .chapter=${this.chapter}
             .next=${next}
-            .isOpen=${this.isOpen}
+            .isOpen=${(id: string) => this.isOpen(id)}
             @pick=${(e: CustomEvent<LevelDef>) => this.emit('start', e.detail.id)}
             @locked=${(e: CustomEvent<LevelDef>) => (this.engageLevel = e.detail)}
           ></sf-level-route>
@@ -143,7 +163,7 @@ export class SfTitleScreen extends LitElement {
         ${
           LEVEL_ERRORS.length > 0
             ? html`<div class="errors" role="alert">
-                <b>关卡加载失败 ${LEVEL_ERRORS.length} 个</b>
+                <b>${t.levelErrors(LEVEL_ERRORS.length)}</b>
                 ${LEVEL_ERRORS.map((m) => html`<p>${m}</p>`)}
               </div>`
             : nothing
@@ -169,14 +189,14 @@ export class SfTitleScreen extends LitElement {
   private renderChapters() {
     const active = CHAPTERS.indexOf(this.chapter)
     return html`
-      <nav class="chapters" aria-label="篇章" style=${`--at: ${active}; --n: ${CHAPTERS.length}`}>
+      <nav class="chapters" aria-label=${t.chapters} style=${`--at: ${active}; --n: ${CHAPTERS.length}`}>
         <i ${glass('thumb')} class="thumb"></i>
         ${CHAPTERS.map((c, i) => {
           const done = c.levels.filter((l) => progress.completed(l.id)).length
           return html`
             <button
               aria-pressed=${i === active}
-              aria-label="${c.name}，已通关 ${done} / ${c.levels.length}"
+              aria-label=${t.chapterProgress(c.name, done, c.levels.length)}
               @click=${() => i !== active && this.emit('chapter', c)}
             >
               ${themeIcons[c.theme]}<span>${c.name}</span>${done > 0 ? html`<small>${done}/${c.levels.length}</small>` : nothing}
@@ -187,23 +207,38 @@ export class SfTitleScreen extends LitElement {
     `
   }
 
+  private changeLanguage() {
+    fb.uiClick()
+    switchLanguage()
+    bgm.updateMetadata()
+    this.requestUpdate()
+  }
+
   private renderLinks(stars: number) {
     return html`
-      <nav ${glass('float')} class="links" aria-label="更多">
-        <span class="total" aria-label="已得 ${stars} 颗星，共 ${LEVELS.length * 3} 颗">
+      <nav ${glass('float')} class="links" aria-label=${t.more}>
+        <span class="total" aria-label=${t.totalStars(stars, LEVELS.length * 3)}>
           ${iconStar}<b>${stars}</b>/${LEVELS.length * 3}
         </span>
+        <button
+          class="language"
+          lang=${locale === 'en' ? 'zh-CN' : 'en'}
+          aria-label=${locale === 'en' ? '切换到中文' : 'Switch to English'}
+          @click=${this.changeLanguage}
+        >
+          ${iconGlobe}<span>${locale === 'en' ? '中文' : 'EN'}</span>
+        </button>
         <a href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${onPromoClick}
-          >${iconPlay}<span>视频</span></a
+          >${iconPlay}<span>${t.video}</span></a
         >
         ${
           isToyHost()
-            ? html`<button @click=${() => this.emit('rank')}>${iconTrophy}<span>排行</span></button>`
-            : html`<button @click=${() => this.emit('create')}>${iconPencil}<span>创作</span></button>`
+            ? html`<button @click=${() => this.emit('rank')}>${iconTrophy}<span>${t.rank}</span></button>`
+            : html`<button @click=${() => this.emit('create')}>${iconPencil}<span>${t.create}</span></button>`
         }
         ${
           this.dev
-            ? html`<button @click=${() => this.emit('dev-page')}>${iconGear}<span>开发</span></button>`
+            ? html`<button @click=${() => this.emit('dev-page')}>${iconGear}<span>${t.dev}</span></button>`
             : html`<button
                 @pointerdown=${this.onAboutDown}
                 @pointerup=${this.onAboutRelease}
@@ -212,7 +247,7 @@ export class SfTitleScreen extends LitElement {
                 @contextmenu=${(e: Event) => e.preventDefault()}
                 @click=${() => this.emit('about')}
               >
-                ${iconInfo}<span>关于</span>
+                ${iconInfo}<span>${t.about}</span>
               </button>`
         }
       </nav>
@@ -234,8 +269,7 @@ export class SfTitleScreen extends LitElement {
         flex-direction: column;
         justify-content: space-between;
         gap: var(--s3);
-        padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b))
-          calc(var(--s4) + var(--safe-l));
+        padding: var(--frame);
       }
 
       main > header,
@@ -330,10 +364,10 @@ export class SfTitleScreen extends LitElement {
         width: min(64rem, 100%);
         margin: 0 auto;
         display: grid;
-        grid-template-columns: 17rem 1fr;
+        grid-template-columns: 17rem minmax(0, 1fr);
         column-gap: var(--s5);
         padding: var(--s3) var(--s3) 0;
-        border-radius: 2.125rem;
+        border-radius: var(--r-panel);
         touch-action: pan-y;
       }
 
@@ -341,7 +375,7 @@ export class SfTitleScreen extends LitElement {
         grid-column: 1 / -1;
         position: relative;
         display: grid;
-        grid-template-columns: repeat(var(--n), 1fr);
+        grid-template-columns: repeat(var(--n), minmax(0, 1fr));
         padding: 0.25rem;
         border-radius: 1.3125rem;
         box-shadow: inset 0 0 0 1px var(--line);
@@ -362,7 +396,7 @@ export class SfTitleScreen extends LitElement {
         align-items: center;
         justify-content: center;
         gap: 0.375rem;
-        min-height: 2.875rem;
+        min-height: var(--tap);
         border-radius: 1.0625rem;
         color: var(--ink);
         font-size: var(--t-md);
@@ -417,7 +451,7 @@ export class SfTitleScreen extends LitElement {
 
       sf-level-route {
         align-self: center;
-        padding-top: var(--s5);
+        margin-top: var(--s5);
       }
 
       .errors {
@@ -434,11 +468,46 @@ export class SfTitleScreen extends LitElement {
         user-select: text;
       }
 
-      @media (max-height: 460px) {
-        main {
-          padding-block: calc(var(--s2) + var(--safe-t)) calc(var(--s2) + var(--safe-b));
+      @media (max-width: 360px) and (orientation: portrait) {
+        .chapters button span {
+          font-size: var(--t-xs);
+        }
+      }
+
+      @media (max-width: 900px) {
+        .links > * {
+          padding: 0 var(--s2);
+          font-size: var(--t-sm);
+        }
+        .chapters small {
+          display: none;
         }
 
+        .chapters button {
+          font-size: var(--t-sm);
+        }
+      }
+
+      @media (max-width: 740px) {
+        .deck {
+          grid-template-columns: 13rem minmax(0, 1fr);
+          column-gap: var(--s4);
+        }
+
+        .logo {
+          height: 5.5rem;
+        }
+
+        .where h2 {
+          font-size: var(--t-xl);
+        }
+
+        .where p {
+          font-size: var(--t-sm);
+        }
+      }
+
+      @media (max-height: 460px) {
         .logo {
           height: 4.75rem;
         }
@@ -449,11 +518,7 @@ export class SfTitleScreen extends LitElement {
         }
 
         .deck {
-          grid-template-columns: 13rem 1fr;
-        }
-
-        .chapters button {
-          min-height: 2.5rem;
+          grid-template-columns: 13rem minmax(0, 1fr);
         }
 
         .lead {
@@ -470,11 +535,13 @@ export class SfTitleScreen extends LitElement {
         }
 
         sf-level-route {
-          padding-top: var(--s4);
+          margin-top: var(--s4);
         }
       }
 
-      @media (max-width: 760px) and (orientation: portrait) {
+      @media (max-width: 840px) and (orientation: portrait),
+        (max-width: 660px) and (min-height: 461px),
+        (max-width: 459px) {
         main > header {
           flex-direction: column-reverse;
           align-items: center;
@@ -486,13 +553,26 @@ export class SfTitleScreen extends LitElement {
         }
 
         .links > * {
-          padding: 0 0.6875rem;
+          padding: 0 var(--s2);
+        }
+
+        .links > :is(button, a) {
+          flex-direction: column;
+          min-width: var(--tap);
+          justify-content: center;
+          gap: var(--s1);
+          padding: var(--s1) var(--s2);
+          font-size: var(--t-xs);
         }
 
         .deck {
           grid-template-columns: 1fr;
           row-gap: var(--s4);
           padding: var(--s3);
+        }
+
+        .logo {
+          height: clamp(5rem, 16vh, 7.5rem);
         }
 
         .chapters button {
@@ -519,16 +599,109 @@ export class SfTitleScreen extends LitElement {
         }
 
         .where h2 {
+          flex-shrink: 0;
           font-size: 1.875rem;
         }
 
         sf-level-route {
           order: 1;
-          padding-top: var(--s3);
+          margin-top: var(--s2);
         }
 
         .cta {
           order: 2;
+        }
+      }
+
+      @media (max-height: 570px) and (max-width: 660px) {
+        main > header {
+          gap: var(--s2);
+        }
+
+        h1 span {
+          display: none;
+        }
+
+        .logo {
+          height: 4.5rem;
+        }
+
+        .deck {
+          row-gap: var(--s2);
+        }
+
+        .where h2 {
+          font-size: var(--t-xl);
+        }
+
+        .cta {
+          min-height: 3.5rem;
+        }
+      }
+
+      @media (max-height: 460px) and (max-width: 459px) {
+        .logo {
+          height: 3.5rem;
+        }
+
+        .where {
+          justify-content: center;
+          padding: 0;
+        }
+
+        .cta {
+          min-height: var(--tap);
+        }
+      }
+
+      @media (max-height: 400px) and (max-width: 459px) {
+        h1 {
+          display: none;
+        }
+
+        .deck {
+          row-gap: var(--s1);
+        }
+
+        .where h2 {
+          font-size: var(--t-lg);
+        }
+      }
+
+      @media (max-height: 460px) and (min-width: 460px) and (max-width: 560px) {
+        main > header {
+          align-items: center;
+          gap: var(--s2);
+        }
+
+        .logo {
+          height: 3.5rem;
+        }
+
+        .links > * {
+          padding: 0 var(--s1);
+          font-size: var(--t-xs);
+          min-height: var(--tap);
+        }
+
+        .deck {
+          column-gap: var(--s3);
+          grid-template-columns: 10rem minmax(0, 1fr);
+        }
+
+        .lead {
+          padding-left: 0;
+        }
+
+        .cta {
+          font-size: var(--t-lg);
+          padding: 0 var(--s2);
+          gap: var(--s1);
+        }
+
+        .chapters button {
+          font-size: var(--t-xs);
+          gap: var(--s1);
         }
       }
     `,

@@ -20,10 +20,10 @@ test (b : @bench.T) {
   })
   b.bench(name="1-buoyancy", fn() { apply_buoyancy(1.0 / 60.0) })
   b.bench(name="2-copy-fields", fn() { copy_fields() })
-  b.bench(name="3-advect-单场", fn() {
-    advect_maccormack(u, u0, 1.0 / 60.0, 0.996)
+  b.bench(name="3-advect-three-fields", fn() {
+    advect_pass(1.0 / 60.0, false)
+    advect_pass(1.0 / 60.0, true)
   })
-  b.bench(name="3a-pass-单趟", fn() { advect_pass(u, u0, 1.0 / 60.0, 1.0) })
   b.bench(name="4-div", fn() { project_div() })
   b.bench(name="5-gs-12迭代", fn() { project_gs() })
   b.bench(name="6-grad", fn() { project_grad() })

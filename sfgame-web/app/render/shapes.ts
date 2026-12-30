@@ -26,7 +26,11 @@ export function paint(g: BufferGeometry, color: number, glow = 0): BufferGeometr
   const n = src.attributes.position.count
   const col = new Float32Array(n * 3)
   c.set(color)
-  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3)
+  for (let i = 0; i < col.length; i += 3) {
+    col[i] = c.r
+    col[i + 1] = c.g
+    col[i + 2] = c.b
+  }
   src.setAttribute('color', new BufferAttribute(col, 3))
   src.setAttribute('aGlow', new BufferAttribute(new Float32Array(n).fill(glow), 1))
   src.deleteAttribute('uv')
@@ -75,16 +79,17 @@ function blob(balls: Ball[], k: number, detail: number, low: number, high: numbe
   const v = new Vector3()
   // 二十面体逐面展开，同一方向重复约六次：只解一次
   const seen = new Map<string, number>()
+  const index = new Uint16Array(n)
   for (let i = 0; i < n; i++) {
     const key = `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`
     const j = seen.get(key)
     if (j !== undefined) {
-      position.setXYZ(i, position.getX(j), position.getY(j), position.getZ(j))
-      normal.setXYZ(i, normal.getX(j), normal.getY(j), normal.getZ(j))
-      col.copyWithin(i * 3, j * 3, j * 3 + 3)
+      index[i] = j
       continue
     }
-    seen.set(key, i)
+    const k = seen.size
+    index[i] = k
+    seen.set(key, k)
     v.fromBufferAttribute(position, i).multiply(half).normalize()
     let t = reach
     for (let s = 0; s < 60; s++) {
@@ -95,19 +100,23 @@ function blob(balls: Ball[], k: number, detail: number, low: number, high: numbe
     const x = mid.x + v.x * t
     const y = mid.y + v.y * t
     const z = mid.z + v.z * t
-    position.setXYZ(i, x, y, z)
+    position.setXYZ(k, x, y, z)
     const e = 0.02
     v.set(
       field(x + e, y, z) - field(x - e, y, z),
       field(x, y + e, z) - field(x, y - e, z),
       field(x, y, z + e) - field(x, y, z - e),
     ).normalize()
-    normal.setXYZ(i, v.x, v.y, v.z)
+    normal.setXYZ(k, v.x, v.y, v.z)
     c.copy(a).lerp(b, smoother((y - lo.y) / (hi.y - lo.y)))
-    col.set([c.r, c.g, c.b], i * 3)
+    col.set([c.r, c.g, c.b], k * 3)
   }
-  g.setAttribute('color', new BufferAttribute(col, 3))
-  g.setAttribute('aGlow', new BufferAttribute(new Float32Array(n).fill(glow), 1))
+  const size = seen.size * 3
+  g.setIndex(new BufferAttribute(index, 1))
+  g.setAttribute('position', new BufferAttribute(position.array.slice(0, size), 3))
+  g.setAttribute('normal', new BufferAttribute(normal.array.slice(0, size), 3))
+  g.setAttribute('color', new BufferAttribute(col.slice(0, size), 3))
+  g.setAttribute('aGlow', new BufferAttribute(new Float32Array(seen.size).fill(glow), 1))
   g.deleteAttribute('uv')
   return g
 }
@@ -134,8 +143,13 @@ function put(
 }
 
 export function merge(list: BufferGeometry[]): BufferGeometry {
+  if (list.some((g) => g.index)) {
+    for (const g of list) {
+      if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+    }
+  }
   const g = mergeGeometries(list)
-  if (!g) throw new Error('几何体合并失败：属性不一致')
+  if (!g) throw new Error('Cannot merge geometry with mismatched attributes')
   return g
 }
 

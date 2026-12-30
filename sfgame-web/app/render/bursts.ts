@@ -31,9 +31,11 @@ export class Bursts {
   private gravity = new Float32Array(BURST_CAP)
   private drag = new Float32Array(BURST_CAP)
   private cursor = 0
+  private pending = false
   alive = 0
 
   spawn(s: Spray, rand: () => number = Math.random) {
+    this.pending = true
     const between = ([a, b]: [number, number]) => a + (b - a) * rand()
     for (let k = 0; k < s.n; k++) {
       const i = this.cursor
@@ -52,6 +54,8 @@ export class Bursts {
   }
 
   step(dt: number) {
+    if (!this.pending && !this.alive) return
+    this.pending = false
     this.alive = 0
     for (let i = 0; i < BURST_CAP; i++) {
       if (this.left[i] <= 0) continue
@@ -69,6 +73,7 @@ export class Bursts {
   }
 
   clear() {
+    this.pending = false
     this.left.fill(0)
     for (let i = 0; i < BURST_CAP; i++) this.look[i * 4 + 1] = 0
     this.alive = 0

@@ -48,7 +48,7 @@ export class Tracers {
       terrain.originY,
       seed >>> 0,
     )
-    if (st !== 0) throw new Error('示踪粒子内核初始化失败（count/trailLen/地形场与编译期容量不符）')
+    if (st !== 0) throw new Error('Tracer capacity exceeded for count, trail length or terrain')
 
     this.ex = ex
     this.count = count

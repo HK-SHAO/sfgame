@@ -12,6 +12,15 @@ export class SimHost {
   private inflight = 0
   private recycled: ArrayBuffer[] = []
 
+  preload() {
+    // 与主线程建图重叠。若宿主禁止建线程，正式 load 会按当前 epoch 报错。
+    try {
+      this.ensure()
+    } catch {
+      return
+    }
+  }
+
   load(json: LevelJson, unlimited: boolean, sources: SourcePlacement[]) {
     this.epoch++
     this.inflight = 0
@@ -34,7 +43,11 @@ export class SimHost {
   }
 
   send(msg: Body<SimRequest>, transfer: Transferable[] = []) {
-    this.ensure().postMessage({ ...msg, epoch: this.epoch }, transfer)
+    try {
+      this.ensure().postMessage({ ...msg, epoch: this.epoch }, transfer)
+    } catch (error) {
+      this.fail(error instanceof Error ? error.message : String(error))
+    }
   }
 
   private ensure(): Worker {
@@ -42,19 +55,25 @@ export class SimHost {
     // new Worker(new URL(…)) 必须内联字面量，Vite 才能静态识别并打包 worker
     const w = new Worker(new URL('./sim-worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e: MessageEvent<SimEvent>) => {
-      if (e.data.t === 'fatal') return this.fail(e.data.message)
       if (e.data.epoch !== this.epoch) return
+      if (e.data.t === 'fatal') return this.fail(e.data.message)
       if (e.data.t === 'frame') this.inflight = Math.max(0, this.inflight - e.data.steps)
       this.onEvent(e.data)
     }
-    w.onerror = (e) => this.fail(e.message || '模拟线程启动失败')
+    w.onerror = (e) => {
+      if (this.worker === w) this.fail(e.message || 'Simulation worker failed to start')
+    }
     this.worker = w
     return w
   }
 
-  private fail(message: string) {
+  dispose() {
     this.worker?.terminate()
     this.worker = null
+  }
+
+  private fail(message: string) {
+    this.dispose()
     this.onEvent({ t: 'fatal', message, epoch: this.epoch })
   }
 }

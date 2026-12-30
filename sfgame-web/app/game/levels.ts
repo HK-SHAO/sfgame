@@ -1,3 +1,5 @@
+import { locale, localized } from '../core/locale.ts'
+import { chaptersEn, levelsEn } from './level-copy.ts'
 import { fnv1a } from '../core/seed.ts'
 import { levelFromJson } from './level-format.ts'
 import type { LvValue } from './state.ts'
@@ -79,10 +81,28 @@ export interface Chapter {
 // 坏关卡只记入 LEVEL_ERRORS：模块加载期抛错会让整个应用白屏
 export const LEVEL_ERRORS: string[] = []
 export const LEVELS_BY_ID = new Map<string, LevelDef>()
-for (const j of Object.values(LEVEL_JSONS)) {
+for (const [path, j] of Object.entries(LEVEL_JSONS)) {
   try {
+    if (path.split('/').pop() !== j.id + '.json' || LEVELS_BY_ID.has(j.id))
+      throw new Error(localized('Invalid level ID — ', '关卡编号有误：') + path)
     const level = levelFromJson(j, true)
-    LEVELS_BY_ID.set(level.id, level)
+    const english = levelsEn[level.id]
+    const text = () => (locale === 'en' && english ? english : j)
+    LEVELS_BY_ID.set(level.id, {
+      ...level,
+      get name() {
+        return text().name
+      },
+      get tagline() {
+        return text().tagline
+      },
+      get hint() {
+        return text().hint
+      },
+      get win() {
+        return text().win
+      },
+    })
   } catch (e) {
     LEVEL_ERRORS.push(e instanceof Error ? e.message : String(e))
   }
@@ -91,13 +111,18 @@ for (const j of Object.values(LEVEL_JSONS)) {
 const pick = (id: string) => LEVELS_BY_ID.get(id)
 
 export const CHAPTERS: Chapter[] = CHAPTER_DEFS.flatMap((c) => {
+  for (const id of c.ids) if (!pick(id)) LEVEL_ERRORS.push(localized('Missing level — ', '缺少关卡：') + id)
   const levels = c.ids.map(pick).filter((l): l is LevelDef => l !== undefined)
   const scene = pick(c.showcase.id) ?? levels[0]
   if (!scene) return []
   return [
     {
-      name: c.name,
-      motto: c.motto,
+      get name() {
+        return locale === 'en' ? chaptersEn[scene.theme][0] : c.name
+      },
+      get motto() {
+        return locale === 'en' ? chaptersEn[scene.theme][1] : c.motto
+      },
       theme: scene.theme,
       levels,
       showcase: { level: scene, sources: c.showcase.sources },
@@ -110,8 +135,8 @@ export const LEVELS: LevelDef[] = CHAPTERS.flatMap((c) => c.levels)
 export const BUILTIN_LEVEL_IDS: ReadonlySet<string> = new Set(LEVELS.map((l) => l.id))
 
 // 自制关卡以内容哈希为键：同名不同内容互不串号
-export function progressKey(lv: LvValue): string | undefined {
-  if (lv === null) return undefined
+export function progressKey(lv: LvValue, dev = false): string | undefined {
+  if (dev || lv === null) return undefined
   if ('id' in lv) return lv.id
   try {
     return fnv1a(JSON.stringify(JSON.parse(lv.json))).toString(36)

@@ -71,3 +71,11 @@ test('榜面格式化：进度榜按关数、速通榜按耗时', () => {
   expect(formatBoardScore('half', timeToScore(123.4))).toBe('2:03.4')
   expect(formatBoardScore('full', timeToScore(12.3))).toBe('12.3 秒')
 })
+
+test('short, sparse and non-finite runs do not qualify for speed boards', () => {
+  expect(eligibleScores([])).toEqual([])
+  expect(eligibleScores([1])).toEqual([{ board: 1, score: 1 }])
+  expect(eligibleScores(Array(20))).toEqual([])
+  expect(eligibleScores([NaN, -1, Infinity])).toEqual([])
+  expect(eligibleScores(Array(10).fill(12)).map((e) => e.board)).toEqual([1, 2])
+})

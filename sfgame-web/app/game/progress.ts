@@ -1,6 +1,6 @@
 import { store as browserStore, type KeyValueStore } from '../core/store.ts'
 import { BUILTIN_LEVEL_IDS } from './levels.ts'
-import { ALL_STARS } from './stars.ts'
+import { ALL_STARS, STAR } from './stars.ts'
 import { decodeGhost, encodeGhost, type GhostPath } from './ghost.ts'
 
 export const STORAGE_KEY = 'progress.v3'
@@ -31,13 +31,20 @@ function toEntry(raw: unknown, at?: number): ScoreEntry | null {
   const e = raw as Record<string, unknown>
   const when = at ?? e.at
   // 负值会永久挡住新纪录，一律视为损坏
-  if (!finite(e.time) || e.time < 0 || !finite(e.extra) || e.extra < 0 || !finite(when)) return null
-  if (!Number.isInteger(e.stars) || (e.stars as number) < 1 || (e.stars as number) > ALL_STARS) return null
+  if (!finite(e.time) || e.time < 0 || !finite(e.extra) || e.extra < 0 || !finite(when) || !finite(e.time + e.extra))
+    return null
+  if (
+    !Number.isInteger(e.stars) ||
+    (e.stars as number) < 1 ||
+    (e.stars as number) > ALL_STARS ||
+    !((e.stars as number) & STAR.clear)
+  )
+    return null
   return { time: e.time, extra: e.extra, total: e.time + e.extra, stars: e.stars as number, at: when }
 }
 
 function parse(raw: string | null): Record<string, ScoreEntry> {
-  const out: Record<string, ScoreEntry> = {}
+  const out: Record<string, ScoreEntry> = Object.create(null)
   if (!raw) return out
   try {
     const levels = (JSON.parse(raw) as { levels?: unknown } | null)?.levels
@@ -74,7 +81,10 @@ export class PlayerProgress {
     const best = !prev || e.total < prev.total
     if (!best && gained === 0) return { best, gained }
     this.absorb(key, e)
-    if (best && ghost && ghost.length > 0) this.store.set(GHOST_PREFIX + key, encodeGhost(ghost))
+    if (best) {
+      if (ghost?.length) this.store.set(GHOST_PREFIX + key, encodeGhost(ghost))
+      else this.store.remove(GHOST_PREFIX + key)
+    }
     this.trimInline()
     this.commit()
     return { best, gained }
@@ -87,6 +97,7 @@ export class PlayerProgress {
       const e = toEntry(raw, Date.now())
       const prev = this.levels[key]
       if (!e || (prev && prev.total <= e.total && (e.stars & ~prev.stars) === 0)) continue
+      if (!prev || e.total < prev.total) this.store.remove(GHOST_PREFIX + key)
       this.absorb(key, e)
       changed = true
     }

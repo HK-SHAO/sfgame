@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { LEVELS, levelSource, resolveLevel } from '../app/game/levels.ts'
+import { LEVELS, LEVELS_BY_ID, levelSource, progressKey, resolveLevel } from '../app/game/levels.ts'
 import { parseLevelText } from '../app/game/level-format.ts'
 import { lvCodec } from '../app/game/state.ts'
 
@@ -46,4 +46,19 @@ test('损坏/非法内联编码回落，空值与空串一致为 null', () => {
   expect(lvCodec.decode('____')).toBeNull()
   expect(lvCodec.decode('eA')).toEqual({ json: 'x' })
   expect(resolveLevel(lvCodec.decode('aGVsbG8') ?? null)).toBeUndefined()
+})
+
+test('developer sessions have no writable progress key', () => {
+  const builtin = { id: LEVELS[0].id }
+  const custom = { json: levelJson(builtin.id) }
+  expect(progressKey(builtin)).toBe(builtin.id)
+  expect(progressKey(custom)).not.toBe(builtin.id)
+  expect(progressKey(custom, true)).toBeUndefined()
+  expect(progressKey(builtin, true)).toBeUndefined()
+})
+
+test('built-in IDs appear exactly once in the chapter sequence', () => {
+  const ids = LEVELS.map((level) => level.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(ids.sort()).toEqual([...LEVELS_BY_ID.keys()].sort())
 })

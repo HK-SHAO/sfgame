@@ -1,3 +1,4 @@
+import { t } from './ui/messages.ts'
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { repeat } from 'lit/directives/repeat.js'
@@ -81,7 +82,13 @@ export class SfApp extends LitElement {
   private devTools: DevTools | null = null
   private disposeKeys: (() => void) | null = null
   private urlSubs: (() => void)[] = []
-  private activeLevelHash = ''
+  private get activeLevelHash() {
+    return progressKey(urlState.get('lv'), this.dev) ?? ''
+  }
+
+  private get builtin() {
+    return LEVELS_BY_ID.get(this.activeLevel.id) === this.activeLevel
+  }
 
   @query('sf-game') private gameEl!: SfGame
   @query('sf-hud') private hudEl!: SfHud
@@ -132,6 +139,7 @@ export class SfApp extends LitElement {
   }
 
   override disconnectedCallback() {
+    clearTimeout(this.leaveTimer)
     this.disposeUrlState()
     this.disposeKeys?.()
     this.disposeKeys = null
@@ -142,7 +150,7 @@ export class SfApp extends LitElement {
 
   protected override willUpdate(changed: PropertyValues) {
     this.syncDevTools()
-    if (this.screen === 'game' && (changed.has('screen') || changed.has('activeLevel'))) {
+    if (this.screen === 'game' && (changed.has('screen') || changed.has('activeLevel') || changed.has('urlDev'))) {
       this.hud = defaultHud(this.activeLevel)
       this.kind = this.activeLevel.budget.hot > 0 ? 'hot' : 'cold'
       this.ghost = progress.ghost(this.activeLevelHash)
@@ -171,6 +179,11 @@ export class SfApp extends LitElement {
       }),
       urlState.onChange('dev', (v) => {
         this.urlDev = v
+        this.initialSources = urlState.get('s')
+        if (!this.dev && this.rate > 4) {
+          this.rate = 1
+          bgm.setRate(1)
+        }
       }),
     ]
   }
@@ -181,6 +194,7 @@ export class SfApp extends LitElement {
   }
 
   private applyScreen(s: ScreenState) {
+    if (s.level !== this.activeLevel) this.shareOpen = false
     if (s.screen !== this.screen) {
       this.leaving = this.screen
       clearTimeout(this.leaveTimer)
@@ -191,7 +205,6 @@ export class SfApp extends LitElement {
     if (s.level) {
       this.activeLevel = s.level
       this.chapter = chapterOf(s.level.id) ?? this.chapter
-      this.activeLevelHash = progressKey(urlState.get('lv')) ?? ''
     }
     this.initialSources = s.sources
     if (s.screen !== 'game' && this.rate !== 1) {
@@ -277,7 +290,7 @@ export class SfApp extends LitElement {
   }
 
   private pickKind(kind: SourceKind) {
-    if (this.activeLevel.budget[kind] > 0) this.kind = kind
+    if (this.dev || this.activeLevel.budget[kind] > 0) this.kind = kind
   }
 
   private undoMove() {
@@ -297,17 +310,20 @@ export class SfApp extends LitElement {
     const next = e.detail
     const wasWon = this.hud.phase === 'won'
     this.hud = next
-    if (next.phase === 'won' && !wasWon) this.recordWin()
+    if (next.phase === 'won' && !wasWon) {
+      this.shareOpen = false
+      this.recordWin()
+    }
   }
 
   private onDeny(e: CustomEvent<DenyDetail>) {
     const { kind } = e.detail
     this.hudEl?.deny(kind)
     const left = kind === 'hot' ? this.hud.hotLeft : this.hud.coldLeft
-    const name = kind === 'hot' ? '热源' : '冷源'
-    if (left > 0) this.bannerEl?.say('这里放不下，换个空一点的地方')
-    else if (this.activeLevel.budget[kind] === 0) this.bannerEl?.say(`这一关没有${name}`)
-    else this.bannerEl?.say(`${name}用完了，点一下放好的可以拿走`)
+    const name = kind === 'hot' ? t.hot : t.cold
+    if (left > 0) this.bannerEl?.say(t.spaceNeeded)
+    else if (this.activeLevel.budget[kind] === 0) this.bannerEl?.say(t.unavailable(name))
+    else this.bannerEl?.say(t.usedUp(name))
   }
 
   private onSourcesChange(e: CustomEvent<SourcePlacement[]>) {
@@ -325,13 +341,14 @@ export class SfApp extends LitElement {
   private recordWin() {
     const { time, extra, feathers } = this.hud
     const stars = starsFor({ total: time + extra, feathers }, this.activeLevel)
-    const out = this.activeLevelHash
-      ? progress.record(this.activeLevelHash, { time, extra, stars }, this.gameEl.takeRecording())
+    const key = this.activeLevelHash
+    const out = key
+      ? progress.record(key, { time, extra, stars }, this.gameEl.takeRecording())
       : { best: false, gained: 0 }
     this.win = { ...out, stars }
-    if (this.dev) return
+    if (this.dev || !this.builtin) return
     if (out.best) onNewRecord()
-    else if (out.gained) onNewStars()
+    else if (out.gained) void onNewStars()
   }
 
   private onTime(e: CustomEvent<number>) {
@@ -340,7 +357,7 @@ export class SfApp extends LitElement {
 
   private onLost() {
     fb.deny()
-    this.bannerEl?.say('飞远了，再飞一次')
+    this.bannerEl?.say(t.lost)
   }
 
   private replay() {
@@ -362,10 +379,14 @@ export class SfApp extends LitElement {
     this.disposeKeys = setupKeys(
       {
         ...this.actions,
+        back: () => {
+          if (this.screen === 'game' && this.hudEl?.closeMenu()) return
+          this.actions.back()
+        },
         undo: () => this.undoMove(),
         redo: () => this.redoMove(),
       },
-      () => this.screen === 'game',
+      () => this.screen === 'game' && this.hud.phase !== 'won',
     )
   }
 
@@ -455,7 +476,7 @@ export class SfApp extends LitElement {
           @share=${() => (this.shareOpen = true)}
         ></sf-hud>
         <sf-banner
-          .hint=${won ? '' : this.hud.paused ? '已暂停，可以慢慢摆' : this.hud.sources === 0 ? (level.hint ?? '') : ''}
+          .hint=${won ? '' : this.hud.paused ? t.paused : this.hud.sources === 0 ? (level.hint ?? '') : ''}
         ></sf-banner>
         ${
           won
@@ -466,8 +487,8 @@ export class SfApp extends LitElement {
                   .hud=${this.hud}
                   .result=${this.win}
                   .bestTotal=${progress.best(this.activeLevelHash)?.total}
-                  .hasNext=${nextLevel(level.id) !== undefined}
-                  .shareable=${LEVELS_BY_ID.has(level.id)}
+                  .hasNext=${this.builtin && nextLevel(level.id) !== undefined}
+                  .shareable=${this.builtin}
                   @next=${this.playNext}
                   @replay=${this.replay}
                   @back=${this.actions.back}
@@ -479,7 +500,7 @@ export class SfApp extends LitElement {
           this.shareOpen
             ? html`<sf-share-sheet
                 .query=${stateQuery()}
-                tip="把你的摆法发给朋友，一打开就能看到。"
+                tip=${t.layoutTip}
                 @close=${() => (this.shareOpen = false)}
               ></sf-share-sheet>`
             : nothing
@@ -525,6 +546,16 @@ export class SfApp extends LitElement {
 
       .game {
         position: relative;
+      }
+
+      sf-hud[menu] + sf-banner {
+        --banner: 0;
+      }
+
+      @media (max-height: 460px) {
+        sf-hud[inspecting] + sf-banner {
+          --banner: 0;
+        }
       }
 
       .game > sf-win-overlay {

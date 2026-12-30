@@ -31,24 +31,24 @@ export function wasmStale(): boolean {
 
 export async function compileWasm(opts: { force?: boolean } = {}): Promise<boolean> {
   if (!opts.force && !wasmStale()) {
-    console.log('[moon] 产物已是最新，跳过编译')
+    console.log('[moon] WASM is up to date')
     return true
   }
   const t0 = performance.now()
   rmSync(join(moonDir, '_build'), { recursive: true, force: true })
   const r = spawnSync('moon', ['build', '--release', '--target', 'wasm'], { cwd: moonDir })
   if (r.error) {
-    console.error('[moon] 未找到 moon 工具链：请先安装 Moonbit 并确保 moon 在 PATH 中')
+    console.error('[moon] Install MoonBit and add moon to PATH')
     return false
   }
   if (r.status !== 0) {
     const ms = (performance.now() - t0).toFixed(0)
-    console.error(`[moon] wasm 编译 ✗（保留旧产物）${ms}ms`)
+    console.error(`[moon] WASM build failed, keeping previous output — ${ms}ms`)
     if (r.stderr) process.stderr.write(r.stderr)
     return false
   }
   cpSync(engineArtifact, engineOut)
-  console.log(`[moon] 编译 ✓ ${(performance.now() - t0).toFixed(0)}ms（wasm 引擎）`)
+  console.log(`[moon] Built WASM in ${(performance.now() - t0).toFixed(0)}ms`)
   return true
 }
 

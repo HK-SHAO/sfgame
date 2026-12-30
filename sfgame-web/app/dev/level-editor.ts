@@ -1,8 +1,10 @@
+import { locale } from '../core/locale.ts'
+import { t } from '../ui/messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { parseLevelText } from '../game/level-format.ts'
 import { levelSource } from '../game/levels.ts'
-import { urlState } from '../game/state.ts'
+import { LV_RAW_MAX, lvCodec, urlState } from '../game/state.ts'
 import { iconAlert, iconCheck } from '../ui/icons.ts'
 import { base } from '../ui/shared-styles.ts'
 
@@ -37,9 +39,9 @@ export class SfLevelEditor extends LitElement {
   private copy = async () => {
     try {
       await navigator.clipboard.writeText(this.currentText() ?? '')
-      this.say('已复制。在你的编辑器里改好，再复制回来')
+      this.say(t.editTip)
     } catch {
-      this.say('浏览器不让复制', true)
+      this.say(t.blocked, true)
     }
   }
 
@@ -47,7 +49,7 @@ export class SfLevelEditor extends LitElement {
     try {
       this.apply(await navigator.clipboard.readText())
     } catch {
-      this.say('读不到剪贴板，请直接按 Ctrl / ⌘ + V', true)
+      this.say(t.pasteTip, true)
     }
   }
 
@@ -59,7 +61,8 @@ export class SfLevelEditor extends LitElement {
   private apply(text: string) {
     try {
       const json = JSON.stringify(parseLevelText(text))
-      this.say('已生效')
+      if (lvCodec.encode({ json }).length > LV_RAW_MAX) return this.say(t.tooLarge, true)
+      this.say(t.applied)
       this.onApply?.(json)
     } catch (e) {
       this.say(e instanceof Error ? e.message : String(e), true)
@@ -69,9 +72,14 @@ export class SfLevelEditor extends LitElement {
   protected override render() {
     return html`
       <div class="row">
-        <button @click=${this.copy}>复制本关</button>
-        <button @click=${this.load}>从剪贴板载入</button>
-        <a href="./skills/level-design/SKILL.md" target="_blank" rel="noopener">教程</a>
+        <button @click=${this.copy}>${t.copyLevel}</button>
+        <button @click=${this.load}>${t.loadLevel}</button>
+        <a
+          href=${locale === 'en' ? './skills/level-design/GUIDE.en.md' : './skills/level-design/SKILL.md'}
+          target="_blank"
+          rel="noopener"
+          >${t.guide}</a
+        >
       </div>
       ${
         this.note
@@ -101,7 +109,8 @@ export class SfLevelEditor extends LitElement {
         flex: auto;
         display: grid;
         place-content: center;
-        min-height: 2.25rem;
+        min-height: var(--tap);
+        text-align: center;
         padding: 0 var(--s2);
         border-radius: var(--r-sm);
         background: var(--fill);

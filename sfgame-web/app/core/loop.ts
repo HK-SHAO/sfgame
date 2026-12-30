@@ -1,6 +1,7 @@
 export interface LoopHandlers {
   advance: (steps: number) => void
   render: (dt: number) => void
+  onError?: (error: unknown) => void
 }
 
 export const SIM_DT = 1 / 60
@@ -61,8 +62,9 @@ export class GameLoop {
         this.handlers.render(rdt)
       }
     } catch (e) {
-      console.error('游戏循环异常：', e)
       this.stop()
+      if (this.handlers.onError) this.handlers.onError(e)
+      else console.error('Game loop failed', e)
       return
     }
     this.rafId = requestAnimationFrame(this.frame)

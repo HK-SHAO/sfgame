@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { author, version } from '../../package.json'
@@ -6,7 +7,7 @@ import { countStars } from '../game/stars.ts'
 import { progress } from '../game/progress.ts'
 import { formatTime } from '../game/timer.ts'
 import { AUTHOR_SPACE_URL, AUTHOR_UID } from '../toy/engage.ts'
-import { isToyHost, toyCall, toyNavigateSpace } from '../toy/sdk.ts'
+import { isToyHost, toyCall, toyQuery, toyNavigateSpace } from '../toy/sdk.ts'
 import { fb } from '../core/feedback.ts'
 import { base, rows } from './shared-styles.ts'
 import { iconFeather, iconGlobe, iconHeart, iconKeyboard, iconHistory, iconNext, iconPlay, iconUser } from './icons.ts'
@@ -14,28 +15,30 @@ import { logo } from './logo.ts'
 import { PROMO_VIDEO_URL, onPromoClick } from './promo.ts'
 import './changelog.ts'
 
-const CREDITS = [
-  ['液态玻璃', 'bilalgursen/liquid-glass', 'MIT'],
-  ['磨砂玻璃', 'unzoid/liquid-glass', 'MIT'],
-  ['标题字体', '思源宋体', 'OFL'],
+const credits = () => [
+  ['Lit', 'Lit', 'BSD-3-Clause'],
+  ['Three.js', 'three.js', 'MIT'],
+  [t.liquid, 'bilalgursen/liquid-glass', 'MIT'],
+  [t.frosted, 'unzoid/liquid-glass', 'MIT'],
+  [t.font, t.fontName, 'OFL'],
 ]
 
-const KEYS: [string, string[]][] = [
-  ['放热源 / 冷源（鼠标处）', ['1', '2']],
-  ['暂停 / 继续', ['空格', 'P']],
-  ['重新飞', ['R']],
-  ['慢一点 / 快一点', ['[', ']']],
-  ['声音开关', ['M']],
-  ['撤销 / 重做', ['Ctrl/⌘ Z', 'Ctrl/⌘ ⇧ Z']],
-  ['回主页', ['Esc']],
+const keys = (): [string, string[]][] => [
+  [t.placeKeys, ['1', '2']],
+  [t.pauseKeys, [t.space, 'P']],
+  [t.restart, ['R']],
+  [t.rateKeys, ['[', ']']],
+  [t.muteKeys, ['M']],
+  [t.undoKeys, ['Ctrl/⌘ Z', 'Ctrl/⌘ ⇧ Z']],
+  [t.homeKeys, ['Esc']],
 ]
 
 const go = html`<span class="go">${iconNext}</span>`
 
 @customElement('sf-about-card')
 export class SfAboutCard extends LitElement {
-  @state() private toyAuthor: ToySDK.AuthorProfile | null = null
-  @state() private player: ToySDK.UserProfileResp | null = null
+  @state() private toyAuthor: ToySDK.Profile | null = null
+  @state() private player: ToySDK.Profile | null = null
   @state() private playerMissed = false
   @state() private playerPending = false
 
@@ -61,58 +64,47 @@ export class SfAboutCard extends LitElement {
   override connectedCallback() {
     super.connectedCallback()
     if (!isToyHost()) return
-    void toyCall((t) => t.getAuthorProfile()).then((r) => {
+    void toyQuery((t) => t.getAuthorProfile()).then((r) => {
       if (r && r.status === 'ok' && r.data) this.toyAuthor = r.data
     })
   }
 
   protected override render() {
     return html`
-      <div class="hero">
-        ${logo}
-        <p>用温度创造风，把纸飞机送到远方</p>
+      <div class="identity">
+        <div class="hero">
+          ${logo()}
+          <p>${t.story}</p>
+        </div>
+        ${this.renderJourney()}
+        <p class="lead">${t.intro}</p>
       </div>
-      ${this.renderJourney()}
-      <p class="lead">
-        空气遇热上升、遇冷下沉，冷暖之间就有了风。这里的风由真实的流体模拟算出来，草、旗帜、云和热浪都随它而动。没有敌人，没有倒计时，飞丢了就再飞一次。
-      </p>
-      <div class="rows">
-        <a class="row" href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${onPromoClick}>
-          ${iconPlay}<span class="text">看视频介绍</span>${go}
-        </a>
-        ${this.renderKeys()} ${this.renderMore(iconHistory, '更新历史', html`<sf-changelog></sf-changelog>`)}
-        ${this.renderMore(
-          iconGlobe,
-          'English',
-          html`<p lang="en">
-            Shape the wind with heat and cold, and carry a paper plane to the flag. Warm air rises, cool air sinks, and
-            the difference between them becomes wind — a real fluid simulation that also moves the grass, flags and
-            clouds. No enemies, no countdown: if a flight fails, fly again.
-          </p>`,
-        )}
+      <div class="links">
+        <div class="rows">
+          <a class="row" href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${onPromoClick}>
+            ${iconPlay}<span class="text">${t.watch}</span>${go}
+          </a>
+          ${this.renderKeys()} ${this.renderMore(iconHistory, t.history, html`<sf-changelog></sf-changelog>`)}
+        </div>
+        <div class="rows">
+          ${this.renderAuthor()} ${this.renderMore(iconFeather, t.inspiration, html`<p>${t.physics}</p>`)}
+          ${this.renderMore(
+            iconHeart,
+            t.credits,
+            html`<dl>
+              ${credits().map(
+                ([what, name, license]) =>
+                  html`<dt>${what}</dt>
+                    <dd><span>${name}</span><small>${license}</small></dd>`,
+              )}
+            </dl>`,
+          )}
+          <a class="row" href="./licenses.txt" target="_blank" rel="noopener"
+            >${iconGlobe}<span class="text">${t.licenses}</span>${go}</a
+          >
+        </div>
       </div>
-      <div class="rows">
-        ${this.renderAuthor()}
-        ${this.renderMore(
-          iconFeather,
-          '灵感来源',
-          html`<p>
-            菲尔兹奖得主邓煜的成果：从牛顿力学里的硬球碰撞，可以推导出玻尔兹曼方程与纳维–斯托克斯方程。这里的风，正由它们驱动。
-          </p>`,
-        )}
-        ${this.renderMore(
-          iconHeart,
-          '开源致谢',
-          html`<dl>
-            ${CREDITS.map(
-              ([what, name, license]) =>
-                html`<dt>${what}</dt>
-                  <dd><span>${name}</span><small>${license}</small></dd>`,
-            )}
-          </dl>`,
-        )}
-      </div>
-      <p class="fine">版本 ${version.split('-')[0]}<i></i>© ${new Date().getFullYear()} ${author.name}</p>
+      <p class="fine">${t.version} ${version.split('-')[0]}<i></i>© ${new Date().getFullYear()} ${author.name}</p>
     `
   }
 
@@ -129,9 +121,9 @@ export class SfAboutCard extends LitElement {
     if (!matchMedia('(any-hover: hover)').matches) return nothing
     return this.renderMore(
       iconKeyboard,
-      '键盘快捷键',
+      t.keys,
       html`<dl class="keys">
-        ${KEYS.map(
+        ${keys().map(
           ([name, keys]) =>
             html`<dt>${name}</dt>
               <dd>${keys.map((k) => html`<kbd>${k}</kbd>`)}</dd>`,
@@ -145,7 +137,7 @@ export class SfAboutCard extends LitElement {
     return html`
       <a class="row" href=${AUTHOR_SPACE_URL} target="_blank" rel="noopener" @click=${this.onAuthor}>
         ${a?.avatar ? html`<img src=${a.avatar} alt="" />` : iconUser}
-        <span class="text">${a?.nickname ?? author.name}</span><small>作者</small>${go}
+        <span class="text">${a?.nickname ?? author.name}</span><small>${t.author}</small>${go}
       </a>
     `
   }
@@ -155,18 +147,18 @@ export class SfAboutCard extends LitElement {
     const stars = best.reduce((n, b) => n + countStars(b.stars), 0)
     const total = best.reduce((n, b) => n + b.total, 0)
     return html`
-      <section class="rows" style="--rule: 0px" aria-label="我的旅程">
+      <section class="rows" style="--rule: 0px" aria-label=${t.journey}>
         ${isToyHost() ? this.renderPlayer() : nothing}
         <ul>
           <li>
             <b>${best.length}<small>/${LEVELS.length}</small></b
-            >通过关卡
+            >${t.levelsCleared}
           </li>
           <li>
             <b>${stars}<small>/${LEVELS.length * 3}</small></b
-            >得到星星
+            >${t.starsEarned}
           </li>
-          <li><b>${best.length > 0 ? formatTime(total) : '—'}</b>最好成绩合计</li>
+          <li><b>${best.length > 0 ? formatTime(total) : '—'}</b>${t.bestSum}</li>
         </ul>
       </section>
     `
@@ -178,11 +170,7 @@ export class SfAboutCard extends LitElement {
         ${this.player.avatar ? html`<img src=${this.player.avatar} alt="" />` : iconUser}
         <span class="text">${this.player.nickname}</span>
       </div>`
-    const label = this.playerPending
-      ? '正在获取…'
-      : this.playerMissed
-        ? '没有获取到，点一下再试'
-        : '显示我的 B站头像和昵称'
+    const label = this.playerPending ? t.loading : this.playerMissed ? t.missed : t.profile
     return html`<button class="row" ?disabled=${this.playerPending} @click=${this.revealPlayer}>
       ${iconUser}<span class="text">${label}</span>${go}
     </button>`
@@ -192,8 +180,12 @@ export class SfAboutCard extends LitElement {
     base,
     rows,
     css`
-      :host {
+      :host,
+      .identity,
+      .links {
         display: grid;
+        align-content: start;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--s4);
       }
 
@@ -201,14 +193,16 @@ export class SfAboutCard extends LitElement {
         display: grid;
         justify-items: center;
         gap: var(--s2);
-        padding-bottom: var(--s2);
+        padding: 0 var(--s4) var(--s2);
+        text-wrap: balance;
+        line-height: 1.45;
         font-size: var(--t-md);
         font-weight: 600;
         text-align: center;
       }
 
       .logo {
-        height: 6.5rem;
+        height: clamp(4rem, 10dvh, 6rem);
         fill: var(--ink);
       }
 
@@ -222,14 +216,18 @@ export class SfAboutCard extends LitElement {
 
       section ul {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         padding: var(--s4) 0;
       }
 
       section li {
         display: grid;
         justify-items: center;
-        gap: 0.125rem;
+        grid-template-rows: auto 1fr;
+        gap: var(--s1);
+        text-align: center;
+        text-wrap: balance;
+        line-height: 1.35;
         font-size: var(--t-sm);
         color: var(--ink-2);
       }
@@ -239,7 +237,7 @@ export class SfAboutCard extends LitElement {
       }
 
       section b {
-        font-size: 1.5rem;
+        font-size: clamp(var(--t-lg), 5vw, 1.5rem);
         line-height: 1.3;
         color: var(--ink);
         font-variant-numeric: tabular-nums;
@@ -254,7 +252,7 @@ export class SfAboutCard extends LitElement {
       .lead {
         padding: 0 var(--s4);
         font-size: var(--t-md);
-        line-height: 1.8;
+        line-height: 1.75;
         color: var(--ink-2);
         text-wrap: pretty;
       }
@@ -265,7 +263,7 @@ export class SfAboutCard extends LitElement {
 
       dl {
         display: grid;
-        grid-template-columns: auto 1fr;
+        grid-template-columns: minmax(0, auto) minmax(0, 1fr);
         gap: var(--s2) var(--s5);
         margin: 0;
         align-items: baseline;
@@ -298,7 +296,8 @@ export class SfAboutCard extends LitElement {
         border-radius: 0.5rem;
         background: var(--fill);
         box-shadow: inset 0 0 0 1px var(--line);
-        font: 600 var(--t-sm) / 1.6 inherit;
+        font: inherit;
+        font-weight: 600;
         text-align: center;
         white-space: nowrap;
       }
@@ -310,6 +309,76 @@ export class SfAboutCard extends LitElement {
         gap: var(--s2);
         font-size: var(--t-sm);
         color: var(--ink-2);
+      }
+
+      @media (max-width: 400px) {
+        section li {
+          font-size: var(--t-xs);
+        }
+
+        .inside {
+          padding-left: var(--s4);
+        }
+
+        dl {
+          gap: var(--s2) var(--s3);
+        }
+      }
+
+      @media (min-width: 860px) {
+        :host {
+          grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+          grid-template-rows: auto 1fr;
+          column-gap: var(--s6);
+        }
+
+        .identity {
+          padding-top: var(--s2);
+          gap: var(--s5);
+        }
+
+        .hero {
+          padding: 0;
+        }
+
+        .logo {
+          height: 5.5rem;
+        }
+
+        .links {
+          grid-area: 1 / 2 / 3 / 3;
+        }
+
+        .lead {
+          padding: 0 var(--s2);
+          text-wrap: balance;
+        }
+
+        .fine {
+          align-self: start;
+          justify-content: flex-start;
+          padding-left: var(--s2);
+        }
+      }
+
+      @media (max-height: 600px) and (min-width: 500px) and (max-width: 859px) {
+        .hero {
+          display: flex;
+          justify-content: center;
+          gap: var(--s4);
+          align-items: center;
+          text-align: left;
+          padding-bottom: 0;
+        }
+
+        .logo {
+          flex: none;
+          height: 3.25rem;
+        }
+
+        section ul {
+          padding-block: var(--s3);
+        }
       }
 
       .fine i {

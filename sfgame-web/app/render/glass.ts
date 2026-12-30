@@ -23,8 +23,8 @@ import {
 } from 'three'
 import { PANE_FLOATS, PANE_MAX, type GlassSheet } from '../core/glass.ts'
 
-// 模糊图边长 = CSS 像素的一半，于是 10px 的标准差恒为 5 个纹素，与设备像素比无关
-const FROST_DIV = 2
+// 标准差 10 CSS 像素即 2.5 纹素，线性过滤将相邻高斯权重合成一次采样。
+const FROST_DIV = 4
 const GAMMA = '1.4'
 
 const VERTEX = /* glsl */ `
@@ -103,17 +103,21 @@ void main() {
   float d = body(p);
   if (d > 40.0) discard;
   float inside = cover(d);
-  vec2 n = normalize(vec2(body(p + vec2(0.5, 0.0)) - body(p - vec2(0.5, 0.0)), body(p + vec2(0.0, 0.5)) - body(p - vec2(0.0, 0.5))) + 1e-6);
+  vec2 n = vec2(0.0);
+  if (d > -20.0 && d < 2.5) n = normalize(vec2(body(p + vec2(0.5, 0.0)) - body(p - vec2(0.5, 0.0)), body(p + vec2(0.0, 0.5)) - body(p - vec2(0.0, 0.5))) + 1e-6);
 
   float panel = clamp((min(vBox.z, vBox.w) * 2.0 - 64.0) / 96.0, 0.0, 1.0);
-  float lift = vForm.w;
-  float sigma = mix(mix(3.0, 12.0, panel), 20.0, lift);
-  float shade = (mix(0.10, 0.12, panel) + 0.06 * lift + 0.08 * uDark) * (1.0 - gauss(body(p - vec2(0.0, mix(4.0, 8.0, panel))) / sigma));
-  if (d < 2.5) {
-    float page = max(luma(texture2D(uSharp, uvOf(vAt)).rgb), 0.35);
-    shade += (1.0 - shade) * line(d, 0.85) * min(0.38 * mix(0.3, 1.0, 1.0 - abs(n.y)) / page, 0.9);
+  float shade = 0.0;
+  if (inside < 1.0) {
+    float lift = vForm.w;
+    float sigma = mix(mix(3.0, 12.0, panel), 20.0, lift);
+    shade = (mix(0.10, 0.12, panel) + 0.06 * lift + 0.08 * uDark) * (1.0 - gauss(body(p - vec2(0.0, mix(4.0, 8.0, panel))) / sigma));
+    if (d < 2.5) {
+      float page = max(luma(texture2D(uSharp, uvOf(vAt)).rgb), 0.35);
+      shade += (1.0 - shade) * line(d, 0.85) * min(0.38 * mix(0.3, 1.0, 1.0 - abs(n.y)) / page, 0.9);
+    }
+    if (inside <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, shade * vForm.y); return; }
   }
-  if (inside <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, shade * vForm.y); return; }
 
   float within = max(-d, 0.0);
   float halfMin = min(vBox.z, vBox.w);
@@ -164,11 +168,13 @@ void main() {
     float wash = 1.0 - within / reach;
     c += (1.0 - c) * more * inversesqrt(0.05 + peak) * smoothstep(0.008, 0.075, hue) * (0.3 * wash * wash + 0.66 * line(-d, 1.2));
   }
-  vec2 g = (vAt - vSpot.xy) / max(vDye.w, 1.0);
-  float glow = vSpot.z * exp(-dot(g, g));
-  float cl = max(luma(c), 1e-4);
-  c *= pow(cl, 1.0 / (1.0 + glow)) / cl;
-  c = mix(c, vec3(1.0), clamp(vSpot.w * max(1.0 - length(g) * 0.7, 0.0), 0.0, 1.0));
+  if (vSpot.z > 0.00001) {
+    vec2 g = (vAt - vSpot.xy) / max(vDye.w, 1.0);
+    float glow = vSpot.z * exp(-dot(g, g));
+    float cl = max(luma(c), 1e-4);
+    c *= pow(cl, 1.0 / (1.0 + glow)) / cl;
+    c = mix(c, vec3(1.0), clamp(vSpot.w * max(1.0 - length(g) * 0.7, 0.0), 0.0, 1.0));
+  }
   c = clamp(c, 0.0, 1.0);
 
   float a = inside + shade * (1.0 - inside);
@@ -180,15 +186,11 @@ varying vec2 vUv;
 uniform sampler2D uTex;
 uniform vec2 uStep;
 void main() {
-  vec3 sum = vec3(0.0);
-  float total = 0.0;
-  for (int i = -6; i <= 6; i++) {
-    float x = float(i) * 2.0;
-    float w = exp(-0.5 * x * x / 25.0);
-    sum += texture2D(uTex, vUv + uStep * x).rgb * w;
-    total += w;
-  }
-  gl_FragColor = vec4(sum / total, 1.0);
+  vec3 c = texture2D(uTex, vUv).rgb * 0.16100337;
+  c += (texture2D(uTex, vUv + uStep * 1.440286).rgb + texture2D(uTex, vUv - uStep * 1.440286).rgb) * 0.26553729;
+  c += (texture2D(uTex, vUv + uStep * 3.363547).rgb + texture2D(uTex, vUv - uStep * 3.363547).rgb) * 0.12313370;
+  c += (texture2D(uTex, vUv + uStep * 5.293178).rgb + texture2D(uTex, vUv - uStep * 5.293178).rgb) * 0.03082732;
+  gl_FragColor = vec4(c, 1.0);
 }`
 
 const SHRINK = /* glsl */ `

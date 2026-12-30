@@ -23,6 +23,7 @@ export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): (
     const mod = e.ctrlKey || e.metaKey
     const code = e.code
     if (mod) {
+      if (!isGameScreen()) return
       if (!e.altKey) {
         if (code === 'KeyZ' && !e.shiftKey) handlers.undo()
         else if (code === 'KeyZ' && e.shiftKey) handlers.redo()

@@ -26,6 +26,7 @@ export class Particles {
   readonly bursts = new Bursts()
   // 点尺寸换算：世界单位 → 像素（按相机距离透视）
   readonly uPixel = { value: 1 }
+  private burst: Points
   private burstGeometry = new BufferGeometry()
   private weather: Points<BufferGeometry, ShaderMaterial>
   private uKind = { value: 0 }
@@ -88,6 +89,7 @@ void main() {
 }`,
       }),
     )
+    this.burst = burst
     burst.frustumCulled = false
     burst.renderOrder = 30
     this.group.add(burst)
@@ -184,9 +186,9 @@ void main() {
   }
 
   step(dt: number) {
-    const was = this.bursts.alive
     this.bursts.step(dt)
-    if (was === 0 && this.bursts.alive === 0) return
+    this.burst.visible = this.bursts.alive > 0
+    if (!this.burst.visible) return
     for (const k of ['position', 'aColor', 'aLook']) this.burstGeometry.attributes[k].needsUpdate = true
   }
 }

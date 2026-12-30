@@ -74,6 +74,7 @@ export class LevelSimulation {
   groundedTime = 0
   visited: boolean[]
   visitedCount = 0
+  readonly goalsNow: number[] = []
   readonly balloons: BalloonState[]
   poppedCount = 0
   readonly poppedNow: number[] = []
@@ -181,6 +182,7 @@ export class LevelSimulation {
     this.groundedTime = 0
     this.visited.fill(false)
     this.visitedCount = 0
+    this.goalsNow.length = 0
     this.resetBalloons()
     this.resetPickups()
     this.paused = false
@@ -195,6 +197,7 @@ export class LevelSimulation {
     this.phase = 'playing'
     this.visited.fill(false)
     this.visitedCount = 0
+    this.goalsNow.length = 0
     this.resetBalloons()
     this.resetPickups()
     this.setPaused(false)
@@ -229,6 +232,7 @@ export class LevelSimulation {
   canPlaceAt(x: number, y: number): boolean {
     const { w, h } = this.level.world
     // 小世界按比例收缩：与贴地净空之和恒小于 h，不会整图不可放
+    if (!Number.isFinite(x) || !Number.isFinite(y) || y > h) return false
     if (x < 0.5 || x > w - 0.5 || y < Math.min(TOP_BAND, h / 6)) return false
     if (this.terrain.sample(x, y) < GROUND_PLACE_MARGIN) return false
     for (const s of this.sources) {
@@ -238,10 +242,22 @@ export class LevelSimulation {
   }
 
   placeSource(x: number, y: number, kind: SourceKind, force = false): Source | null {
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      x < 0 ||
+      x > this.level.world.w ||
+      y < 0 ||
+      y > this.level.world.h
+    )
+      return null
     if (!force && this.phase !== 'playing') return null
     if (!this.unlimited && (kind === 'hot' ? this.hotLeft <= 0 : this.coldLeft <= 0)) return null
     // 点进山体时沿法向推出：在脚下放源是核心操作，不应拒绝
-    const p = projectOut(this.terrain, x, y, GROUND_SNAP_LIFT)
+    // 已钉值的落点只检查净空。重复投影会把斜坡上的合法坐标再推远 0.01。
+    const restored =
+      force && snapCoord(x) === x && snapCoord(y) === y && this.terrain.sample(x, y) >= GROUND_PLACE_MARGIN
+    const p = restored ? { x, y } : projectOut(this.terrain, x, y, GROUND_SNAP_LIFT)
     // 钉到 URL 精度：流场混沌，恢复出的坐标须与现场逐位相同
     const px = snapCoord(p.x)
     const py = snapCoord(p.y)
@@ -269,9 +285,13 @@ export class LevelSimulation {
       Math.abs(a.y - b.y) < URL_PRECISION_TOLERANCE
     const stale = this.sources.filter((s) => !target.some((t) => match(s, t)))
     for (const s of stale) this.removeSource(s.id)
+    // 热量逐源累加，撤销删除时也须还原源顺序。
+    const order = new Map<Source, number>()
     for (const t of target) {
-      if (!this.sources.some((s) => match(s, t))) this.placeSource(t.x, t.y, t.kind, true)
+      const source = this.sources.find((s) => match(s, t)) ?? this.placeSource(t.x, t.y, t.kind, true)
+      if (source && !order.has(source)) order.set(source, order.size)
     }
+    this.sources.sort((a, b) => order.get(a)! - order.get(b)!)
   }
 
   step(dt: number) {
@@ -406,6 +426,7 @@ export class LevelSimulation {
   }
 
   private checkGoals() {
+    this.goalsNow.length = 0
     if (!this.revealed) return
     let changed = false
     for (let i = 0; i < this.level.goals.length; i++) {
@@ -417,6 +438,7 @@ export class LevelSimulation {
       const dy = this.plane.y - gy
       const dist = Math.sqrt(dx * dx + dy * dy)
       if (!Number.isFinite(dist) || dist >= g.r) continue
+      this.goalsNow.push(i)
       this.visited[i] = true
       this.visitedCount++
       changed = true

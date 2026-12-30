@@ -46,6 +46,7 @@ if (vInfo.z > 0.5) {
 const tuft = () => {
   // 三片叶成簇，双面绕序；法线恒朝上
   const p: number[] = []
+  const indices: number[] = []
   for (const [dx, lean, h] of [
     [-0.12, -0.16, 0.8],
     [0, 0.05, 1],
@@ -54,10 +55,13 @@ const tuft = () => {
     const a = [dx - 0.055, 0, 0]
     const b = [dx + 0.055, 0, 0]
     const t = [dx + lean, h, 0]
-    p.push(...a, ...b, ...t, ...b, ...a, ...t)
+    const i = p.length / 3
+    p.push(...a, ...b, ...t)
+    indices.push(i, i + 1, i + 2, i + 1, i, i + 2)
   }
   const n = p.length / 3
   const g = new BufferGeometry()
+  g.setIndex(indices)
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3))
   const up = new Float32Array(n * 3)
   const shade = new Float32Array(n * 3)

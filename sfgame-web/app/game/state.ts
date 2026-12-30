@@ -37,7 +37,7 @@ export type AppView = 'title' | 'dev' | 'storage' | 'about' | 'rank'
 export type LvValue = { id: string } | { json: string } | null
 
 // 限制恶意 URL 能驱动的解析与烘焙量
-const LV_RAW_MAX = 16_000
+export const LV_RAW_MAX = 16_000
 
 export const lvCodec: UrlStateCodec<LvValue> = {
   encode(v) {
@@ -58,7 +58,11 @@ export const lvCodec: UrlStateCodec<LvValue> = {
   },
 }
 
-const sCodec = codecs.list<SourcePlacement>([], sourceItem, '_')
+const list = codecs.list<SourcePlacement>([], sourceItem, '_')
+export const sCodec: UrlStateCodec<SourcePlacement[]> = {
+  encode: list.encode,
+  decode: (raw) => (raw && raw.length > LV_RAW_MAX ? [] : list.decode(raw)),
+}
 
 export const urlState = new UrlState({
   lv: lvCodec,

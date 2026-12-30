@@ -1,3 +1,5 @@
+import { locale } from '../core/locale.ts'
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { base } from './shared-styles.ts'
@@ -17,13 +19,13 @@ export class SfChangelog extends LitElement {
             <li>
               <h3>${e.version}<time>${e.date.replaceAll('-', '.')}</time></h3>
               <ul>
-                ${e.items.map((text) => html`<li>${text}</li>`)}
+                ${(locale === 'en' ? e.en : e.items).map((text) => html`<li>${text}</li>`)}
               </ul>
             </li>
           `,
         )}
       </ol>
-      ${this.all ? nothing : html`<button @click=${() => (this.all = true)}>更早的版本</button>`}
+      ${this.all ? nothing : html`<button @click=${() => (this.all = true)}>${t.older}</button>`}
     `
   }
 

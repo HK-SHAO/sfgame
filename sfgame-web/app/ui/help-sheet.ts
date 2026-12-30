@@ -1,3 +1,5 @@
+import { SOURCE_PENALTY, GROUND_PENALTY_RATE } from '../game/timer.ts'
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
 import { base, buttons, rows } from './shared-styles.ts'
@@ -7,36 +9,42 @@ import './sheet.ts'
 
 @customElement('sf-help-sheet')
 export class SfHelpSheet extends LitElement {
+  @property({ type: Boolean }) hot = true
   @property({ type: Boolean }) cold = true
   @query('sf-sheet') private sheet!: SfSheet
 
   protected override render() {
     return html`
-      <sf-sheet wide label="怎么玩" @close=${() => this.dispatchEvent(new Event('close'))}>
-        <p class="goal">用风把纸飞机送到旗帜旁边。</p>
+      <sf-sheet wide label=${t.howTo} @close=${() => this.dispatchEvent(new Event('close'))}>
+        <p class="goal">${t.goal}</p>
         <ul class="rows">
-          <li class="hot">
-            <i>${iconFlame}</i>
-            <p><b>热源让风往上吹</b>选「热源」，点一下空地</p>
-          </li>
+          ${
+            this.hot
+              ? html`<li class="hot">
+                  <i>${iconFlame}</i>
+                  <p><b>${t.heatRises}</b>${this.cold ? t.placeHot : t.hotOnly}</p>
+                </li>`
+              : nothing
+          }
           ${
             this.cold
               ? html`<li class="cold">
                   <i>${iconSnow}</i>
-                  <p><b>冷源让风往下沉</b>选「冷源」再点，长按空地也行</p>
+                  <p><b>${t.coldSinks}</b>${this.hot ? t.placeCold : t.coldOnly}</p>
                 </li>`
               : nothing
           }
           <li>
             <i>${iconTrash}</i>
-            <p><b>放错了？</b>再点它一下就拿走</p>
+            <p><b>${t.mistake}</b>${t.remove}</p>
           </li>
           <li class="gold">
             <i>${iconStar}</i>
-            <p><b>每关三颗星</b>到达旗帜、飞得够快、集齐光羽</p>
+            <p><b>${t.threeStars}</b>${t.objectives}</p>
           </li>
         </ul>
-        <button class="btn primary" @click=${() => this.sheet.close()}>知道了</button>
+        <p class="rule">${t.timeRule(SOURCE_PENALTY, GROUND_PENALTY_RATE)}</p>
+        <div slot="actions"><button class="btn primary" @click=${() => this.sheet.close()}>${t.gotIt}</button></div>
       </sf-sheet>
     `
   }
@@ -46,14 +54,26 @@ export class SfHelpSheet extends LitElement {
     buttons,
     rows,
     css`
+      .btn {
+        width: 100%;
+      }
+
       .goal {
-        font-size: 1.125rem;
+        font-size: var(--t-md);
+        line-height: 1.45;
         font-weight: 600;
+      }
+
+      .rule {
+        margin-top: var(--s3);
+        color: var(--ink-2);
+        font-size: var(--t-sm);
+        line-height: 1.5;
       }
 
       .rows {
         --rule: 4.375rem;
-        margin: var(--s4) 0 var(--s5);
+        margin-top: var(--s4);
       }
 
       li {
@@ -69,8 +89,8 @@ export class SfHelpSheet extends LitElement {
       i {
         flex: none;
         display: grid;
-        width: 2.875rem;
-        height: 2.875rem;
+        width: var(--tap);
+        height: var(--tap);
         border-radius: 50%;
         background: #53677a;
         color: #fff;
@@ -98,15 +118,30 @@ export class SfHelpSheet extends LitElement {
         color: var(--ink);
       }
 
-      .btn {
-        width: 100%;
-      }
+      @media (max-height: 460px) and (min-width: 500px) {
+        li {
+          padding-block: var(--s1);
+          line-height: 1.4;
+        }
 
-      @media (max-height: 460px) {
+        .rule {
+          margin-top: var(--s1);
+        }
+
+        i {
+          width: 2.25rem;
+          height: 2.25rem;
+        }
+
         .rows {
+          --rule: 3.75rem;
           display: grid;
           grid-template-columns: 1fr 1fr;
-          margin: var(--s3) 0;
+          margin-top: var(--s2);
+        }
+
+        li:last-child:nth-child(odd) {
+          grid-column: 1 / -1;
         }
 
         li:nth-child(2)::before {

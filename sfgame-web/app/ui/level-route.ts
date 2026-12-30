@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, queryAll } from 'lit/decorators.js'
 import { Glide, splinePath } from '../core/motion.ts'
@@ -84,7 +85,7 @@ export class SfLevelRoute extends LitElement {
         return html`
           <button
             class="stop ${done ? 'done' : ''} ${open ? '' : 'locked'} ${here ? 'here' : ''}"
-            aria-label=${open ? `第 ${no} 关 ${l.name}，${countStars(stars)} 颗星` : `第 ${no} 关 ${l.name}，未解锁`}
+            aria-label=${t.stop(no, l.name, open ? countStars(stars) : null)}
             @click=${() => this.pick(l, open)}
           >
             <span class="plane">${iconPlane}</span>
@@ -106,7 +107,8 @@ export class SfLevelRoute extends LitElement {
         --dot: 3.5rem;
         position: relative;
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding-bottom: calc(var(--amp) + var(--s1));
       }
 
       .route {
@@ -139,10 +141,18 @@ export class SfLevelRoute extends LitElement {
         justify-items: center;
         align-content: start;
         gap: 0.1875rem;
-        padding-bottom: calc(var(--amp) + var(--s1));
         border-radius: var(--r-md);
         transform: translateY(calc(var(--y) * var(--amp)));
-        margin-bottom: 0;
+        min-width: 0;
+      }
+
+      .stop:focus-visible {
+        outline: none;
+      }
+
+      .stop:focus-visible .dot {
+        outline: 0.1875rem solid var(--cold-bright);
+        outline-offset: var(--s1);
       }
 
       .dot {
@@ -172,7 +182,7 @@ export class SfLevelRoute extends LitElement {
 
       .locked .dot {
         border-color: transparent;
-        background: var(--fill-2);
+        background: color-mix(in srgb, var(--paper) 92%, var(--ink));
         color: var(--ink-2);
       }
 
@@ -188,6 +198,10 @@ export class SfLevelRoute extends LitElement {
         margin-top: 0.375rem;
         font: 700 1.25rem / 1.25 var(--font-title);
         white-space: nowrap;
+      }
+
+      :host(:lang(en)) b {
+        font-size: clamp(var(--t-xs), 2.6vw, var(--t-md));
       }
 
       .locked b {
@@ -223,7 +237,7 @@ export class SfLevelRoute extends LitElement {
         }
       }
 
-      @media (max-width: 560px), (max-height: 460px) {
+      @media (max-width: 720px), (max-height: 460px) {
         :host {
           --amp: 1.5rem;
           --dot: 3.125rem;
@@ -231,6 +245,31 @@ export class SfLevelRoute extends LitElement {
 
         b {
           font-size: 1.125rem;
+        }
+
+        .plane {
+          left: calc(50% + var(--s2));
+        }
+
+        .plane .icon {
+          width: 1.5rem;
+          height: 1.5rem;
+        }
+      }
+
+      @media (max-width: 620px) {
+        :host(:lang(en)) b {
+          font-size: var(--t-sm);
+        }
+      }
+
+      @media (max-width: 360px), (max-height: 460px) and (max-width: 540px) {
+        :host(:lang(en)) b {
+          font-size: var(--t-xs);
+        }
+
+        .plane {
+          left: calc(50% + var(--s1));
         }
       }
     `,

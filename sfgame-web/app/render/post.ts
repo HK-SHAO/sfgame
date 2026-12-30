@@ -29,6 +29,7 @@ const target = (samples = 0, depth = false) =>
     minFilter: LinearFilter,
     magFilter: LinearFilter,
     depthBuffer: depth,
+    resolveDepthBuffer: false,
     samples,
   })
 
@@ -235,14 +236,16 @@ void main() {
     this.uFlash.value = flash
     this.uPrev.value = this.prev.texture
     this.blit(r, this.final, this.main, this.now)
+    // 先做离屏模糊，再连续画底图与玻璃，避免分块 GPU 把屏幕写回再读入。
+    if (this.glass.active) {
+      this.glass.frost(this.now.texture, (m, dst) => {
+        this.quad.material = m
+        r.setRenderTarget(dst)
+        r.render(this.quad, this.cam)
+      })
+    }
     this.blit(r, this.copy, this.now, null)
     if (!this.glass.active) return
-    this.glass.frost(this.now.texture, (m, dst) => {
-      this.quad.material = m
-      r.setRenderTarget(dst)
-      r.render(this.quad, this.cam)
-    })
-    r.setRenderTarget(null)
     r.autoClear = false
     r.render(this.glass.mesh, this.cam)
     r.autoClear = true

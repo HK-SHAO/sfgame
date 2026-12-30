@@ -2,15 +2,21 @@
   "name": "sfgame-bili",
   "version": "2.1.0-bili",
   "private": true,
-  "description": "烧风：太阳精灵 · 用温度创造风",
+  "description": "Shaofeng — a thermal wind puzzle for paper planes",
+  "license": "Apache-2.0",
   "author": {
     "name": "HK-SHAO",
     "email": "hk-shao@outlook.com"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HK-SHAO/sfgame.git",
+    "directory": "sfgame-web"
+  },
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "node scripts/build-wasm.ts && vp build",
+    "build": "node scripts/build-wasm.ts && vp build && node scripts/check-dist.ts",
     "preview": "vp preview",
     "check": "vp check",
     "test": "node scripts/build-wasm.ts && pnpm test:moon && vp test && pnpm test:jsc",
@@ -22,8 +28,8 @@
     "golden": "node scripts/print-golden.ts",
     "verify": "vp check && pnpm build && pnpm test",
     "toy:doctor": "python3 ../.agents/skills/toy/scripts/toy_doctor.py dist --require-root-index",
-    "toy:preview": "pnpm verify && pnpm toy:doctor && toy update ${TOY_ID:?需 TOY_ID 环境变量} dist --json",
-    "toy:update": "pnpm verify && pnpm toy:doctor && toy update ${TOY_ID:?需 TOY_ID 环境变量} dist --yes"
+    "toy:preview": "pnpm verify && pnpm toy:doctor && toy update ${TOY_ID:?Set TOY_ID} dist --json",
+    "toy:update": "pnpm verify && pnpm toy:doctor && toy update ${TOY_ID:?Set TOY_ID} dist --yes"
   },
   "dependencies": {
     "lit": "^3.3.3",

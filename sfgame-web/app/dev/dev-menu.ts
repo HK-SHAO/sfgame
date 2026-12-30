@@ -1,3 +1,4 @@
+import { t } from '../ui/messages.ts'
 import { LitElement, css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { iconDatabase, iconGear, iconInfo, iconNext } from '../ui/icons.ts'
@@ -14,19 +15,19 @@ export class SfDevMenu extends LitElement {
 
   protected override render() {
     return html`
-      <sf-page label="开发者页面" @back=${() => this.send('back')}>
+      <sf-page label=${t.developer} @back=${() => this.send('back')}>
         <div class="rows">
           <button class="row" role="switch" aria-checked=${this.dev} @click=${() => this.send('toggle-dev', !this.dev)}>
             ${iconGear}
-            <span class="text">开发者模式<small>开发面板、高速档、道具不限量</small></span>
+            <span class="text">${t.devMode}<small>${t.devHint}</small></span>
             <i></i>
           </button>
           <button class="row" @click=${() => this.send('open-storage')}>
-            ${iconDatabase}<span class="text">存储管理<small>查看与清理本机数据</small></span>
+            ${iconDatabase}<span class="text">${t.storage}<small>${t.manage}</small></span>
             <span class="go">${iconNext}</span>
           </button>
           <button class="row" @click=${() => this.send('open-about')}>
-            ${iconInfo}<span class="text">关于烧风</span><span class="go">${iconNext}</span>
+            ${iconInfo}<span class="text">${t.aboutGame}</span><span class="go">${iconNext}</span>
           </button>
         </div>
       </sf-page>

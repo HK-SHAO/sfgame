@@ -101,7 +101,7 @@ export function initEngine(bytes: ArrayBuffer | Uint8Array): BootResult {
 }
 
 export async function bootEngine(load: () => Promise<ArrayBuffer | Uint8Array>): Promise<BootResult> {
-  if (typeof WebAssembly === 'undefined') return { ok: false, error: '浏览器不支持 WebAssembly' }
+  if (typeof WebAssembly === 'undefined') return { ok: false, error: 'WebAssembly is unavailable' }
   try {
     const bytes = await load()
     const buf = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes
@@ -118,17 +118,17 @@ export async function bootEngine(load: () => Promise<ArrayBuffer | Uint8Array>):
 }
 
 export function mainEngine(): EngineHandle {
-  if (!mainInstance) throw new Error('WASM 引擎未通过 bootEngine 加载')
+  if (!mainInstance) throw new Error('Call bootEngine before accessing the main engine')
   return mainInstance
 }
 
 export function createEngine(): EngineHandle {
-  if (!wasmModule) throw new Error('WASM 引擎未加载')
+  if (!wasmModule) throw new Error('WASM module has not been loaded')
   try {
     const inst = new WebAssembly.Instance(wasmModule, {})
     const ex = inst.exports as unknown as EngineExports
     return { ex, memory: ex.memory, ambient: { x: 0, y: 0, t: 0 }, origin: { x: 0, y: 0 } }
   } catch (err) {
-    throw new Error(`WASM 引擎实例化失败：${err instanceof Error ? err.message : String(err)}`)
+    throw new Error(`Cannot instantiate WASM module — ${err instanceof Error ? err.message : String(err)}`)
   }
 }

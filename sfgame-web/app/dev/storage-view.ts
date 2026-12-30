@@ -1,3 +1,4 @@
+import { t } from '../ui/messages.ts'
 import { LitElement, css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { store } from '../core/store.ts'
@@ -60,10 +61,10 @@ export class SfStorage extends LitElement {
     const total = this.entries.reduce((s, e) => s + e.bytes, 0)
     const all = this.armed === '*'
     return html`
-      <sf-page label="存储管理" @back=${() => this.dispatchEvent(new CustomEvent('back'))}>
+      <sf-page label=${t.storage} @back=${() => this.dispatchEvent(new CustomEvent('back'))}>
         ${
           this.entries.length === 0
-            ? html`<p class="empty">${iconDatabase}<span>本机还没有保存任何数据</span></p>`
+            ? html`<p class="empty">${iconDatabase}<span>${t.noData}</span></p>`
             : html`<div class="rows" style="--rule: 1rem">
                 ${this.entries.map(
                   (e) => html`
@@ -73,7 +74,7 @@ export class SfStorage extends LitElement {
                         <pre>${e.raw}</pre>
                       </details>
                       <button class="btn ${this.armed === e.key ? 'danger' : ''}" @click=${() => this.arm(e.key)}>
-                        ${this.armed === e.key ? '确认删除' : '删除'}
+                        ${this.armed === e.key ? t.confirm : t.delete}
                       </button>
                     </article>
                   `,
@@ -85,15 +86,11 @@ export class SfStorage extends LitElement {
           @click=${() => this.arm('*')}
           ?disabled=${this.entries.length === 0}
         >
-          ${iconTrash}${all ? '再点一次，清空全部' : '清空全部数据'}
+          ${iconTrash}${all ? t.confirmAll : t.deleteAll}
         </button>
         <p class="note">
-          共 ${this.entries.length} 项 · ${formatBytes(total)}<br />
-          ${
-            isToyHost()
-              ? '这里只管本机数据。登录 B站后进度另有云存档，清除后下次进入会自动恢复；排行榜成绩存在平台，不受影响。'
-              : '数据只保存在这台设备的浏览器里，删除后不能恢复。'
-          }
+          ${t.items(this.entries.length)} · ${formatBytes(total)}<br />
+          ${isToyHost() ? t.cloudData : t.localData}
         </p>
       </sf-page>
     `

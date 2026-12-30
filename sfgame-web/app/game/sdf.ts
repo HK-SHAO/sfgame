@@ -1,3 +1,4 @@
+import { localized } from '../core/locale.ts'
 // 地形 SDF 表达式求值：到地表的有符号距离，> 0 空气、< 0 实体，y 向下。
 // 结果喂给流体掩码，须跨引擎逐位一致：不用 Math.hypot（V8 与 JSC 末位不同），
 // sin/cos/exp 的 1 ulp 分歧由 f32 存储抹平
@@ -25,10 +26,16 @@ const smoothstepFn = (args: number[]) => {
   if (args.length === 1) return smoothstepCurve(args[0])
   if (args.length === 3) {
     const [e0, e1, x] = args
-    if (e0 >= e1) throw new SdfError('smoothstep(e0,e1,x) 要求 e0 < e1')
+    if (e0 >= e1)
+      throw new SdfError(localized('smoothstep(e0,e1,x) requires e0 < e1', 'smoothstep(e0,e1,x) 要求 e0 < e1'))
     return smoothstepCurve((x - e0) / (e1 - e0))
   }
-  throw new SdfError('smoothstep 需 1 参 smoothstep(t) 或 3 参 smoothstep(e0,e1,x)')
+  throw new SdfError(
+    localized(
+      'smoothstep expects smoothstep(t) or smoothstep(e0,e1,x)',
+      'smoothstep 需 1 参 smoothstep(t) 或 3 参 smoothstep(e0,e1,x)',
+    ),
+  )
 }
 
 const FUNCS: Record<string, (args: number[], x: number, y: number) => number> = {
@@ -41,12 +48,12 @@ const FUNCS: Record<string, (args: number[], x: number, y: number) => number> = 
   ss: smoothstepFn,
   bump: (args, x) => {
     const [c, w, h] = args
-    if (w <= 0) throw new SdfError('bump 半宽 w 必须 > 0')
+    if (w <= 0) throw new SdfError(localized('bump half-width w must be > 0', 'bump 半宽 w 必须 > 0'))
     return h * smoothstepCurve((x - (c - w)) / w) * smoothstepCurve((c + w - x) / w)
   },
   gauss: (args, x) => {
     const [c, w, h] = args
-    if (w <= 0) throw new SdfError('gauss 宽度 w 必须 > 0')
+    if (w <= 0) throw new SdfError(localized('gauss width w must be > 0', 'gauss 宽度 w 必须 > 0'))
     const t = (x - c) / w
     return h * Math.exp(-t * t)
   },
@@ -57,20 +64,22 @@ const FUNCS: Record<string, (args: number[], x: number, y: number) => number> = 
     return args[0] - y
   },
   circle: (args, x, y) => {
-    if (args[2] <= 0) throw new SdfError('circle 半径必须 > 0')
+    if (args[2] <= 0) throw new SdfError(localized('circle radius must be > 0', 'circle 半径必须 > 0'))
     return hypot2(x - args[0], y - args[1]) - args[2]
   },
   box: (args, x, y) => {
-    if (args.length !== 4 && args.length !== 5) throw new SdfError('box(cx,cy,hw,hh[,r]) 需 4-5 参')
+    if (args.length !== 4 && args.length !== 5)
+      throw new SdfError(localized('box(cx,cy,hw,hh[,r]) expects 4–5 arguments', 'box(cx,cy,hw,hh[,r]) 需 4-5 参'))
     const [cx, cy, hw, hh] = args
     const r = args.length === 5 ? args[4] : 0
-    if (hw <= 0 || hh <= 0) throw new SdfError('box 半宽/半高必须 > 0')
+    if (hw <= 0 || hh <= 0)
+      throw new SdfError(localized('box half-width and half-height must be > 0', 'box 半宽/半高必须 > 0'))
     const qx = Math.abs(x - cx) - (hw - r)
     const qy = Math.abs(y - cy) - (hh - r)
     return hypot2(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r
   },
   capsule: (args, x, y) => {
-    if (args[4] <= 0) throw new SdfError('capsule 半径必须 > 0')
+    if (args[4] <= 0) throw new SdfError(localized('capsule radius must be > 0', 'capsule 半径必须 > 0'))
     const px = x - args[0]
     const py = y - args[1]
     const bx = args[2] - args[0]
@@ -81,13 +90,13 @@ const FUNCS: Record<string, (args: number[], x: number, y: number) => number> = 
   },
   // 光滑并 / 交，k 为过渡带宽；挖洞 = smax(a, −b, k)
   smin: (args) => {
-    if (args[2] <= 0) throw new SdfError('smin 带宽 k 必须 > 0')
+    if (args[2] <= 0) throw new SdfError(localized('smin band width k must be > 0', 'smin 带宽 k 必须 > 0'))
     const [a, b, k] = args
     const h = clamp01(0.5 + (0.5 * (b - a)) / k)
     return b + (a - b) * h - k * h * (1 - h)
   },
   smax: (args) => {
-    if (args[2] <= 0) throw new SdfError('smax 带宽 k 必须 > 0')
+    if (args[2] <= 0) throw new SdfError(localized('smax band width k must be > 0', 'smax 带宽 k 必须 > 0'))
     const [a, b, k] = args
     const h = clamp01(0.5 - (0.5 * (b - a)) / k)
     return b + (a - b) * h + k * h * (1 - h)
@@ -105,7 +114,13 @@ class Parser {
   parse(): Node {
     const n = this.expr()
     this.skipWs()
-    if (this.i < this.src.length) throw new SdfError(`意外的字符 "${this.src[this.i]}"（位置 ${this.i}）`)
+    if (this.i < this.src.length)
+      throw new SdfError(
+        localized(
+          `Unexpected character "${this.src[this.i]}" at position ${this.i}`,
+          `意外的字符 "${this.src[this.i]}"（位置 ${this.i}）`,
+        ),
+      )
     return n
   }
 
@@ -150,22 +165,28 @@ class Parser {
     if (word === 'y') return { k: 'var', name: 'y' }
     if (word === 'PI') return { k: 'num', v: Math.PI }
     if (word === 'E') return { k: 'num', v: Math.E }
-    if (word && FUNCS[word]) return this.call(word)
-    throw new SdfError(`无法解析 "${word || (c ?? '')}"（位置 ${this.i}）`)
+    if (word && Object.hasOwn(FUNCS, word)) return this.call(word)
+    throw new SdfError(
+      localized(
+        `Cannot parse "${word || (c ?? '')}" at position ${this.i}`,
+        `无法解析 "${word || (c ?? '')}"（位置 ${this.i}）`,
+      ),
+    )
   }
 
   private paren(): Node {
     this.i++
     const n = this.expr()
     this.skipWs()
-    if (this.src[this.i] !== ')') throw new SdfError('缺少右括号')
+    if (this.src[this.i] !== ')') throw new SdfError(localized('Missing closing parenthesis', '缺少右括号'))
     this.i++
     return n
   }
 
   private call(word: string): Node {
     this.skipWs()
-    if (this.src[this.i] !== '(') throw new SdfError(`函数 ${word} 需要括号`)
+    if (this.src[this.i] !== '(')
+      throw new SdfError(localized(`function ${word} needs parentheses`, `函数 ${word} 需要括号`))
     this.i++
     const args: Node[] = []
     if (this.src[this.i] !== ')') {
@@ -179,14 +200,15 @@ class Parser {
         break
       }
     }
-    if (this.src[this.i] !== ')') throw new SdfError(`函数 ${word} 缺少右括号`)
+    if (this.src[this.i] !== ')')
+      throw new SdfError(localized(`function ${word} missing closing parenthesis`, `函数 ${word} 缺少右括号`))
     this.i++
     return { k: 'call', fn: word, args }
   }
 
   private number(): Node {
     const m = /^[0-9]*\.?[0-9]+([eE][+-]?[0-9]+)?/.exec(this.src.slice(this.i))
-    if (!m) throw new SdfError(`无效数字（位置 ${this.i}）`)
+    if (!m) throw new SdfError(localized(`Invalid number at position ${this.i}`, `无效数字（位置 ${this.i}）`))
     this.i += m[0].length
     return { k: 'num', v: Number(m[0]) }
   }
@@ -255,13 +277,14 @@ function compileNode(n: Node): Compiled {
         case '/':
           return (x, y) => a(x, y) / b(x, y)
       }
-      throw new SdfError(`未知运算符 ${n.op}`)
+      throw new SdfError(localized(`Unknown operator ${n.op}`, `未知运算符 ${n.op}`))
     }
     case 'call': {
       const f = FUNCS[n.fn]
-      if (!f) throw new SdfError(`未知函数 ${n.fn}`)
+      if (!Object.hasOwn(FUNCS, n.fn)) throw new SdfError(localized(`Unknown function ${n.fn}`, `未知函数 ${n.fn}`))
       const arity = FIXED_ARITY[n.fn]
-      if (arity !== undefined && n.args.length !== arity) throw new SdfError(`${n.fn} 需 ${arity} 参`)
+      if (arity !== undefined && n.args.length !== arity)
+        throw new SdfError(localized(`${n.fn} expects ${arity} arguments`, `${n.fn} 需 ${arity} 参`))
       const args = n.args.map(compileNode)
       const scratch = args.map(() => 0)
       return (x, y) => {
@@ -290,9 +313,15 @@ export function bakeSdf(
     const wy = cellAnchor(j, origin, cell)
     const row = j * nx
     for (let i = 0; i < nx; i++) {
-      const v = f(cellAnchor(i, origin, cell), wy)
+      const v = Math.fround(f(cellAnchor(i, origin, cell), wy))
       // NaN 会被掩码当作空气、被距离比较当作抵达，单点即拒
-      if (!Number.isFinite(v)) throw new SdfError(`SDF 在 (${cellAnchor(i, origin, cell)}, ${wy}) 处发散`)
+      if (!Number.isFinite(v))
+        throw new SdfError(
+          localized(
+            `Non-finite SDF at (${cellAnchor(i, origin, cell)}, ${wy})`,
+            `SDF 在 (${cellAnchor(i, origin, cell)}, ${wy}) 处发散`,
+          ),
+        )
       out[i + row] = v
     }
   }

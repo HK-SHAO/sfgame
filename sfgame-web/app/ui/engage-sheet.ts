@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
@@ -108,22 +109,22 @@ export class SfEngageSheet extends LitElement {
 
   private renderSupport(available: number) {
     return html`<div class="support">
-      <h3>想现在就玩？支持作者，做一件得 1 分</h3>
+      <h3>${t.support}</h3>
       <div class="rows">
         ${ROWS.map((row) => {
           const hit = this.state[row.kind]
           return html`
             <button class="row ${hit ? 'hit' : ''}" @click=${() => this.onRow(row)}>
               ${ENGAGE_ICON[row.kind]}<span class="text">${ENGAGE_LABEL[row.kind]}</span>
-              <small>${hit ? '已完成' : '去看看'}</small><span class="go">${hit ? iconCheck : iconNext}</span>
+              <small>${hit ? t.done : t.visit}</small><span class="go">${hit ? iconCheck : iconNext}</span>
             </button>
           `
         })}
       </div>
       <p class="points">
-        <span>有 <b>${this.loading ? '…' : available}</b> 分，解锁要 <b>${this.cost}</b> 分</span>
+        <span>${t.points(this.loading ? '…' : available, this.cost)}</span>
         <button @click=${this.onRefresh} ?disabled=${this.loading || this.pending}>
-          ${iconReset}${this.pending ? '正在查…' : '刷新'}
+          ${iconReset}${this.pending ? t.checking : t.refresh}
         </button>
       </p>
     </div>`
@@ -136,30 +137,26 @@ export class SfEngageSheet extends LitElement {
     return html`
       <sf-sheet
         ?wide=${isToyHost()}
-        label=${`${this.levelName}还没解锁`}
+        label=${t.locked(this.levelName)}
         @close=${() => this.dispatchEvent(new Event('close'))}
       >
-        <div class=${isToyHost() ? 'split' : ''}>
-          <p class="tip">
-            ${prior ? `先通过第 ${levelNo(prior.id)} 关「${prior.name}」，它就会打开。` : '先通过前一关，它就会打开。'}
-          </p>
-          ${isToyHost() ? this.renderSupport(available) : nothing}
-          <div class="actions">
-            ${
-              affordable
-                ? html`<button class="btn primary" @click=${this.onUnlock} ?disabled=${this.done}>
-                    ${this.done ? '已解锁' : `用 ${this.cost} 分解锁`}
-                  </button>`
-                : nothing
-            }
-            ${
-              this.next
-                ? html`<button class="btn ${affordable ? '' : 'primary'}" @click=${this.onPlay}>
-                    ${iconPlane}去玩第 ${levelNo(this.next.id)} 关
-                  </button>`
-                : nothing
-            }
-          </div>
+        <p class="tip">${prior ? t.prior(levelNo(prior.id), prior.name) : t.previous}</p>
+        ${isToyHost() ? this.renderSupport(available) : nothing}
+        <div slot="actions" class="actions">
+          ${
+            affordable
+              ? html`<button class="btn primary" @click=${this.onUnlock} ?disabled=${this.done}>
+                  ${this.done ? t.unlocked : t.unlock(this.cost)}
+                </button>`
+              : nothing
+          }
+          ${
+            this.next
+              ? html`<button class="btn ${affordable ? '' : 'primary'}" @click=${this.onPlay}>
+                  ${iconPlane}${t.playLevel(levelNo(this.next.id))}
+                </button>`
+              : nothing
+          }
         </div>
       </sf-sheet>
     `
@@ -176,13 +173,14 @@ export class SfEngageSheet extends LitElement {
     css`
       .tip {
         font-size: var(--t-md);
-        line-height: 1.6;
+        line-height: var(--leading);
         color: var(--ink-2);
         text-wrap: pretty;
       }
 
       h3 {
-        margin: var(--s5) 0 var(--s2);
+        margin: var(--s4) 0 var(--s3);
+        line-height: 1.4;
         font-size: var(--t-md);
       }
 
@@ -195,8 +193,11 @@ export class SfEngageSheet extends LitElement {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin: var(--s2) 0 calc(-1 * var(--s2));
-        padding-left: var(--s4);
+        gap: var(--s2);
+        margin-top: var(--s1);
+        padding-inline: var(--s2);
+        font-size: var(--t-sm);
+        line-height: 1.4;
         color: var(--ink-2);
       }
 
@@ -210,7 +211,7 @@ export class SfEngageSheet extends LitElement {
         align-items: center;
         gap: var(--s1);
         min-height: var(--tap);
-        padding: 0 var(--s4);
+        flex: none;
         font-weight: 600;
         color: var(--ink);
       }
@@ -224,36 +225,37 @@ export class SfEngageSheet extends LitElement {
         opacity: 0.6;
       }
 
-      .btn {
-        width: 100%;
-        margin-top: var(--s5);
+      .actions {
+        display: grid;
+        gap: var(--s2);
       }
 
-      .btn + .btn {
-        margin-top: var(--s2);
-      }
+      @media (max-height: 460px) and (min-width: 500px) {
+        .points {
+          margin: 0;
+        }
 
-      @media (max-height: 460px) {
-        .split {
+        .actions {
+          grid-auto-flow: column;
+          grid-auto-columns: 1fr;
+        }
+
+        .rows {
           display: grid;
-          grid-template: 1fr auto / 2fr 3fr;
-          column-gap: var(--s5);
+          grid-template-columns: 1fr 1fr;
         }
 
-        .split .support {
-          grid-area: 1 / 2 / 3 / 3;
+        .row {
+          min-height: var(--tap);
         }
 
-        .split .actions {
-          grid-area: 2 / 1;
+        .row:nth-child(2)::before {
+          display: none;
         }
 
-        .split h3 {
-          margin-top: 0;
-        }
-
-        .split .row {
-          min-height: 2.875rem;
+        h3 {
+          margin: var(--s1) 0 var(--s2);
+          font-size: var(--t-sm);
         }
       }
     `,

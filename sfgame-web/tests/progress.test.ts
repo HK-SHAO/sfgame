@@ -95,3 +95,21 @@ test('三星：过关必得；缺省条件视为达成', () => {
   expect(starsFor({ total: 99, feathers: 0 }, { feathers: [] })).toBe(ALL_STARS)
   expect(countStars(5)).toBe(2)
 })
+
+test('a faster cloud score drops the stale ghost, new stars alone preserve it', () => {
+  const p = new PlayerProgress(memStore().store)
+  p.record('level', run(12), path())
+  p.merge({ level: run(15, 0, 3) })
+  expect(p.ghost('level')).toEqual(path())
+  p.merge({ level: run(9) })
+  expect(p.best('level')).toMatchObject({ total: 9, stars: 3 })
+  expect(p.ghost('level')).toBeNull()
+})
+
+test('damaged scores and inherited keys cannot unlock levels', () => {
+  const p = new PlayerProgress(memStore().store)
+  expect(p.completed('constructor')).toBe(false)
+  for (const invalid of [run(Number.MAX_VALUE, Number.MAX_VALUE), run(5, 0, 2), run(2, 0, 6)]) {
+    expect(p.record('invalid', invalid).best).toBe(false)
+  }
+})

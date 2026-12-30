@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vite-plus/test'
-import { compileSdf, SdfError } from '../app/game/sdf.ts'
+import { bakeSdf, compileSdf, SdfError } from '../app/game/sdf.ts'
 
 interface Golden {
   grid: [number, number][]
@@ -33,4 +33,9 @@ test('SDF 错误消息经门面包装为 SdfError 且正文保留', () => {
   expect(() => compileSdf('foo(x)')).toThrow(SdfError)
   expect(() => compileSdf('circle(0, 0, -1)')(1, 1)).toThrowError('circle 半径必须 > 0')
   expect(() => compileSdf('bump(0, 0, 1)')(0, 0)).toThrowError('bump 半宽 w 必须 > 0')
+})
+
+test('reject inherited function names and finite doubles that overflow a float field', () => {
+  expect(() => compileSdf('constructor()')).toThrow()
+  expect(() => bakeSdf('1e40', 1, 1, 0, 1)).toThrow()
 })

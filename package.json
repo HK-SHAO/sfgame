@@ -1,8 +1,11 @@
 {
   "name": "sfgame",
   "private": true,
-  "packageManager": "pnpm@12.31.0",
-  "engines": { "node": ">=26" },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HK-SHAO/sfgame.git"
+  },
   "scripts": {
     "dev": "pnpm --filter sfgame-bili dev",
     "build": "pnpm --filter sfgame-bili build",
@@ -13,5 +16,9 @@
   },
   "devDependencies": {
     "vite-plus": "catalog:"
-  }
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.31.0"
 }

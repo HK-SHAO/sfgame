@@ -5,7 +5,7 @@ export default defineConfig({
     singleQuote: true,
     semi: false,
     printWidth: 120,
-    ignorePatterns: ['**/*.md', '**/toy-sdk.d.ts', '**/levels/*.json', '.agents/**', 'skills-lock.json', '**/moon/**'],
+    ignorePatterns: ['**/*.md', '**/levels/*.json', '.agents/**', 'skills-lock.json', '**/moon/**'],
   },
   lint: {
     plugins: ['typescript', 'unicorn', 'oxc', 'import'],
@@ -14,6 +14,6 @@ export default defineConfig({
       'typescript/unbound-method': 'off',
     },
     options: { typeAware: true, typeCheck: true },
-    ignorePatterns: ['**/toy-sdk.d.ts', '**/dist/**'],
+    ignorePatterns: ['**/dist/**'],
   },
 })

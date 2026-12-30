@@ -1,62 +1,65 @@
-<p align="center">
-  <img src="sfgame-web/public/icon.png" width="128" alt="烧风">
-</p>
+<p align="center"><img src="sfgame-web/public/icon.png" alt="Shaofeng" width="112"></p>
 
-<h1 align="center">烧风 · Shaofeng</h1>
+# Shaofeng · 烧风
 
-<p align="center">用温度创造风，护送纸飞机抵达远方。</p>
-<p align="center"><i>Create wind with temperature, and carry the paper plane home.</i></p>
+**English** · [简体中文](README.zh-CN.md) · [Play on Bilibili](https://www.bilibili.com/toy/sf/index.html) · [Watch the game](https://www.bilibili.com/video/BV1RMgW6nE72/)
 
-<p align="center">
-  <a href="https://www.bilibili.com/toy/sf/index.html" target="_blank" rel="noopener noreferrer"><b>▶ 立即试玩 · Play Now</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://www.bilibili.com/video/BV1RMgW6nE72/" target="_blank" rel="noopener noreferrer"><b>观看视频</b></a>
-</p>
+Guide a paper plane to the flag by shaping the wind. Warm air rises and cold air sinks. A fluid simulation moves the plane, stirs the grass and bends the flags across 30 puzzles in six landscapes.
 
-## 怎么玩 · How to Play
+## Play
 
-- 在底部选热源或冷源，点一下就放；长按放另一种<br>
-  <i>Pick hot or cold at the bottom and tap to place it; long-press places the other kind.</i>
-- 空气遇热上升、遇冷下沉，冷暖之间的压力差就是风<br>
-  <i>Warm air rises, cool air sinks — the pressure between them becomes wind.</i>
-- 风托起纸飞机，越过山谷、绕过山峰，抵达旗帜即通关<br>
-  <i>Your wind lifts the paper plane over valleys and ridges to the flag.</i>
-- 点击已放置的源可随时移除<br>
-  <i>Tap a placed source to remove it.</i>
-- 每关三颗星：抵达、在标准时间内抵达、集齐光羽，可以分几次飞<br>
-  <i>Three stars per level: arrive, beat the par time, gather every feather — across as many flights as you like.</i>
-- 没有敌人，没有倒计时——只有风，和你想去的方向<br>
-  <i>No enemies, no countdown — just wind, and wherever you want to go.</i>
+Choose **Heat** or **Cold** and tap the landscape. Tap an existing source to remove it. Hold or right-click to place the other kind. Pause to experiment. If you drift out of bounds, the plane takes off again with your layout intact.
 
-## 30 段旅程 · 30 Journeys
+Earn one star for reaching every flag, one for meeting the time target and one for collecting all the feathers. Stars accumulate across flights. Your score is flight time plus four seconds per source on the field and one extra second per second skimming the ground.
 
-六个篇章，六种风光：长风的晨野、焚风的赤原、烈风的霜原、罡风的夜空浮屿、彩风的糖果丘陵、星风的极光之海。
-<i>Six chapters, six skies: dawn meadows, ember mesas, frostlands, floating isles by night, candy hills, and an aurora sea among the stars.</i>
+| Controls | Action |
+| --- | --- |
+| `1` / `2` | Place heat / cold at the pointer |
+| Space or `P` | Pause or resume |
+| `R` | Fly again |
+| `[` / `]` | Change speed |
+| `M` | Toggle sound |
+| Ctrl or ⌘ + Z / Shift + Z | Undo / redo a layout change |
+| Esc | Close a sheet or return home |
 
-篝火、滑落山坡的冷气、摇头的风扇、起伏的潮汐、叩开门扉的气球、把你弹向远方的风环——风不是魔法，而是温度的翻译，每一关都是一场可以亲手摆弄的物理小实验。
-<i>Campfires, cold air spilling downhill, swaying fans, breathing tides, balloons that guard the gate, rings that fling you onward. Wind is not magic; it is temperature, translated.</i>
+Use the globe on the home screen to switch between English and Simplified Chinese. The game remembers your choice locally. On first visit it follows the first supported browser language and falls back to English. Custom levels retain their author's text.
 
-## 氛围 · Atmosphere
+## Run locally
 
-折纸般的立体世界，安静的钢琴与风铃。草叶、旗帜、热浪都随真实模拟的气流而动，界面是一层会折射风景的玻璃。手机、平板、桌面浏览器皆可游玩。
-<i>A papercraft world with gentle piano and wind chimes, where grass, flags and heat haze all move with the simulated air, seen through an interface of refracting glass. Playable in any modern browser on phone, tablet, or desktop.</i>
-
-## 技术栈 · Tech Stack
-
-TypeScript · Three.js · Lit · WASM 数值内核（MoonBit）· Vite+ · pnpm
-
-## MoonBit
-
-数值核心（[`sfgame-web/moon/`](sfgame-web/moon/)，包名 `HK-SHAO/sfengine`）用 **MoonBit** 编写，编译为单个 WASM 模块：欧拉流体（浮力、MacCormack 平流、GS 投影 + SIMD）与示踪粒子。依赖经 **Mooncakes** 管理，仅含标准库 `moonbitlang/core`；`scripts/build-wasm.ts` 在构建时自动产出 `app/wasm/sfengine.wasm`。
-
-详见 [内核 README](sfgame-web/moon/README.md) 与 [Mooncakes 包页](https://mooncakes.io/docs/HK-SHAO/sfengine)。
-
-## 运行 · Run
-
-需要 Node 26 以上与 [MoonBit](https://www.moonbitlang.com) 工具链。
-<i>Requires Node 26+ and the MoonBit toolchain.</i>
+Use Node.js 26 or newer, pnpm 12.31.0 and the [MoonBit toolchain](https://www.moonbitlang.com/) with `moon` on PATH. From the repository root run
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
+
+Open the local URL printed by Vite+. No platform account, API key or environment file is required. Use a recent browser with JavaScript, WebGL 2, Web Workers and WebAssembly SIMD.
+
+| Command from the root | Purpose |
+| --- | --- |
+| `pnpm verify` | Check formatting, lint, types, build, package contents and tests |
+| `pnpm --dir sfgame-web levels check` | Check idle flights, recorded routes, time targets and placement tolerance after building |
+| `pnpm build` | Compile the MoonBit engine and build the web package |
+| `pnpm --dir sfgame-web preview` | Serve the local production build |
+| `pnpm --dir sfgame-web toy:doctor` | Inspect the built files locally with Python 3 |
+
+The physics tests run on V8 and, when available on macOS, JavaScriptCore. Set `REQUIRE_JSC=1` to fail if the latter is missing. The Toy publishing commands are separate and can update the live game.
+
+## Host your own copy
+
+Serve the contents of `sfgame-web/dist/` over HTTP or HTTPS. Keep its relative paths and serve WASM as `application/wasm`. Use HTTPS for clipboard features outside localhost. Revalidate the HTML and stable filenames on each deployment. Only fingerprinted files under `assets/` should get long immutable caching.
+
+A standalone deployment stores progress, ghost paths, preferences and unlocks in the browser. A shared URL contains a level ID or encoded custom JSON and may include source positions. Anyone with that link can read them. The game loads the Bilibili SDK on paths containing `/toy/` or with the `?toy` flag. Avoid those on standalone sites. Platform features include cloud progress, leaderboards, engagement checks and QR sharing. Profile display requires a player action.
+
+## Explore the code
+
+[Lit](https://lit.dev/) renders the interface. Three.js draws the scene and glass. A worker advances the [MoonBit engine](sfgame-web/moon/README.md) in fixed 1/60-second steps. Speed and visual quality do not change the physics step.
+
+- [Module map](sfgame-web/README.md) · [Create levels](sfgame-web/public/skills/level-design/GUIDE.en.md)
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Release review](REVIEW.md)
+
+## License and assets
+
+The project code is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](sfgame-web/public/licenses.txt) for the engine library, Lit, Three.js, adapted glass shaders and subset font. Preserve these files when distributing builds. The optional Toy tooling under `.agents/skills/toy/` comes from [bilibili/toy](https://github.com/bilibili/toy) and identifies its license as MIT. Its revision is recorded in [skills-lock.json](skills-lock.json).
+
+The background recording **《风息》** may be distributed with Shaofeng only. It is excluded from Apache-2.0 and has no standalone open-source license. Full builds include it when present. Git source archives omit it and still build with sound effects. See [distribution notes](CONTRIBUTING.md#distribution) before publishing a fork.

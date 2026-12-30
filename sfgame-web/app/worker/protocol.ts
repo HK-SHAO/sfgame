@@ -5,7 +5,10 @@ import { TRAIL_LEN } from '../sim/tracers.ts'
 
 export const TRACER_COUNT = 400
 
-// 示踪纹理行布局：texel 0 = (点数, 头点 alpha, 0, 0)，texel 1..n = (x, y, alpha, 0) 由旧到新，末点为头
+// RGBA16UI：每行首纹素 R 是点数，其后依次为 x、y 低 16 位、透明度、x 和 y 各 8 位高位。
+// 24 位定点仅用于显示，±512 覆盖最大网格及外缘，误差不超过 1/32768 世界单位。
+export const TRACER_SCALE = 16384
+export const TRACER_BIAS = 1 << 23
 export const TRACER_TEX_W = TRAIL_LEN + 2
 
 // 场纹理 RGBA8 编码：RG = 速度（含环境风）线性，B = 总温度带符号开方（低温差处保精度），A = 0/255 固体/空气
@@ -99,7 +102,7 @@ export type SimEvent = { epoch: number } & (
       snapshot: FrameSnapshot
       cues: SimCue[]
       field: Uint8Array
-      tracers: Float32Array
+      tracers: Uint16Array
     }
   | { t: 'hud'; state: HudState }
   | { t: 'placed'; kind: SourceKind; x: number; y: number }

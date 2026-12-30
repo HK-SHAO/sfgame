@@ -1,10 +1,12 @@
+import { localized } from '../core/locale.ts'
 import { validateLevelJson } from './level-validate.ts'
 import { compileSdf } from './sdf.ts'
 import type { LevelDef, LevelJson } from './types.ts'
 
 function requireValid(raw: unknown): LevelJson {
   const errs = validateLevelJson(raw)
-  if (errs.length > 0) throw new Error(`关卡校验失败：\n${errs.join('\n')}`)
+  if (errs.length > 0)
+    throw new Error(localized(`Invalid level\n${errs.join('\n')}`, `关卡校验失败：\n${errs.join('\n')}`))
   return raw as LevelJson
 }
 
@@ -13,7 +15,12 @@ export function parseLevelText(text: string): LevelJson {
   try {
     raw = JSON.parse(text)
   } catch (e) {
-    throw new Error(`关卡 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`)
+    throw new Error(
+      localized(
+        `Invalid level JSON — ${e instanceof Error ? e.message : String(e)}`,
+        `关卡 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`,
+      ),
+    )
   }
   return requireValid(raw)
 }

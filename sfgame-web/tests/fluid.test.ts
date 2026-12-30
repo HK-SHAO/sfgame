@@ -175,3 +175,42 @@ test('流出边界：风丝滑流出地图，边距吸收外流能量', () => {
   expect(f.sampleTemp(76, 27)).toBeLessThan(1.5)
   expect(f.sampleTemp(40, 27)).toBeLessThan(0.3)
 })
+
+test('无扰动时可直接采样环境风，首次扰动及后续余风与逐步求解一致', () => {
+  const engine = createEngine()
+  const reference = createFluid(CFG, engine)
+  const actual = createFluid(CFG)
+  const terrain = bakeTerrain((_x, y) => 44 - y, { w: 72, h: 54 }, CFG.cell, 0)
+  for (const f of [reference, actual]) {
+    f.setTerrain(terrain)
+    f.setAmbient(3, -1)
+  }
+  const advance = () => {
+    for (let i = 0; i < 8; i++) {
+      engine.ex.step(DT)
+      actual.step(DT)
+    }
+    const expected = reference.fieldViews()
+    const got = actual.fieldViews()
+    for (const key of ['u', 'v', 't'] as const) {
+      expect(new Uint32Array(got[key].buffer, got[key].byteOffset, got[key].length)).toEqual(
+        new Uint32Array(expected[key].buffer, expected[key].byteOffset, expected[key].length),
+      )
+    }
+  }
+  advance()
+  for (const f of [reference, actual]) f.addHeat(26, 28, 5)
+  advance()
+  advance()
+  for (const f of [reference, actual]) {
+    f.clear()
+    f.setAmbient(1, 0, 2)
+  }
+  advance()
+  for (const f of [reference, actual]) {
+    f.clear()
+    f.setAmbient(0, 0)
+    f.addForce(21, 30, 1, -1, 3, 6)
+  }
+  advance()
+})

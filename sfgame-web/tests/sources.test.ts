@@ -54,3 +54,13 @@ test('restart：保留布源，流场清零，飞机与时钟复位', () => {
   expect(sim.fluid.fieldViews().t.every((v) => v === 0)).toBe(true)
   expect([sim.plane.x, sim.plane.vx, sim.time]).toEqual([-5, 20, 0])
 })
+
+test('undoing removal restores heat injection order and keeps surviving IDs', () => {
+  const sim = makeSim()
+  const a = sim.placeSource(20, 30, 'hot')!
+  const b = sim.placeSource(26, 30, 'cold')!
+  sim.removeSource(a.id)
+  sim.applySources([a, b])
+  expect(sim.sources.map((s) => s.kind)).toEqual(['hot', 'cold'])
+  expect(sim.sources[1].id).toBe(b.id)
+})

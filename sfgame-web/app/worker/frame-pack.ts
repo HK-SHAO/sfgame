@@ -1,7 +1,7 @@
 // 在 worker 内直接编成 GPU 纹理布局，主线程只上传
 import { fadeRetention, TRAIL_FADE_T } from '../sim/trail.ts'
 import { TRAIL_LEN } from '../sim/tracers.ts'
-import { FIELD_TEMP_MAX, FIELD_VEL_SCALE, TRACER_COUNT, TRACER_TEX_W } from './protocol.ts'
+import { FIELD_TEMP_MAX, FIELD_VEL_SCALE, TRACER_COUNT, TRACER_TEX_W, TRACER_SCALE, TRACER_BIAS } from './protocol.ts'
 
 const FADE_IN = 0.5
 const FADE_OUT = 0.7
@@ -44,38 +44,44 @@ export interface TracerViews {
   trailN: Uint8Array
 }
 
-export function packTracers(out: Float32Array, v: TracerViews) {
+function knot(out: Uint16Array, i: number, x: number, y: number, alpha: number) {
+  const a = (x * TRACER_SCALE + TRACER_BIAS + 0.5) | 0
+  const b = (y * TRACER_SCALE + TRACER_BIAS + 0.5) | 0
+  out[i] = a
+  out[i + 1] = b
+  out[i + 2] = alpha * 65535 + 0.5
+  out[i + 3] = (a >>> 16) | ((b >>> 16) << 8)
+}
+
+export function packTracers(out: Uint16Array, v: TracerViews) {
+  const time = v.time
   const row = TRACER_TEX_W * 4
   for (let i = 0; i < TRACER_COUNT; i++) {
     const o = i * row
     const env = Math.max(0, Math.min(1, (v.maxLife[i] - v.life[i]) / FADE_IN, v.life[i] / FADE_OUT))
     const n = env > 0.02 ? Math.min(v.trailN[i], TRAIL_LEN) : 0
     out[o] = n > 0 ? n + 1 : 0
-    out[o + 1] = env
     if (n === 0) continue
     const base = i * TRAIL_LEN
     // 尾段平均速度决定亮度：静风几乎不可见，强风才成线
-    const span = Math.max(0.05, v.time - v.trailT[base])
+    const span = Math.max(0.05, time - v.trailT[base])
     const dx = v.x[i] - v.trailX[base]
     const dy = v.y[i] - v.trailY[base]
     const gust = 0.2 + 0.8 * Math.min(1, Math.sqrt(dx * dx + dy * dy) / span / FULL_SPEED)
     // 尾迹写满后每采一点整列前移一格：尾端淡出按采样进度滑动，移位那一刻亮度才不跳
     const last = base + n - 1
-    const since = Math.hypot(v.x[i] - v.trailX[last], v.y[i] - v.trailY[last]) / SAMPLE_DIST
-    const slide = n === TRAIL_LEN ? Math.min(1, since) : 0
+    const slide =
+      n === TRAIL_LEN ? Math.min(1, Math.hypot(v.x[i] - v.trailX[last], v.y[i] - v.trailY[last]) / SAMPLE_DIST) : 0
     for (let k = 0; k < n; k++) {
       const p = o + (k + 1) * 4
-      out[p] = v.trailX[base + k]
-      out[p + 1] = v.trailY[base + k]
-      out[p + 2] =
+      const alpha =
         env *
         gust *
-        fadeRetention(v.time, v.trailT[base + k], TRAIL_FADE_T) *
+        fadeRetention(time, v.trailT[base + k], TRAIL_FADE_T) *
         Math.min(1, Math.max(0, (k - slide) / TAIL_POINTS))
+      knot(out, p, v.trailX[base + k], v.trailY[base + k], alpha)
     }
     const h = o + (n + 1) * 4
-    out[h] = v.x[i]
-    out[h + 1] = v.y[i]
-    out[h + 2] = env * gust
+    knot(out, h, v.x[i], v.y[i], env * gust)
   }
 }

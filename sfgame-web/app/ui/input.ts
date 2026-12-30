@@ -45,6 +45,23 @@ export class GestureInput {
     el.addEventListener('contextmenu', this.onContextMenu)
   }
 
+  cancel() {
+    for (const pointer of this.pointers.values()) clearInterval(pointer.timer)
+    this.pointers.clear()
+    this.handlers.pressCancelled()
+  }
+
+  dispose() {
+    this.cancel()
+    this.el.removeEventListener('pointerdown', this.onDown)
+    this.el.removeEventListener('pointermove', this.onMove)
+    this.el.removeEventListener('pointerup', this.onUp)
+    this.el.removeEventListener('pointercancel', this.onCancel)
+    this.el.removeEventListener('pointerenter', this.onEnter)
+    this.el.removeEventListener('pointerleave', this.onLeave)
+    this.el.removeEventListener('contextmenu', this.onContextMenu)
+  }
+
   get hoverPoint(): { x: number; y: number } | null {
     return this.hover
   }

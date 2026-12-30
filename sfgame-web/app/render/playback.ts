@@ -21,6 +21,7 @@ const clamp1 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
 export class Playback {
   private frames: { at: number; s: FrameSnapshot }[] = []
+  private interval?: ReturnType<Playback['findSpan']>
   private clock = 0
   private lag = 0
   private batch = 1
@@ -30,6 +31,7 @@ export class Playback {
 
   // 返回 true = 时间倒流（重开），画面应切断
   push(s: FrameSnapshot, steps: number): boolean {
+    this.interval = undefined
     const last = this.frames.at(-1)
     const cut = last !== undefined && s.time < last.s.time
     if (cut) this.frames = []
@@ -48,6 +50,7 @@ export class Playback {
   }
 
   clear() {
+    this.interval = undefined
     this.frames = []
   }
 
@@ -69,7 +72,8 @@ export class Playback {
       this.clock += this.lag * (1 - Math.exp(-PULL * dt))
     }
     this.clock = Math.min(end.at, Math.max(this.frames[0].at, this.clock))
-    const [a, b, t] = this.span()
+    this.interval = this.findSpan()
+    const [a, b, t] = this.interval
     const p = a.s.plane
     const q = b.s.plane
     const h = b.at - a.at
@@ -98,25 +102,38 @@ export class Playback {
   }
 
   cloud(i: number, out: Float32Array) {
-    const [a, b] = this.span()
+    const [a, b, , before] = this.span()
     const o = i * 4
+    const p = a.s.clouds
+    const q = b.s.clouds
     // 隐形时换位重生：不跨越插值
-    const near = Math.hypot(b.s.clouds[o] - a.s.clouds[o], b.s.clouds[o + 1] - a.s.clouds[o + 1]) < 4
-    for (let k = 0; k < 4; k++) out[k] = near ? this.through((f) => f.clouds[o + k]) : b.s.clouds[o + k]
+    const near = Math.hypot(q[o] - p[o], q[o + 1] - p[o + 1]) < 4
+    for (let k = 0; k < 4; k++) {
+      const j = o + k
+      out[k] = near ? this.interpolate(p[j], q[j], before?.s.clouds[j]) : q[j]
+    }
   }
 
-  // 只有位置、没有速度的量：各帧斜率取后向差分，新快照到来不会改动已画过的一段，故速度连续
   private through(read: (s: FrameSnapshot) => number): number {
+    const [a, b, , before] = this.span()
+    return this.interpolate(read(a.s), read(b.s), before ? read(before.s) : undefined)
+  }
+
+  // 后向差分不改动已经画过的一段，随机抖动的快照仍能接上前一帧速度。
+  private interpolate(p: number, q: number, previous?: number) {
     const [a, b, t, before] = this.span()
-    const p = read(a.s)
-    const q = read(b.s)
     const h = b.at - a.at
     if (h === 0) return q
-    const was = before && Math.abs(p - read(before.s)) < 2 ? ((p - read(before.s)) * h) / (a.at - before.at) : q - p
+    const was =
+      before && previous !== undefined && Math.abs(p - previous) < 2 ? ((p - previous) * h) / (a.at - before.at) : q - p
     return hermite(p, was, q, q - p, t)
   }
 
   private span() {
+    return (this.interval ??= this.findSpan())
+  }
+
+  private findSpan() {
     const f = this.frames
     let i = f.length - 1
     while (i > 0 && f[i - 1].at > this.clock) i--

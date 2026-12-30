@@ -137,6 +137,7 @@ export class Stage {
   }
 
   resize(w: number, h: number, dpr: number) {
+    if (this.renderer.info.render.frame > 0 && this.fade.age >= this.fade.span) this.dissolve(0.24, true)
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
     this.post.resize(w, h, dpr)
@@ -147,7 +148,8 @@ export class Stage {
   // 主页实景与正式开局是同一关时不重建场景，镜头从眼前画面直接飞入
   load(view: LevelView, id: string, theme: ThemeId, mode: StageMode) {
     this.mode = mode
-    const same = id === this.id && JSON.stringify(view) === JSON.stringify(this.view)
+    const same =
+      id === this.id && this.theme === THEME_DEFS[theme] && JSON.stringify(view) === JSON.stringify(this.view)
     if (this.view && !same) this.dissolve(SCENE_FADE_S, this.calm)
     const resumed = this.view !== null && same
     this.view = view
@@ -216,7 +218,7 @@ export class Stage {
   }
 
   // 返回被换下的缓冲，供调用方归还 worker 复用
-  setFrame(snap: FrameSnapshot, steps: number, field: Uint8Array, tracers: Float32Array): ArrayBufferLike[] {
+  setFrame(snap: FrameSnapshot, steps: number, field: Uint8Array, tracers: Uint16Array): ArrayBufferLike[] {
     const { x, y } = this.show.plane
     if (this.show.push(snap, steps)) {
       this.restarted()

@@ -1,3 +1,4 @@
+import { t } from './messages.ts'
 import { LitElement, css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { TOY_BOARDS, formatBoardScore, type ToyBoardDef } from '../toy/rank.ts'
@@ -9,12 +10,7 @@ import './page.ts'
 
 type Period = 'all' | 'month' | 'week' | 'day'
 
-const PERIODS: ReadonlyArray<{ key: Period; name: string }> = [
-  { key: 'all', name: '总榜' },
-  { key: 'month', name: '本月' },
-  { key: 'week', name: '本周' },
-  { key: 'day', name: '今天' },
-]
+const PERIODS: Period[] = ['all', 'month', 'week', 'day']
 
 const LIST_LIMIT = 50
 
@@ -73,7 +69,7 @@ export class SfRank extends LitElement {
 
   protected override render() {
     return html`
-      <sf-page label="排行榜" ?tall=${isToyHost()} @back=${() => this.dispatchEvent(new CustomEvent('back'))}>
+      <sf-page label=${t.leaderboards} @back=${() => this.dispatchEvent(new CustomEvent('back'))}>
         ${isToyHost() ? this.renderBoard() : this.renderAway()}
       </sf-page>
     `
@@ -82,16 +78,16 @@ export class SfRank extends LitElement {
   private renderAway() {
     return html`<div class="empty">
       ${iconTrophy}
-      <p>排行榜在 B站「小玩具」里</p>
-      <a class="btn primary" href=${TOY_URL} target="_blank" rel="noopener">${iconPlay}去 B站玩</a>
+      <p>${t.hostOnly}</p>
+      <a class="btn primary" href=${TOY_URL} target="_blank" rel="noopener">${iconPlay}${t.goPlay}</a>
     </div>`
   }
 
   private renderBoard() {
     const at = TOY_BOARDS.indexOf(this.board)
-    const when = PERIODS.findIndex((p) => p.key === this.period)
+    const when = PERIODS.indexOf(this.period)
     return html`
-      <nav class="seg" aria-label="榜单" style=${`--at: ${at}; --n: ${TOY_BOARDS.length}`}>
+      <nav class="seg" aria-label=${t.board} style=${`--at: ${at}; --n: ${TOY_BOARDS.length}`}>
         ${TOY_BOARDS.map(
           (b) =>
             html`<button aria-pressed=${b.key === this.boardKey} @click=${() => this.pickBoard(b.key)}>
@@ -99,8 +95,8 @@ export class SfRank extends LitElement {
             </button>`,
         )}
       </nav>
-      <nav class="when" aria-label="时间范围" style=${`--at: ${when}`}>
-        ${PERIODS.map((p) => html`<button aria-pressed=${p.key === this.period} @click=${() => this.pickPeriod(p.key)}>${p.name}</button>`)}
+      <nav class="when" aria-label=${t.period} style=${`--at: ${when}`}>
+        ${PERIODS.map((p) => html`<button aria-pressed=${p === this.period} @click=${() => this.pickPeriod(p)}>${t[p]}</button>`)}
       </nav>
       <p class="rule">${this.board.desc}</p>
       <div class="list ${this.loading ? 'busy' : ''}" aria-busy=${this.loading}>${this.renderList()}</div>
@@ -112,12 +108,12 @@ export class SfRank extends LitElement {
     if (!shown)
       return html`<div class="empty">
         ${iconTrophy}
-        <p>${this.loading ? '正在打开榜单…' : '榜单暂时打不开，请稍后再试'}</p>
+        <p>${this.loading ? t.loadingRanks : t.failedRanks}</p>
       </div>`
     if (shown.items === null)
       return html`<div class="empty">
         ${iconTrophy}
-        <p>榜单暂时打不开，请稍后再试</p>
+        <p>${t.failedRanks}</p>
       </div>`
     return html`
       ${this.renderMine(shown)}
@@ -125,7 +121,7 @@ export class SfRank extends LitElement {
         shown.items.length === 0
           ? html`<div class="empty">
               ${iconTrophy}
-              <p>还没有人上榜，快去抢第一</p>
+              <p>${t.emptyRanks}</p>
             </div>`
           : html`<ol class="rows">
               ${shown.items.map((it) => this.renderRow(it, shown.key))}
@@ -137,11 +133,11 @@ export class SfRank extends LitElement {
   private renderMine({ mine, key }: Shown) {
     if (mine?.ranked)
       return html`<p class="row mine">
-        <b>${mine.rank}</b><span class="text">我的名次</span><em>${formatBoardScore(key, mine.score)}</em>
+        <b>${mine.rank}</b><span class="text">${t.myRank}</span><em>${formatBoardScore(key, mine.score)}</em>
       </p>`
-    const need = key === 'progress' ? '通过第 1 关' : `${key === 'half' ? '前 10 关' : '前 20 关'}全部通过`
+    const need = t.rankNeed(key === 'progress' ? 0 : key === 'half' ? 10 : 20)
     return html`<p class="row mine">
-      ${iconUser}<span class="text">${mine ? '我还没上榜' : '登录 B站，就能上榜'}<small>${need}后自动上榜</small></span>
+      ${iconUser}<span class="text">${mine ? t.unranked : t.signIn}<small>${need}</small></span>
     </p>`
   }
 
@@ -177,10 +173,22 @@ export class SfRank extends LitElement {
       .when button {
         position: relative;
         min-height: var(--tap);
-        padding: 0 var(--s4);
+        padding: 0 var(--s3);
+        white-space: nowrap;
         font-weight: 600;
         color: var(--ink-2);
         transition: color 420ms var(--ease);
+      }
+
+      @media (max-width: 400px) {
+        .when {
+          gap: var(--s1);
+        }
+
+        .when button {
+          padding: 0 var(--s2);
+          font-size: var(--t-sm);
+        }
       }
 
       .when button::after {
@@ -278,7 +286,7 @@ export class SfRank extends LitElement {
 
       .mine {
         margin-bottom: var(--s3);
-        border-radius: 1.5rem;
+        border-radius: var(--r-group);
         background: var(--accent);
         color: #fff;
       }

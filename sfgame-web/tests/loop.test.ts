@@ -73,3 +73,18 @@ test('回调抛错：记录并停机，不再续帧', () => {
   expect(rafCb).toBeNull()
   err.mockRestore()
 })
+
+test('render failure reaches the recovery screen once and stops rendering', () => {
+  const onError = vi.fn()
+  const loop = new GameLoop({
+    advance: () => {},
+    render: () => {
+      throw new Error('context lost')
+    },
+    onError,
+  })
+  loop.start()
+  frame(20)
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(rafCb).toBeNull()
+})

@@ -1,38 +1,69 @@
-// 全部不等待：平台失败不影响游戏
-
 import { BUILTIN_LEVEL_IDS } from '../game/levels.ts'
 import { progress } from '../game/progress.ts'
 import { commitCloudUnlocks, unlocks } from './unlock.ts'
 import {
   CLOUD_PROGRESS_KEY,
+  CLOUD_VALUE_MAX,
   parseCloudProgress,
   parseUnlocks,
+  restorePrecision,
   serializeCloudProgress,
   serializeUnlocks,
   UNLOCKS_CLOUD_KEY,
 } from './cloud.ts'
 import { builtinTotals, eligibleScores } from './rank.ts'
-import { isToyHost, toyCall } from './sdk.ts'
+import { isToyHost, toyCall, toyQuery } from './sdk.ts'
 
-export async function pullCloudProgress(): Promise<void> {
-  if (!isToyHost()) return
-  const data = await toyCall((t) => t.getCloudStorage([CLOUD_PROGRESS_KEY]))
-  const raw = data?.[CLOUD_PROGRESS_KEY]
-  if (typeof raw !== 'string') return
-  const entries = parseCloudProgress(raw, BUILTIN_LEVEL_IDS)
-  if (entries) progress.merge(entries)
+// 每个键单独排队。整档覆盖前先读合并，读失败时保留云端原值。
+function cloudSlot(key: string, merge: (raw: string) => boolean, snapshot: () => string) {
+  let pending = Promise.resolve()
+  function sync(write: boolean) {
+    if (!isToyHost()) return Promise.resolve()
+    pending = pending
+      .then(async () => {
+        const data = await toyQuery((sdk) => sdk.getCloudStorage([key]))
+        if (!data) return
+        const raw = data[key] ?? ''
+        if (typeof raw !== 'string' || raw.length > CLOUD_VALUE_MAX || !merge(raw) || !write) return
+        const value = snapshot()
+        if (value === raw || value.length > CLOUD_VALUE_MAX) return
+        await toyCall((sdk) => sdk.setCloudStorage({ [key]: value }))
+      })
+      .catch(() => {})
+    return pending
+  }
+  return { pull: () => sync(false), push: () => sync(true) }
 }
 
-// 本地恒为合并后的最新，整体覆盖即收敛；多设备同时刷新可能丢一次，下条纪录自愈
-function pushCloudProgress(): void {
-  if (!isToyHost()) return
-  const payload = serializeCloudProgress(progress.snapshot(), BUILTIN_LEVEL_IDS)
-  void toyCall((t) => t.setCloudStorage({ [CLOUD_PROGRESS_KEY]: payload }))
-}
+const scores = cloudSlot(
+  CLOUD_PROGRESS_KEY,
+  (raw) => {
+    const entries = parseCloudProgress(raw, BUILTIN_LEVEL_IDS)
+    if (!entries) return false
+    for (const [id, entry] of Object.entries(entries)) entries[id] = restorePrecision(entry, progress.best(id))
+    progress.merge(entries)
+    return true
+  },
+  () => serializeCloudProgress(progress.snapshot(), BUILTIN_LEVEL_IDS),
+)
 
-export function onNewStars(): void {
-  pushCloudProgress()
-}
+const opened = cloudSlot(
+  UNLOCKS_CLOUD_KEY,
+  (raw) => {
+    let changed = false
+    for (const id of parseUnlocks(raw, BUILTIN_LEVEL_IDS)) {
+      if (unlocks.addFromCloud(id)) changed = true
+    }
+    if (changed) commitCloudUnlocks()
+    return true
+  },
+  () => serializeUnlocks(unlocks.snapshot(), BUILTIN_LEVEL_IDS),
+)
+
+export const pullCloudProgress = scores.pull
+export const pullUnlocks = opened.pull
+export const pushUnlocks = opened.push
+export const onNewStars = scores.push
 
 // 首次会弹平台确认，故只在新纪录时上报
 export function onNewRecord(): void {
@@ -41,24 +72,5 @@ export function onNewRecord(): void {
   for (const { board, score } of eligibleScores(totals)) {
     void toyCall((t) => t.submitScore({ board, score }))
   }
-  pushCloudProgress()
-}
-
-export async function pullUnlocks(): Promise<void> {
-  if (!isToyHost()) return
-  const data = await toyCall((t) => t.getCloudStorage([UNLOCKS_CLOUD_KEY]))
-  const raw = data?.[UNLOCKS_CLOUD_KEY]
-  if (typeof raw !== 'string') return
-  const ids = parseUnlocks(raw, BUILTIN_LEVEL_IDS)
-  let changed = false
-  for (const id of ids) {
-    if (unlocks.addFromCloud(id)) changed = true
-  }
-  if (changed) commitCloudUnlocks()
-}
-
-export function pushUnlocks(): void {
-  if (!isToyHost()) return
-  const payload = serializeUnlocks(unlocks.snapshot(), BUILTIN_LEVEL_IDS)
-  void toyCall((t) => t.setCloudStorage({ [UNLOCKS_CLOUD_KEY]: payload }))
+  void scores.push()
 }

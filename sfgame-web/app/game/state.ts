@@ -67,34 +67,10 @@ export const urlState = new UrlState({
   dev: codecs.bool(false),
 })
 
-export function encodeStateCode(): string {
-  const lv = lvCodec.encode(urlState.get('lv'))
-  if (!lv) return ''
-  const s = sCodec.encode(urlState.get('s'))
-  return s ? `${lv}:${s}` : lv
-}
-
+// 当前关卡与摆法对应的查询串，分享链接与二维码共用
 export function stateQuery(): string {
   const lv = lvCodec.encode(urlState.get('lv'))
   if (!lv) return ''
   const s = sCodec.encode(urlState.get('s'))
   return s ? `lv=${lv}&s=${s}` : `lv=${lv}`
-}
-
-export interface StateCode {
-  lv: LvValue
-  sources: SourcePlacement[]
-}
-
-// 容忍聊天软件插入的空白；非空却解不出任何源则判为坏码，不静默给出空摆法
-export function decodeStateCode(raw: string): StateCode | null {
-  const text = raw.replace(/\s+/g, '')
-  if (!text) return null
-  const sep = text.indexOf(':')
-  const lv = lvCodec.decode(sep < 0 ? text : text.slice(0, sep))
-  if (!lv) return null
-  const sRaw = sep < 0 ? '' : text.slice(sep + 1)
-  const sources = sCodec.decode(sRaw)
-  if (sRaw && sources.length === 0) return null
-  return { lv, sources }
 }

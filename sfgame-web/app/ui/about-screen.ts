@@ -1,7 +1,7 @@
 import { LitElement, html } from 'lit'
 import { customElement } from 'lit/decorators.js'
-import './page'
-import './about-card'
+import './page.ts'
+import './about-card.ts'
 
 @customElement('sf-about')
 export class SfAboutScreen extends LitElement {

@@ -16,6 +16,7 @@ const veilPage = (d: 1 | -1) => {
 @customElement('sf-sheet')
 export class SfSheet extends LitElement {
   @property() label = ''
+  @property({ type: Boolean, reflect: true }) wide = false
   @state() private leaving = false
   @query('.card') private card!: HTMLElement
   private returnTo: HTMLElement | null = null
@@ -63,7 +64,7 @@ export class SfSheet extends LitElement {
       e.stopImmediatePropagation()
       this.close()
     } else if (e.key === 'Tab') {
-      const stops = [...this.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input')]
+      const stops = [...this.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')]
       stops.push(this.renderRoot.querySelector<HTMLElement>('.x')!)
       const root = this.getRootNode() as Document | ShadowRoot
       const now = this.shadowRoot!.activeElement?.classList.contains('x')
@@ -71,7 +72,7 @@ export class SfSheet extends LitElement {
         : stops.indexOf(root.activeElement as HTMLElement)
       e.preventDefault()
       stops[(now + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus()
-    } else if (!(e.composedPath()[0] instanceof HTMLInputElement)) {
+    } else {
       e.stopPropagation()
     }
   }
@@ -88,7 +89,7 @@ export class SfSheet extends LitElement {
             <h2>${this.label}</h2>
             <button class="x" @click=${this.close} aria-label="关闭">${iconClose}</button>
           </header>
-          <slot></slot>
+          <div class="body"><slot></slot></div>
         </section>
       </div>
     `
@@ -120,10 +121,11 @@ export class SfSheet extends LitElement {
 
       .card {
         width: min(27rem, 100%);
+        display: flex;
+        flex-direction: column;
         max-height: 100%;
         margin: auto;
-        overflow-y: auto;
-        padding: var(--s5);
+        overflow: hidden;
         border-radius: 2rem;
         outline: none;
         animation: rise 520ms var(--glide);
@@ -144,7 +146,18 @@ export class SfSheet extends LitElement {
         display: flex;
         align-items: center;
         gap: var(--s3);
-        margin-bottom: var(--s4);
+        padding: var(--s5) var(--s5) var(--s3);
+      }
+
+      .body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: var(--s1) var(--s5) var(--s5);
+        scrollbar-width: thin;
+        scrollbar-color: var(--line) transparent;
+        mask-image: linear-gradient(transparent, #000 0.25rem, #000 calc(100% - 1.25rem), transparent);
       }
 
       h2 {
@@ -163,6 +176,16 @@ export class SfSheet extends LitElement {
 
       .x .icon {
         margin: auto;
+      }
+
+      @media (max-height: 460px) {
+        :host([wide]) .card {
+          width: min(44rem, 100%);
+        }
+
+        header {
+          padding-block: var(--s4) var(--s2);
+        }
       }
 
       @media (max-width: 480px) and (orientation: portrait) {

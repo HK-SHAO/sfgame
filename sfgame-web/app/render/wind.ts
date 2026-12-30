@@ -19,7 +19,7 @@ import {
   Vector2,
 } from 'three'
 import { AIR_GLSL, COLD, HOT, air } from './air.ts'
-import { TRACER_COUNT, TRACER_TEX_W } from '../sim/worker-protocol.ts'
+import { TRACER_COUNT, TRACER_TEX_W } from '../worker/protocol.ts'
 import { fadeRetention, PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS } from '../sim/trail.ts'
 import { FLUID_MARGIN } from '../sim/terrain.ts'
 
@@ -111,7 +111,7 @@ export class Wind {
   vec3 c = mix(uTint, vec3(1.0, 0.5, 0.2), clamp(t * 1.3, 0.0, 1.0));
   c = mix(c, vec3(0.42, 0.72, 1.0), clamp(-t * 1.3, 0.0, 1.0));
   float edge = max(0.0, 1.0 - vSide * vSide);
-  gl_FragColor = vec4(c * (1.0 + abs(t) * 0.25), clamp(vAlpha, 0.0, 1.0) * edge * (0.5 + 0.35 * smoothstep(0.9, 1.0, vAlong)) * smoothstep(-0.1, 0.7, clearance(vAt)));`,
+  gl_FragColor = vec4(c * (1.0 + abs(t) * 0.25), clamp(vAlpha, 0.0, 1.0) * edge * (0.5 + 0.35 * smoothstep(0.9, 1.0, vAlong)) * mix(1.0, 0.55, clamp(abs(t), 0.0, 1.0)) * smoothstep(-0.1, 0.7, clearance(vAt)));`,
     )
 
     const tg = ribbons(1, 420)
@@ -189,17 +189,17 @@ varying vec2 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.0)).xy; gl
 ${AIR_GLSL}
 uniform vec3 uHot, uCold;
 varying vec2 vAt;
-float flow(vec2 v, float ph, float scale) {
-  vec2 q = vAt - v * (ph - 0.5) * 1.4 + floor(uTime * 0.7 + (ph > 0.5 ? 0.5 : 0.0)) * 3.17;
+// 每个相位只在自己权重为零的瞬间换种子，否则整团气会一跳一跳
+float flow(vec2 v, float turn, float scale) {
+  vec2 q = vAt - v * (fract(turn) - 0.5) * 1.4 + floor(turn) * 3.17;
   return vnoise(q * scale) * 0.62 + vnoise(q * scale * 2.3 + 5.0) * 0.38;
 }
 void main() {
   vec3 a = airAt(vAt);
   float m = abs(a.z);
   if (m < 0.03) discard;
-  float p0 = fract(uTime * 0.7);
-  float p1 = fract(uTime * 0.7 + 0.5);
-  float n = mix(flow(a.xy, p0, 0.42), flow(a.xy, p1, 0.42), abs(p0 * 2.0 - 1.0));
+  float turn = uTime * 0.7;
+  float n = mix(flow(a.xy, turn, 0.42), flow(a.xy, turn + 0.5, 0.42), 0.5 + 0.5 * cos(turn * 6.2831853));
   float body = smoothstep(0.03, 1.5, m) * smoothstep(0.0, 1.6, clearance(vAt));
   float wisps = smoothstep(0.34, 0.72, n + body * 0.16);
   vec3 hot = mix(uHot, vec3(1.0, 0.72, 0.3), smoothstep(0.8, 3.0, m) * wisps);

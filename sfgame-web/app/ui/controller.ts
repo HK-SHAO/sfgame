@@ -3,29 +3,28 @@ import { sfx } from '../core/sfx.ts'
 import { bgm } from '../core/bgm.ts'
 import { fb } from '../core/feedback.ts'
 import { Governor } from '../core/governor.ts'
-import { SimHost } from '../sim/sim-host.ts'
-import type { FrameSnapshot, LevelView, SimCue, SimEvent, SourceView } from '../sim/worker-protocol.ts'
+import { SimHost } from '../worker/sim-host.ts'
+import type { FrameSnapshot, LevelView, SimCue, SimEvent, SourceView } from '../worker/protocol.ts'
 import type { PressVisual, SourceKind } from '../sim/types.ts'
 import type { HudState, LevelDef, SourcePlacement } from '../game/types.ts'
 import { GhostRecorder, sampleGhost, type GhostPath } from '../game/ghost.ts'
-import { SOURCE_HIT_RADIUS } from '../game/simulation.ts'
+import { SOURCE_HIT_RADIUS } from '../game/rules.ts'
 import { Stage, type StageMode } from '../render/stage.ts'
 import { GestureInput } from './input.ts'
 import { collectGlass } from './glass.ts'
-import type { PerfRecorder } from '../dev/devtools.ts'
+import type { PerfRecorder } from '../core/perf.ts'
 
 export interface ControllerEvents {
   onHud(state: HudState): void
   onDeny(kind: SourceKind, clientX: number, clientY: number): void
   onSources(sources: SourcePlacement[]): void
-  onStatus(time: number, extra: number): void
+  onTime(seconds: number): void
   onLost(): void
   onFatal(message: string): void
 }
 
 const LOST_RESTART_MS = 1100
 const ATTRACT_REPLAY_MS = 4200
-const RESIZE_SETTLE_MS = 60
 
 export class GameController {
   private stage: Stage
@@ -47,10 +46,11 @@ export class GameController {
   private lastDraw = 0
   private sizeKey = ''
   private timer = 0
-  private resizeTimer = 0
+  private resized = true
   private recorder = new GhostRecorder()
   private ghost: GhostPath | null = null
   private started = false
+  private tenth = -1
   private calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   private opaque = window.matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)')
   private homeInset = 0
@@ -90,11 +90,7 @@ export class GameController {
       },
       denyAt: (kind, cx, cy) => this.deny(kind, cx, cy),
     })
-    this.ro = new ResizeObserver(() => {
-      if (this.sizeKey === '') return this.fit()
-      clearTimeout(this.resizeTimer)
-      this.resizeTimer = window.setTimeout(() => this.fit(), RESIZE_SETTLE_MS)
-    })
+    this.ro = new ResizeObserver(() => (this.resized = true))
     this.ro.observe(host)
     this.loop.start()
   }
@@ -105,10 +101,10 @@ export class GameController {
     this.mode = mode
     this.view = null
     this.snapshot = null
+    this.tenth = -1
     this.press = null
     this.ghost = ghost
     this.recorder.clear()
-    this.stage.setGhost(null)
     this.setPaused(false)
     sfx.fadeOutWind()
     this.placeStage()
@@ -185,6 +181,7 @@ export class GameController {
   }
 
   private fit() {
+    this.resized = false
     const { width, height } = this.host.getBoundingClientRect()
     if (width < 2 || height < 2) return
     const dpr = Math.min(window.devicePixelRatio || 1, this.governor.quality.dpr)
@@ -207,19 +204,23 @@ export class GameController {
   }
 
   private render = (dt: number) => {
+    if (this.resized) this.fit()
     if (!this.view || this.sizeKey === '') return
     const now = performance.now()
     const interval = now - this.lastDraw
     this.lastDraw = now
     const hover = this.mode === 'play' ? this.input.hoverPoint : null
     if (hover) this.stage.setLook((hover.x / window.innerWidth) * 2 - 1, 1 - (hover.y / window.innerHeight) * 2)
-    this.updateGhost()
     this.stage.setGlass(
       collectGlass(this.host.getBoundingClientRect(), Math.min(0.05, interval / 1000), this.calm),
       this.opaque.matches ? 1 : 0,
     )
-    this.stage.draw(dt, this.paused ? 0 : this.rate, this.press, hover ? this.stage.toWorld(hover.x, hover.y) : null)
-    if (this.snapshot && this.mode === 'play') this.events.onStatus(this.snapshot.time, this.snapshot.extra)
+    this.stage.draw(dt, this.paused ? 0 : this.rate, {
+      press: this.press,
+      hover: hover && this.stage.toWorld(hover.x, hover.y),
+      ghost: this.ghostNow(),
+    })
+    this.reportTime()
     this.devTools?.record({
       tickMs: this.tickMs,
       drawMs: performance.now() - now,
@@ -231,14 +232,19 @@ export class GameController {
     this.tickMs = 0
     if (this.governor.record(interval)) {
       this.stage.setQuality(this.governor.quality)
-      this.fit()
+      this.resized = true
     }
   }
 
-  private updateGhost() {
+  private reportTime() {
+    if (!this.snapshot || this.mode !== 'play') return
+    const tenth = Math.round((this.snapshot.time + this.snapshot.extra) * 10)
+    if (tenth !== this.tenth) this.events.onTime((this.tenth = tenth) / 10)
+  }
+
+  private ghostNow() {
     const s = this.snapshot
-    const at = this.ghost && s && s.phase === 'playing' ? sampleGhost(this.ghost, s.time) : null
-    this.stage.setGhost(at && s && Math.hypot(at.x - s.plane.x, at.y - s.plane.y) > 2 ? at : null)
+    return this.ghost && s?.phase === 'playing' ? sampleGhost(this.ghost, s.time) : null
   }
 
   private onSim = (e: SimEvent) => {
@@ -299,44 +305,31 @@ export class GameController {
   }
 
   private onCue(c: SimCue) {
-    const view = this.view!
-    const loud = this.mode === 'play'
+    this.stage.cue(c)
+    if (c.k === 'goal' && c.won) {
+      sfx.fadeOutWind()
+      if (this.mode === 'attract') this.later(ATTRACT_REPLAY_MS)
+    }
+    if (c.k === 'lost') this.later(LOST_RESTART_MS)
+    if (this.mode === 'play') this.voice(c)
+  }
+
+  private voice(c: SimCue) {
     switch (c.k) {
-      case 'goal': {
-        const g = view.goals[c.i]
-        this.stage.goal(g.x, g.anchorY - 2, c.won)
-        if (c.won) sfx.fadeOutWind()
-        if (loud) (c.won ? fb.win : fb.reward)()
-        if (c.won && !loud) this.later(ATTRACT_REPLAY_MS)
-        break
-      }
-      case 'feather': {
-        const f = view.feathers[c.i]
-        this.stage.feather(f.x, f.y)
-        if (loud) fb.feather(c.n)
-        break
-      }
-      case 'ring': {
-        const r = view.rings[c.i]
-        this.stage.ring(c.i, r.x, r.y, r.dir)
-        if (loud) fb.ring()
-        break
-      }
+      case 'goal':
+        return c.won ? fb.win() : fb.reward()
+      case 'feather':
+        return fb.feather(c.n)
+      case 'ring':
+        return fb.ring()
       case 'pop':
-        this.stage.popped(c.i)
-        if (loud) fb.balloonPop()
-        break
+        return fb.balloonPop()
       case 'reveal':
-        if (loud) fb.reveal()
-        break
+        return fb.reveal()
       case 'land':
-        if (c.speed > 0.6) this.stage.landed(c.speed)
-        if (loud) fb.land(c.speed)
-        break
+        return fb.land(c.speed)
       case 'lost':
-        if (loud) this.events.onLost()
-        this.later(LOST_RESTART_MS)
-        break
+        return this.events.onLost()
     }
   }
 

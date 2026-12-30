@@ -12,13 +12,6 @@ export interface KeyHandlers {
   place(kind: SourceKind): void
 }
 
-function isEditOrigin(e: KeyboardEvent): boolean {
-  const origin = e.composedPath()[0]
-  if (!(origin instanceof Element)) return false
-  const tag = origin.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || (origin instanceof HTMLElement && origin.isContentEditable)
-}
-
 function isButtonOrigin(e: KeyboardEvent): boolean {
   const origin = e.composedPath()[0]
   return origin instanceof Element && origin.tagName === 'BUTTON'
@@ -26,7 +19,6 @@ function isButtonOrigin(e: KeyboardEvent): boolean {
 
 export function setupKeys(handlers: KeyHandlers, isGameScreen: () => boolean): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
-    if (isEditOrigin(e)) return
     if (e.isComposing || e.repeat) return
     const mod = e.ctrlKey || e.metaKey
     const code = e.code

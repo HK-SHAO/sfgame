@@ -1,12 +1,10 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
-import { name } from '../../package.json'
+import { store } from '../core/store.ts'
 import { isToyHost } from '../toy/sdk.ts'
-import { iconDatabase, iconTrash } from './icons.ts'
-import { base, buttons } from './shared-styles.ts'
-import './page'
-
-const KEY_PREFIX = `${name}.`
+import { iconDatabase, iconTrash } from '../ui/icons.ts'
+import { base, buttons, rows } from '../ui/shared-styles.ts'
+import '../ui/page.ts'
 
 interface StorageEntry {
   key: string
@@ -14,16 +12,11 @@ interface StorageEntry {
   raw: string
 }
 
-function listEntries(): StorageEntry[] {
-  const out: StorageEntry[] = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (!key || !key.startsWith(KEY_PREFIX)) continue
-    const raw = localStorage.getItem(key) ?? ''
-    out.push({ key, bytes: new TextEncoder().encode(raw).length, raw })
-  }
-  return out
-}
+const listEntries = (): StorageEntry[] =>
+  store.keys().map((key) => {
+    const raw = store.get(key) ?? ''
+    return { key, bytes: new TextEncoder().encode(raw).length, raw }
+  })
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`
@@ -44,9 +37,9 @@ export class SfStorage extends LitElement {
   private arm(key: string) {
     if (this.armed === key) {
       if (key === '*') {
-        for (const e of this.entries) localStorage.removeItem(e.key)
+        for (const e of this.entries) store.remove(e.key)
       } else {
-        localStorage.removeItem(key)
+        store.remove(key)
       }
       location.reload()
       return
@@ -71,19 +64,21 @@ export class SfStorage extends LitElement {
         ${
           this.entries.length === 0
             ? html`<p class="empty">${iconDatabase}<span>本机还没有保存任何数据</span></p>`
-            : this.entries.map(
-                (e) => html`
-                  <article>
-                    <details>
-                      <summary><code>${e.key}</code><small>${formatBytes(e.bytes)}</small></summary>
-                      <pre>${e.raw}</pre>
-                    </details>
-                    <button class="btn ${this.armed === e.key ? 'danger' : ''}" @click=${() => this.arm(e.key)}>
-                      ${this.armed === e.key ? '确认删除' : '删除'}
-                    </button>
-                  </article>
-                `,
-              )
+            : html`<div class="rows" style="--rule: 1rem">
+                ${this.entries.map(
+                  (e) => html`
+                    <article>
+                      <details>
+                        <summary><code>${e.key}</code><small>${formatBytes(e.bytes)}</small></summary>
+                        <pre>${e.raw}</pre>
+                      </details>
+                      <button class="btn ${this.armed === e.key ? 'danger' : ''}" @click=${() => this.arm(e.key)}>
+                        ${this.armed === e.key ? '确认删除' : '删除'}
+                      </button>
+                    </article>
+                  `,
+                )}
+              </div>`
         }
         <button
           class="btn all ${all ? 'danger' : ''}"
@@ -107,6 +102,7 @@ export class SfStorage extends LitElement {
   static styles = [
     base,
     buttons,
+    rows,
     css`
       :host {
         display: block;
@@ -117,10 +113,7 @@ export class SfStorage extends LitElement {
         display: flex;
         align-items: flex-start;
         gap: var(--s2);
-        margin-bottom: var(--s2);
         padding: var(--s2) var(--s2) var(--s2) var(--s4);
-        border-radius: 1.5rem;
-        background: var(--fill);
       }
 
       details {

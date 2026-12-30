@@ -13,9 +13,9 @@ export interface ToyBoardDef {
 }
 
 export const TOY_BOARDS: readonly ToyBoardDef[] = [
-  { board: 1, key: 'progress', name: '进度', desc: `内置 ${LEVELS.length} 关通关数`, levelCount: LEVELS.length },
-  { board: 2, key: 'half', name: '半程', desc: '第 1–10 关最佳总耗时', levelCount: 10 },
-  { board: 3, key: 'full', name: '全程', desc: '第 1–20 关最佳总耗时', levelCount: 20 },
+  { board: 1, key: 'progress', name: '过关数', desc: '通过的关卡越多越靠前', levelCount: LEVELS.length },
+  { board: 2, key: 'half', name: '前 10 关', desc: '前 10 关的最好成绩加起来，越短越靠前', levelCount: 10 },
+  { board: 3, key: 'full', name: '前 20 关', desc: '前 20 关的最好成绩加起来，越短越靠前', levelCount: 20 },
 ]
 
 // 平台分数取值钉死整数 ±16777215；越界本地抛错，这里先钳
@@ -52,6 +52,6 @@ export function eligibleScores(totals: BestTotals): Array<{ board: number; score
 }
 
 export function formatBoardScore(key: ToyBoardDef['key'], score: number): string {
-  if (key === 'progress') return `${score} / ${TOY_BOARDS[0].levelCount} 关`
+  if (key === 'progress') return `${score} 关`
   return formatTime(scoreToTime(score))
 }

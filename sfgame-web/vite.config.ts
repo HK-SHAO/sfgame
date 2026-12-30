@@ -1,11 +1,12 @@
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import { mdUtf8 } from './scripts/vite-plugins/md-utf8.ts'
+import { noTextField } from './scripts/vite-plugins/no-text-field.ts'
 import { wasmRebuild } from './scripts/vite-plugins/wasm-rebuild.ts'
 
 export default defineConfig({
   // Toy 页面跑在 /toy/<slug>/ 子路径
   base: './',
-  plugins: lazyPlugins(() => [wasmRebuild(), mdUtf8()]),
+  plugins: lazyPlugins(() => [wasmRebuild(), mdUtf8(), noTextField()]),
   build: {
     minify: true,
     emptyOutDir: true,

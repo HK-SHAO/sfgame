@@ -14,9 +14,7 @@ export function totalPenaltySeconds(sources: number, groundedSeconds: number): n
 }
 
 export function formatTime(seconds: number): string {
-  return `${seconds.toFixed(1)}s`
-}
-
-export function formatPenalty(seconds: number): string {
-  return seconds > 0 ? `+${seconds.toFixed(1)}s` : '无'
+  const tenths = Math.round(seconds * 10)
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)} 秒`
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`
 }

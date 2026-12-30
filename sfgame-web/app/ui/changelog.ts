@@ -1,44 +1,29 @@
 import { LitElement, css, html, nothing } from 'lit'
-import { customElement } from 'lit/decorators.js'
-import { iconNext } from './icons.ts'
+import { customElement, state } from 'lit/decorators.js'
 import { base } from './shared-styles.ts'
 import entries from './changelog.json'
 
-interface ChangelogItem {
-  text: string
-  hash?: string
-}
-
-interface ChangelogEntry {
-  version: string
-  date: string
-  items: ChangelogItem[]
-}
-
-function formatDate(iso: string): string {
-  const d = iso.split('-')
-  return `${d[1]}.${d[2]}`
-}
+const RECENT = 2
 
 @customElement('sf-changelog')
 export class SfChangelog extends LitElement {
-  private entries = entries as ChangelogEntry[]
+  @state() private all = false
 
   protected override render() {
     return html`
-      <details>
-        <summary>更新历史${iconNext}</summary>
-        ${this.entries.map(
+      <ol>
+        ${(this.all ? entries : entries.slice(0, RECENT)).map(
           (e) => html`
-            <section>
-              <h3>v${e.version}<small>${formatDate(e.date)}</small></h3>
+            <li>
+              <h3>${e.version}<time>${e.date.replaceAll('-', '.')}</time></h3>
               <ul>
-                ${e.items.map((item) => html`<li>${item.text}${item.hash ? html`<code>${item.hash}</code>` : nothing}</li>`)}
+                ${e.items.map((text) => html`<li>${text}</li>`)}
               </ul>
-            </section>
+            </li>
           `,
         )}
-      </details>
+      </ol>
+      ${this.all ? nothing : html`<button @click=${() => (this.all = true)}>更早的版本</button>`}
     `
   }
 
@@ -49,81 +34,48 @@ export class SfChangelog extends LitElement {
         display: block;
       }
 
-      details {
-        margin-bottom: var(--s2);
-        padding: 0 var(--s4);
-        border-radius: 1.375rem;
-        background: var(--fill);
-        interpolate-size: allow-keywords;
-      }
-
-      details::details-content {
-        height: 0;
-        overflow: hidden;
-        transition:
-          height 460ms var(--glide),
-          content-visibility 460ms allow-discrete;
-      }
-
-      details[open]::details-content {
-        height: auto;
-      }
-
-      summary {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        min-height: 3.25rem;
-        font-weight: 600;
-        cursor: pointer;
+      ol {
+        display: grid;
+        gap: var(--s4);
+        margin: 0;
+        padding: 0;
         list-style: none;
       }
 
-      summary::-webkit-details-marker {
-        display: none;
-      }
-
-      summary .icon {
-        width: 1.125rem;
-        height: 1.125rem;
-        transition: transform 420ms var(--glide);
-      }
-
-      details[open] summary .icon {
-        transform: rotate(90deg);
-      }
-
-      section {
-        padding-bottom: var(--s4);
-      }
-
       h3 {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s2);
+        margin-bottom: var(--s1);
         font-size: var(--t-md);
+        font-variant-numeric: tabular-nums;
       }
 
-      small {
-        margin-left: var(--s2);
+      time {
+        font-size: var(--t-sm);
         font-weight: 500;
         color: var(--ink-2);
       }
 
-      li {
-        padding-left: 1em;
-        text-indent: -1em;
+      ul {
+        display: grid;
+        gap: 0.125rem;
+        padding-left: 1.125rem;
+        list-style: disc;
+      }
+
+      ul li {
         font-size: var(--t-sm);
-        line-height: 1.7;
+        line-height: 1.65;
         color: var(--ink-2);
+        text-wrap: pretty;
       }
 
-      li::before {
-        content: '· ';
-        font-weight: 700;
-      }
-
-      code {
-        margin-left: var(--s1);
-        font: var(--t-xs) var(--font-mono);
-        opacity: 0.75;
+      button {
+        min-height: var(--tap);
+        margin: var(--s2) 0 calc(-1 * var(--s3));
+        font-weight: 600;
+        color: var(--accent-text);
       }
     `,
   ]

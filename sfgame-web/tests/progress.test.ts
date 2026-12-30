@@ -1,7 +1,8 @@
 import { expect, test } from 'vite-plus/test'
 import { GhostRecorder, decodeGhost, encodeGhost, sampleGhost } from '../app/game/ghost.ts'
 import { BUILTIN_LEVEL_IDS } from '../app/game/levels.ts'
-import { PlayerProgress, STORAGE_KEY, type KeyValueStore } from '../app/game/progress.ts'
+import type { KeyValueStore } from '../app/core/store.ts'
+import { PlayerProgress, STORAGE_KEY } from '../app/game/progress.ts'
 import { ALL_STARS, countStars, STAR, starsFor } from '../app/game/stars.ts'
 
 function memStore(init: Record<string, string> = {}) {

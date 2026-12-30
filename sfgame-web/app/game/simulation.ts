@@ -4,6 +4,7 @@ import { terrainDims, terrainFromField, projectOut, surfaceY, FLUID_MARGIN, type
 import { bakeSdf } from './sdf.ts'
 import { COORD_DECIMALS, snapCoord } from './state.ts'
 import type { EngineHandle } from '../wasm/engine.ts'
+import { fanDirection } from './rules.ts'
 import { createBody, stepBody, type Body } from '../sim/bodies.ts'
 import { GOAL_LIFT, type SourceKind } from '../sim/types.ts'
 import { totalPenaltySeconds, GROUNDED_ALT } from './timer.ts'
@@ -27,8 +28,6 @@ const FAN_RADIUS = 4
 const FAN_THRUST = 6
 
 const MIN_SOURCE_GAP = 3.2
-// 点击移除的判定半径，主线程用快照复刻同一判定
-export const SOURCE_HIT_RADIUS = 3
 const GROUND_PLACE_MARGIN = 0.6
 const GROUND_SNAP_LIFT = 0.7
 const TOP_BAND = 3
@@ -424,9 +423,4 @@ export class LevelSimulation {
     }
     if (changed && this.visitedCount >= this.level.goals.length) this.phase = 'won'
   }
-}
-
-export function fanDirection(f: FanDef, t: number): number {
-  if (f.swing === undefined || f.period === undefined || f.swing <= 0) return f.dir
-  return f.dir + f.swing * Math.sin((Math.PI * 2 * t) / f.period)
 }

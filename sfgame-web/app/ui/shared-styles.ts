@@ -27,7 +27,6 @@ export const base = css`
   }
 
   button,
-  input,
   summary {
     font: inherit;
     color: inherit;
@@ -143,5 +142,158 @@ export const arrive = css`
       --shown: 0;
       opacity: 0;
     }
+  }
+`
+
+export const rows = css`
+  .rows {
+    margin: 0;
+    padding: 0;
+    border-radius: 1.5rem;
+    background: var(--fill);
+    list-style: none;
+    overflow: clip;
+  }
+
+  .rows > * {
+    position: relative;
+  }
+
+  .rows > * + *::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--rule, 3.25rem);
+    height: 1px;
+    background: var(--line);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    width: 100%;
+    min-height: 3.5rem;
+    padding: var(--s2) var(--s4);
+    color: inherit;
+    font-size: var(--t-md);
+    text-align: left;
+    text-decoration: none;
+    list-style: none;
+    transition: background-color 260ms var(--glide);
+  }
+
+  .row::-webkit-details-marker {
+    display: none;
+  }
+
+  .row > .icon,
+  .row > img,
+  .row > .face {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .row > .text {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+  }
+
+  .row small {
+    font-size: var(--t-sm);
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+
+  .row .text small {
+    display: block;
+    text-wrap: pretty;
+  }
+
+  .row > .go {
+    flex: none;
+    opacity: 0.6;
+    transition: transform 420ms var(--glide);
+  }
+
+  .go .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  details[open] > .row > .go {
+    transform: rotate(90deg);
+  }
+
+  summary.row {
+    cursor: pointer;
+  }
+
+  details {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    height: 0;
+    overflow: hidden;
+    transition:
+      height 460ms var(--glide),
+      content-visibility 460ms allow-discrete;
+  }
+
+  details[open]::details-content {
+    height: auto;
+  }
+
+  .inside {
+    padding: 0 var(--s4) var(--s4) var(--rule, 3.25rem);
+    font-size: var(--t-sm);
+    line-height: 1.7;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  @media (hover: hover) {
+    :is(a, button, summary).row:hover {
+      background: var(--fill);
+    }
+  }
+`
+
+export const segments = css`
+  .seg {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    padding: 0.25rem;
+    border-radius: var(--r-pill);
+    background: var(--fill);
+  }
+
+  .seg::before {
+    content: '';
+    position: absolute;
+    inset: 0.25rem auto 0.25rem 0.25rem;
+    width: calc((100% - 0.5rem) / var(--n));
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    transform: translateX(calc(var(--at) * 100%));
+    transition: transform 520ms var(--glide);
+  }
+
+  .seg button {
+    position: relative;
+    min-height: var(--tap);
+    border-radius: var(--r-pill);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: color 420ms var(--ease);
+  }
+
+  .seg button[aria-pressed='true'] {
+    color: #fff;
   }
 `

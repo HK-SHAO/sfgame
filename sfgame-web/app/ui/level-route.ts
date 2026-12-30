@@ -1,4 +1,4 @@
-import { LitElement, css, html } from 'lit'
+import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, queryAll } from 'lit/decorators.js'
 import { Glide, splinePath } from '../core/motion.ts'
 import { CHAPTERS, levelNo, type Chapter } from '../game/levels.ts'
@@ -90,7 +90,7 @@ export class SfLevelRoute extends LitElement {
             <span class="plane">${iconPlane}</span>
             <span class="dot">${open ? no : iconLock}</span>
             <b>${l.name}</b>
-            ${starRow(stars)}
+            ${open ? starRow(stars) : nothing}
           </button>
         `
       })}

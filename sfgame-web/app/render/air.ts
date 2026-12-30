@@ -17,7 +17,7 @@ import {
   type IUniform,
   type WebGLProgramParametersWithUniforms,
 } from 'three'
-import { FIELD_TEMP_MAX, FIELD_VEL_SCALE } from '../sim/worker-protocol.ts'
+import { FIELD_TEMP_MAX, FIELD_VEL_SCALE } from '../worker/protocol.ts'
 
 const blank = () => {
   const t = new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, RGBAFormat, UnsignedByteType)

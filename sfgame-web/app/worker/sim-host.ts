@@ -1,7 +1,7 @@
 // 全应用一个 worker：换关只换 epoch，不重编 wasm
 import type { LevelJson, SourcePlacement } from '../game/types.ts'
 import { MAX_STEPS } from '../core/loop.ts'
-import type { SimEvent, SimRequest } from './worker-protocol.ts'
+import type { SimEvent, SimRequest } from './protocol.ts'
 
 type Body<T> = T extends unknown ? Omit<T, 'epoch'> : never
 

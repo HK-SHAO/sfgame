@@ -1,10 +1,9 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, query } from 'lit/decorators.js'
+import { TOY_URL } from './promo.ts'
 import { base, buttons } from './shared-styles.ts'
 import type { SfSheet } from './sheet.ts'
-import './sheet'
-
-const TOY_URL = 'https://www.bilibili.com/toy/sf/index.html'
+import './sheet.ts'
 
 @customElement('sf-migrate')
 export class SfMigrate extends LitElement {
@@ -13,9 +12,9 @@ export class SfMigrate extends LitElement {
   protected override render() {
     return html`
       <sf-sheet label="烧风搬家啦" @close=${() => this.remove()}>
-        <p class="tip">新版本已登陆哔哩哔哩「小玩具」平台：排行榜、云存档、互动解锁等功能上线，此版本将停止更新。</p>
-        <a class="btn primary" href=${TOY_URL} target="_blank" rel="noopener noreferrer">前往新版本</a>
-        <button class="btn stay" @click=${() => this.sheet.close()}>暂不前往，继续当前版本</button>
+        <p class="tip">它现在住在 B站的「小玩具」里，有排行榜，换设备也能接着玩。这里的网页版不再更新。</p>
+        <a class="btn primary" href=${TOY_URL} target="_blank" rel="noopener noreferrer">去新家玩</a>
+        <button class="btn stay" @click=${() => this.sheet.close()}>先在这里玩</button>
       </sf-sheet>
     `
   }
@@ -25,7 +24,9 @@ export class SfMigrate extends LitElement {
     buttons,
     css`
       .tip {
-        line-height: 1.6;
+        font-size: var(--t-md);
+        line-height: 1.7;
+        text-wrap: pretty;
         color: var(--ink-2);
       }
 

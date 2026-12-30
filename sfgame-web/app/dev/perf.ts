@@ -1,14 +1,6 @@
 import { LitElement, css, html } from 'lit'
 import { customElement } from 'lit/decorators.js'
-
-export interface PerfSample {
-  tickMs: number
-  drawMs: number
-  draws: number
-  triangles: number
-  tier: number
-  dpr: number
-}
+import type { PerfSample } from '../core/perf.ts'
 
 const WINDOW = 90
 const THROTTLE_MS = 1000 / 24

@@ -23,7 +23,7 @@ import {
   iconStar,
   iconTrash,
 } from './icons.ts'
-import './help-sheet'
+import './help-sheet.ts'
 
 const KINDS = [
   { kind: 'hot', name: '热源', icon: iconFlame },
@@ -106,7 +106,7 @@ export class SfHud extends LitElement {
           </button>
         </div>
       </header>
-      ${this.menu ? this.renderMenu() : nothing} ${this.renderDock()}
+      ${this.renderMenu()} ${this.renderDock()}
       ${
         this.help
           ? html`<sf-help-sheet .cold=${level.budget.cold > 0} @close=${() => (this.help = false)}></sf-help-sheet>`
@@ -137,13 +137,13 @@ export class SfHud extends LitElement {
 
   private renderMenu() {
     return html`
-      <div class="away" @click=${this.toggleMenu}></div>
-      <div ${glass('panel')} class="menu" role="menu">
+      <div class="away" ?hidden=${!this.menu} @click=${this.toggleMenu}></div>
+      <div ${glass('panel')} class="menu" role="menu" ?inert=${!this.menu}>
         <button role="menuitem" @click=${this.openHelp}>${iconHelp}怎么玩</button>
         <button role="menuitem" @click=${() => this.dispatchEvent(new Event('sound'))}>
           ${this.muted ? iconSoundOff : iconSoundOn}声音：${this.muted ? '关' : '开'}
         </button>
-        <button role="menuitem" @click=${() => this.send('code')}>${iconShare}关卡码</button>
+        <button role="menuitem" @click=${() => this.send('share')}>${iconShare}分享我的摆法</button>
         <button role="menuitem" @click=${() => this.send('fullreset')} ?disabled=${this.hud.sources === 0}>
           ${iconTrash}清空热源冷源
         </button>
@@ -208,8 +208,7 @@ export class SfHud extends LitElement {
       }
 
       header,
-      .dock,
-      .menu {
+      .dock {
         opacity: var(--ui);
       }
 
@@ -358,7 +357,16 @@ export class SfHud extends LitElement {
         padding: var(--s2);
         border-radius: 1.75rem;
         transform-origin: calc(100% - 2rem) -1.5rem;
-        animation: unfold 460ms var(--glide);
+        --glass: 1;
+        opacity: calc(var(--ui) * var(--glass));
+        transition:
+          transform 460ms var(--glide),
+          --glass 340ms var(--glide);
+      }
+
+      .menu[inert] {
+        --glass: 0;
+        transform: scale(0.55);
       }
 
       .menu button {
@@ -381,14 +389,6 @@ export class SfHud extends LitElement {
         .menu button:hover:enabled,
         .bar button:hover {
           background: var(--fill);
-        }
-      }
-
-      @keyframes unfold {
-        from {
-          --glass: 0;
-          opacity: 0;
-          transform: scale(0.4);
         }
       }
 
@@ -480,6 +480,11 @@ export class SfHud extends LitElement {
           grid-column: 1 / -1;
           justify-self: center;
           min-height: 2.75rem;
+        }
+
+        .menu {
+          top: calc(8.25rem + var(--safe-t));
+          transform-origin: calc(100% - 2rem) -4.5rem;
         }
       }
     `,

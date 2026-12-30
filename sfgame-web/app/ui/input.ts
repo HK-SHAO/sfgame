@@ -1,7 +1,8 @@
 import { LONG_PRESS_MS, type SourceKind, type Vec2 } from '../sim/types.ts'
-import type { SourceView } from '../sim/worker-protocol.ts'
+import type { SourceView } from '../worker/protocol.ts'
 
 const MOVE_SLOP_PX = 14
+const HOLD_TICK_MS = 40
 
 export interface GestureHandlers {
   toWorld(clientX: number, clientY: number): Vec2 | null
@@ -96,13 +97,20 @@ export class GestureInput {
       this.handlers.sourceGrabbed(source)
     } else {
       this.handlers.pressStarted(w)
-      track.timer = window.setTimeout(() => {
+      let held = 0
+      let last = performance.now()
+      track.timer = window.setInterval(() => {
+        const now = performance.now()
+        held += Math.min(now - last, HOLD_TICK_MS * 2)
+        last = now
+        if (held < LONG_PRESS_MS) return
+        clearInterval(track.timer)
         track.longFired = true
         if (e.pointerType === 'touch') this.touchLongAt = Date.now()
         this.handlers.place(track.world, this.other, track.startClientX, track.startClientY)
         this.handlers.pressCancelled()
         this.pointers.delete(e.pointerId)
-      }, LONG_PRESS_MS)
+      }, HOLD_TICK_MS)
     }
     this.pointers.set(e.pointerId, track)
   }
@@ -115,7 +123,7 @@ export class GestureInput {
     const dy = e.clientY - track.startClientY
     if (dx * dx + dy * dy < MOVE_SLOP_PX * MOVE_SLOP_PX) return
     track.moved = true
-    clearTimeout(track.timer)
+    clearInterval(track.timer)
     this.handlers.pressCancelled()
     this.pointers.delete(e.pointerId)
   }
@@ -124,7 +132,7 @@ export class GestureInput {
     const track = this.pointers.get(e.pointerId)
     if (!track) return
     this.pointers.delete(e.pointerId)
-    clearTimeout(track.timer)
+    clearInterval(track.timer)
     if (track.longFired || track.moved) return
     if (track.source) {
       this.handlers.sourceReleased(track.source)
@@ -150,7 +158,7 @@ export class GestureInput {
     const track = this.pointers.get(e.pointerId)
     if (!track) return
     this.pointers.delete(e.pointerId)
-    clearTimeout(track.timer)
+    clearInterval(track.timer)
     this.handlers.pressCancelled()
   }
 }

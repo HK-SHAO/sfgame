@@ -41,7 +41,9 @@ export const goalMark = () =>
   a = smoothstep(w, w * 0.45, abs(r - 1.0 + w)) * (1.0 - dash) * 0.95;
   float pulse = fract(uTime * 0.35);
   a += smoothstep(0.05, 0.0, abs(r - pulse)) * smoothstep(0.0, 0.2, pulse) * (1.0 - pulse) * 0.32 * uK;
-  a += smoothstep(1.0, 0.35, r) * step(r, 1.0) * 0.05 + smoothstep(0.7, 1.0, r) * step(r, 1.0 - w) * 0.07;`,
+  a += smoothstep(1.0, 0.35, r) * step(r, 1.0) * 0.05 + smoothstep(0.7, 1.0, r) * step(r, 1.0 - w) * 0.07;
+  // 地底下的半圈够不着，淡去
+  a *= mix(0.12, 1.0, smoothstep(-2.4, 0.2, clearance(vAt)));`,
     NormalBlending,
     12,
   )

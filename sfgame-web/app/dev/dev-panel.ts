@@ -43,6 +43,12 @@ export class SfDevPanel extends LitElement {
       --dev-error: var(--hot);
     }
 
+    @media (max-width: 620px) {
+      :host {
+        margin-top: calc(8.25rem + var(--safe-t));
+      }
+    }
+
     .panel {
       position: absolute;
       left: 0;

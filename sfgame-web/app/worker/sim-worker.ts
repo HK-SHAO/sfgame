@@ -2,14 +2,14 @@ import engineUrl from '../wasm/sfengine.wasm?url'
 import { bootEngine, mainEngine, type EngineHandle } from '../wasm/engine.ts'
 import { LevelSimulation } from '../game/simulation.ts'
 import { levelFromJson } from '../game/level-format.ts'
-import { levelSeed } from '../game/seed.ts'
+import { levelSeed } from '../core/seed.ts'
 import { totalPenaltySeconds } from '../game/timer.ts'
 import { SIM_DT } from '../core/loop.ts'
-import { buildWindProbes, isLanding, sampleWind } from '../core/wind.ts'
-import { Tracers, TRAIL_LEN } from './particles.ts'
-import { Clouds } from './clouds.ts'
-import { PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS, PLANE_TRAIL_SAMPLE, Trail } from './trail.ts'
-import { FLUID_MARGIN } from './terrain.ts'
+import { buildWindProbes, isLanding, sampleWind } from '../sim/wind.ts'
+import { Tracers, TRAIL_LEN } from '../sim/tracers.ts'
+import { Clouds } from '../sim/clouds.ts'
+import { PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS, PLANE_TRAIL_SAMPLE, Trail } from '../sim/trail.ts'
+import { FLUID_MARGIN } from '../sim/terrain.ts'
 import { packField, packTracers } from './frame-pack.ts'
 import {
   TRACER_COUNT,
@@ -19,7 +19,7 @@ import {
   type SimEvent,
   type SimRequest,
   type SourceView,
-} from './worker-protocol.ts'
+} from './protocol.ts'
 
 const LAND_MIN_GAP = 0.15
 // 高倍速一批多步时按墙钟穿插出帧，画面不因批量推进而掉帧

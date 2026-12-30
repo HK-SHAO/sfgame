@@ -72,6 +72,18 @@ export const iconShare = icon(
 export const iconPause = icon(
   svg`<rect x="5.500" y="4.500" width="4" height="15" rx="1.200" stroke-width="1"/><rect x="14.500" y="4.500" width="4" height="15" rx="1.200" stroke-width="1"/>`,
 )
+export const iconKeyboard = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M4.500 5.500h15A2.500 2.500 0 0 1 22 8v8a2.500 2.500 0 0 1-2.500 2.500h-15A2.500 2.500 0 0 1 2 16V8a2.500 2.500 0 0 1 2.500-2.500ZM5.300 8.500V11h2.500V8.500ZM10.750 8.500V11h2.500V8.500ZM16.200 8.500V11h2.500V8.500ZM7 13.200v2.300h10v-2.300Z"/>`,
+)
+export const iconHistory = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1.300 4.300v6.300l4.700 2.800 1.300-2.200-3.400-2V6.300Z"/>`,
+)
+export const iconGlobe = line(
+  svg`<circle cx="12" cy="12" r="8.800"/><path stroke-width="2" d="M3.500 12h17M12 3.200c-5 5.400-5 12.200 0 17.600M12 3.200c5 5.400 5 12.200 0 17.600"/>`,
+)
+export const iconHeart = icon(
+  svg`<path stroke-width="1.600" d="M12 20C7 16.300 3.300 13 3.300 9.100c0-2.700 2-4.700 4.500-4.700 1.700 0 3.300.9 4.200 2.500.9-1.600 2.500-2.500 4.200-2.500 2.500 0 4.500 2 4.500 4.700C20.700 13 17 16.300 12 20Z"/>`,
+)
 export const iconPlay = icon(svg`<path d="M7.500 5v14l11.500-7Z"/>`)
 export const iconFast = icon(svg`<path stroke-width="2" d="M3.800 6v12l7.700-6ZM12.700 6v12l7.700-6Z"/>`)
 export const iconMore = icon(

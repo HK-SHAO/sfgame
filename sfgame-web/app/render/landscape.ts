@@ -34,7 +34,8 @@ float id = hash21(vec2(floor(bed), 3.0));
 vec3 rock = id < 0.4 ? uRockA : id < 0.72 ? uRockB : uRockC;
 rock = mix(rock, uRockA, 0.35) * (0.94 + 0.08 * smoothstep(0.0, 0.1, fract(bed)));
 if (vInfo.z > 0.5) {
-  rock = mix(uDeep, rock, exp(-max(depth, 0.0) * 0.085));
+  // 越低越暗，只看高度：按离地距离算会在谷底下方留出一道竖直亮带
+  rock = mix(rock, uDeep, 0.8 * smoothstep(uSea + 36.0, uSea - 6.0, vWorld.y));
   float fringe = 0.55 + 0.75 * abs(fract(vWorld.x * 0.55) - 0.5) + 0.5 * vnoise(vWorld.xy * 1.7);
   float lip = smoothstep(fringe + 0.05, fringe - 0.05, depth) * smoothstep(0.3, 0.46, vInfo.y);
   diffuseColor.rgb = mix(rock, turf * 0.93, lip);

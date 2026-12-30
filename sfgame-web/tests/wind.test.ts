@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { buildWindProbes, isLanding, sampleWind, LAND_ALT } from '../app/core/wind.ts'
+import { buildWindProbes, isLanding, sampleWind, LAND_ALT } from '../app/sim/wind.ts'
 import type { FluidLike } from '../app/sim/fluid.ts'
 import type { Vec2 } from '../app/sim/types.ts'
 import { createBody } from '../app/sim/bodies.ts'

@@ -1,4 +1,4 @@
-import { fnv1a } from './seed.ts'
+import { fnv1a } from '../core/seed.ts'
 import { levelFromJson } from './level-format.ts'
 import type { LvValue } from './state.ts'
 import type { LevelDef, LevelJson, SourcePlacement, ThemeId } from './types.ts'

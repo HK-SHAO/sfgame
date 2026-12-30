@@ -4,7 +4,7 @@ import type { SourceKind } from '../sim/types.ts'
 import type { HudState, LevelDef, SourcePlacement } from '../game/types.ts'
 import type { GhostPath } from '../game/ghost.ts'
 import type { StageMode } from '../render/stage.ts'
-import type { PerfRecorder } from '../dev/devtools.ts'
+import type { PerfRecorder } from '../core/perf.ts'
 import { GameController } from './controller.ts'
 import type { UnsupportedReason } from './unsupported.ts'
 import { base } from './shared-styles.ts'
@@ -16,11 +16,6 @@ export interface UnsupportedDetail {
 
 export interface DenyDetail {
   kind: SourceKind
-}
-
-export interface StatusDetail {
-  time: number
-  extra: number
 }
 
 @customElement('sf-game')
@@ -52,7 +47,7 @@ export class SfGame extends LitElement {
           this.emit<DenyDetail>('deny', { kind })
         },
         onSources: (s) => this.emit<SourcePlacement[]>('sourceschange', s),
-        onStatus: (time, extra) => this.emit<StatusDetail>('status', { time, extra }),
+        onTime: (s) => this.emit<number>('time', s),
         onLost: () => this.emit('lost', null),
         onFatal: (message) => this.emit<UnsupportedDetail>('unsupported', { reason: 'fatal', message }),
       })

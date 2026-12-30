@@ -4,7 +4,7 @@ import { join } from 'node:path'
 const LEVELS = join(import.meta.dirname, '../levels')
 // 界面里用标题字体的固定文字；新增后重跑 pnpm font
 const HEADINGS =
-  '长风焚风烈风罡风彩风星风关于排行榜开发者页面存储管理关卡码分享本关怎么玩还没解锁烧风搬家啦此设备无法运行游戏启动失败'
+  '长风焚风烈风罡风彩风星风关于排行榜开发者页面存储管理分享本关怎么玩还没解锁烧风搬家啦此设备无法运行游戏启动失败'
 
 export function titleGlyphs(): string {
   const names = readdirSync(LEVELS).flatMap((f) => {

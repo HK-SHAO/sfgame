@@ -1,6 +1,6 @@
-import type { FluidLike } from '../sim/fluid.ts'
-import type { Body } from '../sim/bodies.ts'
-import type { Vec2 } from '../sim/types.ts'
+import type { FluidLike } from './fluid.ts'
+import type { Body } from './bodies.ts'
+import type { Vec2 } from './types.ts'
 
 const WIND_PROBE_FX = [0.22, 0.5, 0.78]
 const WIND_PROBE_FY = [0.2, 0.35]

@@ -99,6 +99,7 @@ void main() {
   private uFlash = { value: 0 }
   private uPrev = { value: null } as IUniform
   private uWipe = { value: 1 }
+  private uPlain = { value: 0 }
   private now = picture()
   private prev = picture()
   readonly glass = new Glass(pass)
@@ -120,12 +121,13 @@ void main() {
       uFlash: this.uFlash,
       uPrev: this.uPrev,
       uWipe: this.uWipe,
+      uPlain: this.uPlain,
     },
     /* glsl */ `
 ${AIR_GLSL}
 varying vec2 vUv;
 uniform sampler2D uTex, uAdd, uPrev;
-uniform float uBloom, uHazeAmp, uFlash, uWipe;
+uniform float uBloom, uHazeAmp, uFlash, uWipe, uPlain;
 uniform mat4 uInv;
 uniform vec3 uEye;
 uniform vec2 uRes;
@@ -156,9 +158,9 @@ void main() {
   if (uWipe < 1.0) {
     float n = vnoise(vUv * vec2(uRes.x / uRes.y, 1.0) * 3.2) * 0.6 + vnoise(vUv * vec2(uRes.x / uRes.y, 1.0) * 9.0) * 0.25;
     float front = uWipe * 2.3 - (vUv.x * 0.75 + n * 0.75);
-    float k = smoothstep(0.0, 0.55, front);
-    float edge = k * (1.0 - k) * 4.0;
-    vec3 old = texture2D(uPrev, vUv - vec2(edge * 0.018 + k * 0.02, 0.0)).rgb;
+    float k = mix(smoothstep(0.0, 0.55, front), uWipe, uPlain);
+    float edge = k * (1.0 - k) * 4.0 * (1.0 - uPlain);
+    vec3 old = texture2D(uPrev, vUv - vec2(edge * 0.018 + k * 0.02 * (1.0 - uPlain), 0.0)).rgb;
     c = mix(old, c, k) + edge * 0.05;
   }
   c += (hash21(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 160.0;
@@ -183,10 +185,9 @@ void main() {
   resize(cssW: number, cssH: number, dpr: number) {
     const w = Math.round(cssW * dpr)
     const h = Math.round(cssH * dpr)
-    // 旧画面随尺寸重建而作废，溶解直接收尾
-    if (w !== this.now.width || h !== this.now.height) this.uWipe.value = 1
     this.glass.resize(cssW, cssH, dpr)
-    for (const t of [this.now, this.prev]) t.setSize(w, h)
+    // 只换当前画面：旧画面按 uv 取样，尺寸不同也能继续溶解
+    this.now.setSize(w, h)
     this.main.setSize(w, h)
     this.uRes.value.set(w, h)
     for (const chain of [this.mips, this.ups]) {
@@ -194,10 +195,12 @@ void main() {
     }
   }
 
-  // 留住当前画面，随后的新场景从它之上溶解出来
-  freeze() {
+  // 留住当前画面，新画面从它之上溶解出来。plain = 原地淡变（画质换档），否则沿风向吹散（换景）
+  freeze(plain: boolean) {
     ;[this.now, this.prev] = [this.prev, this.now]
+    this.now.setSize(this.prev.width, this.prev.height)
     this.uWipe.value = 0
+    this.uPlain.value = plain ? 1 : 0
   }
 
   set dim(k: number) {

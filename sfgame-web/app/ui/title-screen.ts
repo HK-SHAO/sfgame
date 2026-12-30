@@ -13,8 +13,8 @@ import { iconGear, iconInfo, iconPencil, iconPlane, iconPlay, iconStar, iconTrop
 import { glass } from './glass.ts'
 import { logo } from './logo.ts'
 import { PROMO_VIDEO_URL, onPromoClick } from './promo.ts'
-import './engage-sheet'
-import './level-route'
+import './engage-sheet.ts'
+import './level-route.ts'
 
 const SWIPE_PX = 48
 const HOLD_MS = 600
@@ -121,15 +121,13 @@ export class SfTitleScreen extends LitElement {
           ${this.renderChapters()}
           <div class="lead">
             <div class="where">
-              <h2 class="title-font">${this.chapter.name}</h2>
-              <p>${this.chapter.motto}</p>
+              <h2 class="title-font">${next?.name ?? this.chapter.name}</h2>
+              <p>${next ? `第 ${levelNo(next.id)} 关 · ${next.tagline}` : this.chapter.motto}</p>
             </div>
             ${
               next
                 ? html`<button ${glass('accent')} class="cta" @click=${() => this.emit('start', next.id)}>
-                    ${iconPlane}<span
-                      >${stars === 0 ? '开始玩' : '继续'}<small>第 ${levelNo(next.id)} 关 · ${next.name}</small></span
-                    >
+                    ${iconPlane}${stars === 0 ? '开始玩' : '继续玩'}
                   </button>`
                 : nothing
             }
@@ -156,6 +154,9 @@ export class SfTitleScreen extends LitElement {
           ? html`<sf-engage-sheet
               .levelId=${this.engageLevel.id}
               .levelName=${this.engageLevel.name}
+              .prior=${LEVELS[levelNo(this.engageLevel.id) - 2]}
+              .next=${next}
+              @play=${(e: CustomEvent<string>) => this.emit('start', e.detail)}
               .usedPoints=${unlocks.size}
               @close=${() => (this.engageLevel = null)}
               @unlock=${this.onUnlock}
@@ -178,7 +179,7 @@ export class SfTitleScreen extends LitElement {
               aria-label="${c.name}，已通关 ${done} / ${c.levels.length}"
               @click=${() => i !== active && this.emit('chapter', c)}
             >
-              ${themeIcons[c.theme]}<span>${c.name}</span><small>${done}/${c.levels.length}</small>
+              ${themeIcons[c.theme]}<span>${c.name}</span>${done > 0 ? html`<small>${done}/${c.levels.length}</small>` : nothing}
             </button>
           `
         })}
@@ -195,8 +196,11 @@ export class SfTitleScreen extends LitElement {
         <a href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${onPromoClick}
           >${iconPlay}<span>视频</span></a
         >
-        <button @click=${() => this.emit('create')}>${iconPencil}<span>创作</span></button>
-        ${isToyHost() ? html`<button @click=${() => this.emit('rank')}>${iconTrophy}<span>排行</span></button>` : nothing}
+        ${
+          isToyHost()
+            ? html`<button @click=${() => this.emit('rank')}>${iconTrophy}<span>排行</span></button>`
+            : html`<button @click=${() => this.emit('create')}>${iconPencil}<span>创作</span></button>`
+        }
         ${
           this.dev
             ? html`<button @click=${() => this.emit('dev-page')}>${iconGear}<span>开发</span></button>`
@@ -398,25 +402,17 @@ export class SfTitleScreen extends LitElement {
         align-items: center;
         justify-content: center;
         gap: var(--s3);
-        min-height: 4.25rem;
+        min-height: 4rem;
         padding: 0 1.5rem;
         border-radius: var(--r-pill);
         color: #fff;
-        font-size: 1.375rem;
+        font-size: 1.5rem;
         font-weight: 700;
-        line-height: 1.3;
-        text-align: left;
       }
 
       .cta .icon {
         width: 1.875rem;
         height: 1.875rem;
-      }
-
-      .cta small {
-        display: block;
-        font-size: var(--t-sm);
-        font-weight: 500;
       }
 
       sf-level-route {

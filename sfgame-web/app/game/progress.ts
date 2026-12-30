@@ -1,10 +1,10 @@
-import { name } from '../../package.json'
+import { store as browserStore, type KeyValueStore } from '../core/store.ts'
 import { BUILTIN_LEVEL_IDS } from './levels.ts'
 import { ALL_STARS } from './stars.ts'
 import { decodeGhost, encodeGhost, type GhostPath } from './ghost.ts'
 
-export const STORAGE_KEY = `${name}.progress.v3`
-const GHOST_PREFIX = `${name}.ghost.`
+export const STORAGE_KEY = 'progress.v3'
+const GHOST_PREFIX = 'ghost.'
 
 // 自制关卡条目上限：超出修剪最旧，长期试作不撑爆 localStorage 配额
 const INLINE_MAX = 50
@@ -15,12 +15,6 @@ export interface ScoreEntry {
   total: number
   stars: number
   at: number
-}
-
-export interface KeyValueStore {
-  get(key: string): string | null
-  set(key: string, value: string): void
-  remove(key: string): void
 }
 
 export interface RecordOutcome {
@@ -142,26 +136,6 @@ export class PlayerProgress {
       this.store.remove(GHOST_PREFIX + k)
     }
   }
-}
-
-const browserStore: KeyValueStore = {
-  get(key) {
-    try {
-      return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
-    } catch {
-      return null
-    }
-  },
-  set(key, value) {
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
-    } catch {}
-  },
-  remove(key) {
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(key)
-    } catch {}
-  },
 }
 
 export const progress = new PlayerProgress(browserStore)

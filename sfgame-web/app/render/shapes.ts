@@ -455,21 +455,41 @@ export const balloonBody = (color: number) =>
     paint(put(cyl(0.022, 0.022, 1.5, 4), 0, -1.95, 0), 0xffffff, 0.1),
   ])
 
+// 一根微弯的羽毛：金色羽片两侧各有豁口，深色羽轴露出羽根。小尺寸下靠轮廓与羽轴辨认
 export function featherGeometry(): BufferGeometry {
-  const pts: number[] = []
-  const rows = 9
-  const at = (i: number, s: number) => {
-    const t = i / rows
-    const w = Math.sin(Math.PI * Math.pow(t, 0.75)) * 0.46
-    return [s * w + Math.sin(t * 2.4) * 0.28, t * 2.3 - 1.15, s * 0.1 - Math.sin(t * 3) * 0.12]
+  const rows = 22
+  const spine = (t: number) => [Math.sin(t * 2.2) * 0.34 - 0.16, t * 2.3 - 0.95, -Math.sin(t * 3) * 0.1]
+  const width = (t: number, s: number) => {
+    const nick = s > 0 ? Math.abs(t - 0.38) : Math.abs(t - 0.58)
+    return Math.sin(Math.PI * t ** 0.7) ** 0.8 * 0.56 * (0.55 + 0.45 * Math.min(1, nick / 0.055))
   }
-  for (let i = 0; i < rows; i++) {
-    for (const s of [-1, 1])
-      pts.push(...at(i, 0), ...at(i + 1, 0), ...at(i + 1, s), ...at(i, 0), ...at(i + 1, s), ...at(i, s))
+  const strip = (from: number, to: number, half: (t: number, s: number) => number, lift: number) => {
+    const p: number[] = []
+    const at = (i: number, s: number) => {
+      const t = from + ((to - from) * i) / rows
+      const [x, y, z] = spine(t)
+      return [x + s * half(t, s), y + Math.abs(s) * half(t, s) * 0.45, z + lift - Math.abs(s) * half(t, s) * 0.3]
+    }
+    for (let i = 0; i < rows; i++)
+      for (const s of [-1, 1])
+        p.push(...at(i, 0), ...at(i + 1, 0), ...at(i + 1, s), ...at(i, 0), ...at(i + 1, s), ...at(i, s))
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3))
+    return facet(g)
   }
-  const g = new BufferGeometry()
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3))
-  return paint(facet(g), 0xffd95e, 1.1)
+  return merge([
+    paint(strip(0, 1, width, 0), 0xffa012, 0.2),
+    paint(
+      strip(-0.2, 0.86, () => 0.055, 0.05),
+      0x8a3f06,
+      0.1,
+    ),
+    paint(
+      strip(-0.2, 0.86, () => 0.055, -0.05),
+      0x8a3f06,
+      0.1,
+    ),
+  ])
 }
 
 export const ringGeometry = () =>

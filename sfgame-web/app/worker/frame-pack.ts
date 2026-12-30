@@ -1,12 +1,14 @@
 // 在 worker 内直接编成 GPU 纹理布局，主线程只上传
-import { fadeRetention, TRAIL_FADE_T } from './trail.ts'
-import { TRAIL_LEN } from './particles.ts'
-import { FIELD_TEMP_MAX, FIELD_VEL_SCALE, TRACER_COUNT, TRACER_TEX_W } from './worker-protocol.ts'
+import { fadeRetention, TRAIL_FADE_T } from '../sim/trail.ts'
+import { TRAIL_LEN } from '../sim/tracers.ts'
+import { FIELD_TEMP_MAX, FIELD_VEL_SCALE, TRACER_COUNT, TRACER_TEX_W } from './protocol.ts'
 
 const FADE_IN = 0.5
 const FADE_OUT = 0.7
 const TAIL_POINTS = 6
 const FULL_SPEED = 4
+// 与 moon/tracers.mbt 的 t_trail_sample 一致
+const SAMPLE_DIST = 0.45
 
 const u8 = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v)
 
@@ -56,12 +58,20 @@ export function packTracers(out: Float32Array, v: TracerViews) {
     const span = Math.max(0.05, v.time - v.trailT[base])
     const dx = v.x[i] - v.trailX[base]
     const dy = v.y[i] - v.trailY[base]
-    const gust = 0.35 + 0.65 * Math.min(1, Math.sqrt(dx * dx + dy * dy) / span / FULL_SPEED)
+    const gust = 0.2 + 0.8 * Math.min(1, Math.sqrt(dx * dx + dy * dy) / span / FULL_SPEED)
+    // 尾迹写满后每采一点整列前移一格：尾端淡出按采样进度滑动，移位那一刻亮度才不跳
+    const last = base + n - 1
+    const since = Math.hypot(v.x[i] - v.trailX[last], v.y[i] - v.trailY[last]) / SAMPLE_DIST
+    const slide = n === TRAIL_LEN ? Math.min(1, since) : 0
     for (let k = 0; k < n; k++) {
       const p = o + (k + 1) * 4
       out[p] = v.trailX[base + k]
       out[p + 1] = v.trailY[base + k]
-      out[p + 2] = env * gust * fadeRetention(v.time, v.trailT[base + k], TRAIL_FADE_T) * Math.min(1, k / TAIL_POINTS)
+      out[p + 2] =
+        env *
+        gust *
+        fadeRetention(v.time, v.trailT[base + k], TRAIL_FADE_T) *
+        Math.min(1, Math.max(0, (k - slide) / TAIL_POINTS))
     }
     const h = o + (n + 1) * 4
     out[h] = v.x[i]

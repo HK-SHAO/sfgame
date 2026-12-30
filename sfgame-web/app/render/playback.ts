@@ -1,10 +1,13 @@
 // 放映（纯计算）：模拟以固定步长出快照，画面按自己的时钟在快照之间取样——
 // 帧率、倍速与线程抖动都不再体现为跳动。显示落后模拟约一批步数
-import { quintic } from '../core/motion.ts'
-import type { FrameSnapshot } from '../sim/worker-protocol.ts'
+import { hermite, quintic } from '../core/motion.ts'
+import type { FrameSnapshot } from '../worker/protocol.ts'
 
 const DT = 1 / 60
 const KEEP = 6
+// 校时回路：先滤波再牵引（临界阻尼）。直接按落差牵引，每来一份快照时钟就会忽快忽慢
+const SENSE = 10
+const PULL = 2.5
 
 export interface Pose {
   x: number
@@ -14,10 +17,12 @@ export interface Pose {
 
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const clamp1 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
 export class Playback {
   private frames: { at: number; s: FrameSnapshot }[] = []
   private clock = 0
+  private lag = 0
   private batch = 1
   readonly plane: Pose = { x: 0, y: 0, angle: 0 }
   // 当前显示时刻对应的模拟时间
@@ -32,6 +37,7 @@ export class Playback {
     if (!from) {
       this.frames.push({ at: 0, s })
       this.clock = 0
+      this.lag = 0
     } else if (steps === 0) from.s = s
     else {
       this.batch = steps
@@ -55,7 +61,13 @@ export class Playback {
     const goal = end.at - this.batch * DT
     this.clock += dt * rate
     const gap = goal - this.clock
-    this.clock = Math.abs(gap) > 0.3 * Math.max(1, rate) ? goal : this.clock + gap * (1 - Math.exp(-5 * dt))
+    if (Math.abs(gap) > 0.3 * Math.max(1, rate)) {
+      this.clock = goal
+      this.lag = 0
+    } else {
+      this.lag += (gap - this.lag) * (1 - Math.exp(-SENSE * dt))
+      this.clock += this.lag * (1 - Math.exp(-PULL * dt))
+    }
     this.clock = Math.min(end.at, Math.max(this.frames[0].at, this.clock))
     const [a, b, t] = this.span()
     const p = a.s.plane
@@ -74,26 +86,34 @@ export class Playback {
     this.plane.y = moving
       ? quintic(p.y, p.vy, (q.vy - p.vy) / h, q.y, q.vy, (q.vy - p.vy) / h, h, t)
       : lerp(p.y, q.y, t)
-    this.plane.angle = p.angle + wrap(q.angle - p.angle) * t
+    this.plane.angle = p.angle + this.through((f) => wrap(f.plane.angle - p.angle))
   }
 
   balloon(i: number): Pose {
-    const [a, b, t] = this.span()
-    const p = a.s.balloons[i]
-    const q = b.s.balloons[i]
-    return {
-      x: lerp(p.x, q.x, t),
-      y: lerp(p.y, q.y, t),
-      angle: Math.max(-0.5, Math.min(0.5, (q.ax - lerp(p.x, q.x, t)) / q.r)) * 1.1,
-    }
+    const { r } = this.latest!.balloons[i]
+    const x = this.through((f) => f.balloons[i].x)
+    const y = this.through((f) => f.balloons[i].y)
+    const ax = this.latest!.balloons[i].ax
+    return { x, y, angle: Math.max(-0.5, Math.min(0.5, (ax - x) / r)) * 1.1 }
   }
 
   cloud(i: number, out: Float32Array) {
-    const [a, b, t] = this.span()
+    const [a, b] = this.span()
     const o = i * 4
     // 隐形时换位重生：不跨越插值
     const near = Math.hypot(b.s.clouds[o] - a.s.clouds[o], b.s.clouds[o + 1] - a.s.clouds[o + 1]) < 4
-    for (let k = 0; k < 4; k++) out[k] = near ? lerp(a.s.clouds[o + k], b.s.clouds[o + k], t) : b.s.clouds[o + k]
+    for (let k = 0; k < 4; k++) out[k] = near ? this.through((f) => f.clouds[o + k]) : b.s.clouds[o + k]
+  }
+
+  // 只有位置、没有速度的量：各帧斜率取后向差分，新快照到来不会改动已画过的一段，故速度连续
+  private through(read: (s: FrameSnapshot) => number): number {
+    const [a, b, t, before] = this.span()
+    const p = read(a.s)
+    const q = read(b.s)
+    const h = b.at - a.at
+    if (h === 0) return q
+    const was = before && Math.abs(p - read(before.s)) < 2 ? ((p - read(before.s)) * h) / (a.at - before.at) : q - p
+    return hermite(p, was, q, q - p, t)
   }
 
   private span() {
@@ -103,6 +123,6 @@ export class Playback {
     const b = f[i]
     const a = f[Math.max(0, i - 1)]
     const h = b.at - a.at
-    return [a, b, h > 0 ? Math.min(1, Math.max(0, (this.clock - a.at) / h)) : 1] as const
+    return [a, b, h > 0 ? clamp1((this.clock - a.at) / h) : 1, i > 1 ? f[i - 2] : null] as const
   }
 }

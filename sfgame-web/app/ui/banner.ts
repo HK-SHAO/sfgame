@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit'
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import type { LevelDef } from '../game/types.ts'
 import { levelNo } from '../game/levels.ts'
@@ -7,12 +7,16 @@ import { glass } from './glass.ts'
 
 const INTRO_MS = 2800
 const SAY_MS = 2000
+const SWAP_MS = 300
 
 @customElement('sf-banner')
 export class SfBanner extends LitElement {
   @property() hint = ''
   @state() private level: LevelDef | null = null
   @state() private note = ''
+  @state() private text = ''
+  @state() private on = false
+  private swapTimer = 0
   private introTimer = 0
   private noteTimer = 0
 
@@ -32,12 +36,29 @@ export class SfBanner extends LitElement {
   override disconnectedCallback() {
     clearTimeout(this.introTimer)
     clearTimeout(this.noteTimer)
+    clearTimeout(this.swapTimer)
     super.disconnectedCallback()
+  }
+
+  protected override willUpdate(changed: PropertyValues) {
+    if (!changed.has('hint') && !changed.has('note') && !changed.has('level')) return
+    const line = this.note || (this.level ? '' : this.hint)
+    clearTimeout(this.swapTimer)
+    if (line === this.text) this.on = line !== ''
+    else if (this.on) {
+      this.on = false
+      this.swapTimer = window.setTimeout(() => this.show(line), SWAP_MS)
+    } else this.show(line)
+  }
+
+  private show(line: string) {
+    if (!line) return
+    this.text = line
+    this.on = true
   }
 
   protected override render() {
     const no = this.level ? levelNo(this.level.id) : 0
-    const line = this.note || (this.level ? '' : this.hint)
     return html`
       ${
         this.level
@@ -50,7 +71,7 @@ export class SfBanner extends LitElement {
             </div>`
           : nothing
       }
-      <div class="low" role="status"><p ${glass('float')} class=${line ? 'on' : ''}>${line || html`&nbsp;`}</p></div>
+      <div class="low" role="status"><p ${glass('float')} class=${this.on ? 'on' : ''}>${this.text}</p></div>
     `
   }
 
@@ -118,8 +139,8 @@ export class SfBanner extends LitElement {
         opacity: 0;
         transform: translateY(0.75rem);
         transition:
-          --glass 360ms var(--ease),
-          opacity 360ms var(--ease),
+          --glass 280ms var(--ease),
+          opacity 280ms var(--ease),
           transform 520ms var(--glide);
       }
 

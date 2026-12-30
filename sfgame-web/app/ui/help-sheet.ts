@@ -1,9 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
-import { base, buttons } from './shared-styles.ts'
-import { iconFeather, iconFlame, iconSnow, iconTrash } from './icons.ts'
+import { base, buttons, rows } from './shared-styles.ts'
+import { iconFlame, iconSnow, iconStar, iconTrash } from './icons.ts'
 import type { SfSheet } from './sheet.ts'
-import './sheet'
+import './sheet.ts'
 
 @customElement('sf-help-sheet')
 export class SfHelpSheet extends LitElement {
@@ -12,18 +12,18 @@ export class SfHelpSheet extends LitElement {
 
   protected override render() {
     return html`
-      <sf-sheet label="怎么玩" @close=${() => this.dispatchEvent(new Event('close'))}>
+      <sf-sheet wide label="怎么玩" @close=${() => this.dispatchEvent(new Event('close'))}>
         <p class="goal">用风把纸飞机送到旗帜旁边。</p>
-        <ul>
+        <ul class="rows">
           <li class="hot">
             <i>${iconFlame}</i>
-            <p><b>热源让风往上吹</b>选「热源」，点一下空地放下</p>
+            <p><b>热源让风往上吹</b>选「热源」，点一下空地</p>
           </li>
           ${
             this.cold
               ? html`<li class="cold">
                   <i>${iconSnow}</i>
-                  <p><b>冷源让风往下沉</b>选「冷源」再点；长按或右键也行</p>
+                  <p><b>冷源让风往下沉</b>选「冷源」再点，长按空地也行</p>
                 </li>`
               : nothing
           }
@@ -32,8 +32,8 @@ export class SfHelpSheet extends LitElement {
             <p><b>放错了？</b>再点它一下就拿走</p>
           </li>
           <li class="gold">
-            <i>${iconFeather}</i>
-            <p><b>集齐光羽，多得一颗星</b>飞得快、放得少，也能得星</p>
+            <i>${iconStar}</i>
+            <p><b>每关三颗星</b>到达旗帜、飞得够快、集齐光羽</p>
           </li>
         </ul>
         <button class="btn primary" @click=${() => this.sheet.close()}>知道了</button>
@@ -44,15 +44,15 @@ export class SfHelpSheet extends LitElement {
   static styles = [
     base,
     buttons,
+    rows,
     css`
       .goal {
         font-size: 1.125rem;
         font-weight: 600;
       }
 
-      ul {
-        display: grid;
-        gap: var(--s2);
+      .rows {
+        --rule: 4.375rem;
         margin: var(--s4) 0 var(--s5);
       }
 
@@ -61,8 +61,6 @@ export class SfHelpSheet extends LitElement {
         align-items: center;
         gap: var(--s3);
         padding: var(--s3);
-        border-radius: 1.25rem;
-        background: var(--fill);
         line-height: 1.5;
         font-size: var(--t-sm);
         color: var(--ink-2);
@@ -102,6 +100,18 @@ export class SfHelpSheet extends LitElement {
 
       .btn {
         width: 100%;
+      }
+
+      @media (max-height: 460px) {
+        .rows {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          margin: var(--s3) 0;
+        }
+
+        li:nth-child(2)::before {
+          display: none;
+        }
       }
     `,
   ]

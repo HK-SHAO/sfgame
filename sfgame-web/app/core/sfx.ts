@@ -1,7 +1,6 @@
-import { name } from '../../package.json'
+import { store } from './store.ts'
 
 // 音频是锦上添花：任何异常都静默，绝不打断游戏
-const STORAGE_KEY = `${name}.muted`
 const MASTER_GAIN = 0.5
 
 // Paul Kellet 粉红噪声：1/f 谱接近自然风的湍流能量分布
@@ -98,13 +97,7 @@ class Sfx {
   private noiseBuf: AudioBuffer | null = null
   private bed: WindVoice | null = null
   private planeWind: WindVoice | null = null
-  muted = false
-
-  constructor() {
-    try {
-      this.muted = localStorage.getItem(STORAGE_KEY) === '1'
-    } catch {}
-  }
+  muted = store.get('muted') === '1'
 
   unlock() {
     if (!this.ctx) {
@@ -193,9 +186,7 @@ class Sfx {
 
   toggleMuted(): boolean {
     this.muted = !this.muted
-    try {
-      localStorage.setItem(STORAGE_KEY, this.muted ? '1' : '0')
-    } catch {}
+    store.set('muted', this.muted ? '1' : '0')
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_GAIN, this.ctx.currentTime, 0.12)
     }

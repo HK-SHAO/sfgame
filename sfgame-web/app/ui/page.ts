@@ -7,6 +7,7 @@ import { base } from './shared-styles.ts'
 @customElement('sf-page')
 export class SfPage extends LitElement {
   @property() label = ''
+  @property({ type: Boolean, reflect: true }) tall = false
 
   protected override render() {
     return html`
@@ -34,10 +35,15 @@ export class SfPage extends LitElement {
       main {
         display: flex;
         flex-direction: column;
-        width: min(42rem, 100%);
-        margin: 0 auto;
+        width: min(36rem, 100%);
+        max-height: 100%;
+        margin: 0 auto auto;
         border-radius: 2rem;
         overflow: hidden;
+      }
+
+      :host([tall]) main {
+        height: 100%;
       }
 
       header {
@@ -67,16 +73,10 @@ export class SfPage extends LitElement {
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: var(--s2) var(--s5) var(--s6);
+        padding: var(--s2) var(--s4) var(--s5);
         scrollbar-width: thin;
         scrollbar-color: var(--line) transparent;
         mask-image: linear-gradient(transparent, #000 0.75rem, #000 calc(100% - 1.5rem), transparent);
-      }
-
-      @media (max-width: 480px) {
-        .scroll {
-          padding-inline: var(--s4);
-        }
       }
     `,
   ]

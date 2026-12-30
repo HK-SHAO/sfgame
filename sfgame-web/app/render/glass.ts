@@ -134,7 +134,7 @@ void main() {
   float l = luma(frost);
   float hi = max(max(frost.r, frost.g), frost.b);
   float chroma = hi - min(min(frost.r, frost.g), frost.b);
-  float sat = mix(1.2, 1.3, uDark) * (1.0 - 0.38 * smoothstep(0.12, 0.72, chroma));
+  float sat = mix(1.2, 1.3, uDark) * (1.0 - 0.38 * smoothstep(0.12, 0.72, chroma)) * mix(1.0, 0.58, panel * (1.0 - uDark));
   vec3 bright = vec3(0.502 + l * (0.55 - 0.06 * l)) + (frost - l) * sat;
   vec3 night = vec3(0.118 + l * (0.62 - 0.34 * l)) + (frost - l) * sat * 0.8;
   vec3 c = clamp(mix(bright, night, uDark), 0.0, 1.0);

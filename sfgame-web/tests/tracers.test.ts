@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test'
 import { createEngine } from '../app/wasm/engine.ts'
 import { createFluid, type FluidConfig } from '../app/sim/fluid.ts'
-import { Tracers, TRAIL_LEN } from '../app/sim/particles.ts'
+import { Tracers, TRAIL_LEN } from '../app/sim/tracers.ts'
 import { bakeTerrain } from '../app/sim/terrain.ts'
 
 const WORLD = { w: 60, h: 40 }

@@ -3,6 +3,8 @@
 const SDK_URL = 'https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js'
 
 const LOAD_TIMEOUT_MS = 8000
+// 含 SDK 首次加载
+const QUERY_TIMEOUT_MS = 10000
 
 // `?toy` 供本地联调
 export function isToyHost(): boolean {
@@ -51,6 +53,11 @@ export async function toyCall<T>(call: (toy: ToySDK.Toy) => Promise<T>): Promise
   } catch {
     return null
   }
+}
+
+// 画面在等结果的只读查询：宿主可能永不应答，限时后按失败处理。会弹授权框的调用不适用
+export function toyQuery<T>(call: (toy: ToySDK.Toy) => Promise<T>, withinMs = QUERY_TIMEOUT_MS): Promise<T | null> {
+  return Promise.race([toyCall(call), new Promise<null>((resolve) => setTimeout(() => resolve(null), withinMs))])
 }
 
 // 须在用户手势内调用；返回 false 时调用方回落为普通链接

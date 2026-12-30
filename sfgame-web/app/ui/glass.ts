@@ -2,31 +2,13 @@ import { noChange } from 'lit'
 import { AsyncDirective } from 'lit/async-directive.js'
 import { directive, PartType, type ElementPart, type PartInfo } from 'lit/directive.js'
 import { PANE_FLOATS, PANE_MAX, type GlassSheet } from '../core/glass.ts'
-import { Glide } from '../core/motion.ts'
+import { Glide, Spring } from '../core/motion.ts'
 
 export type GlassKind = 'panel' | 'float' | 'button' | 'accent' | 'hot' | 'cold' | 'thumb'
 
 const DYE: Partial<Record<GlassKind, string>> = { accent: '--accent', thumb: '--accent', hot: '--hot', cold: '--cold' }
 const PRESSABLE = new Set<GlassKind>(['button', 'accent'])
 const PULL_MAX = 9
-
-class Spring {
-  x = 0
-  v = 0
-  step(to: number, omega: number, zeta: number, dt: number) {
-    const d = this.x - to
-    const wd = omega * Math.sqrt(1 - zeta * zeta)
-    const b = (this.v + zeta * omega * d) / wd
-    const e = Math.exp(-zeta * omega * dt)
-    const c = Math.cos(wd * dt)
-    const s = Math.sin(wd * dt)
-    this.x = to + (d * c + b * s) * e
-    this.v = e * wd * (b * c - d * s) - zeta * omega * (d * c + b * s) * e
-  }
-  get still() {
-    return Math.abs(this.x) < 1e-3 && Math.abs(this.v) < 1e-2
-  }
-}
 
 class Pane {
   kind: GlassKind = 'panel'
@@ -92,9 +74,9 @@ class Pane {
     const cx = r.left - ox + hw
     if (this.kind === 'thumb' && !calm) {
       const speed = Number.isNaN(this.lastX) || dt <= 0 ? 0 : Math.abs(cx - this.lastX) / dt
-      this.stretch.step(Math.min(1, speed / 1400), 18, 0.6, dt)
-      hw += this.stretch.x * 9
-      hh += this.stretch.x * 3
+      this.stretch.step(Math.min(1, speed / 1400), dt, 18, 0.6)
+      hw += this.stretch.value * 9
+      hh += this.stretch.value * 3
     }
     this.lastX = cx
     const dye = DYE[this.kind]
@@ -125,17 +107,17 @@ class Pane {
 
   private swell(pressing: boolean, dt: number) {
     const to = pressing ? 7 : this.hover ? 3 : 0
-    this.sx.step(to, 17, 0.42, dt)
-    this.sy.step(to, 12, 0.34, dt)
-    this.px.step(pressing ? this.pull.x : 0, pressing ? 32 : 13, pressing ? 0.95 : 0.58, dt)
-    this.py.step(pressing ? this.pull.y : 0, pressing ? 32 : 13, pressing ? 0.95 : 0.58, dt)
+    this.sx.step(to, dt, 17, 0.42)
+    this.sy.step(to, dt, 12, 0.34)
+    this.px.step(pressing ? this.pull.x : 0, dt, pressing ? 32 : 13, pressing ? 0.95 : 0.58)
+    this.py.step(pressing ? this.pull.y : 0, dt, pressing ? 32 : 13, pressing ? 0.95 : 0.58)
     const still = to === 0 && this.sx.still && this.sy.still && this.px.still && this.py.still
     if (still && !this.moved) return
     this.moved = !still
     const w = Math.max(this.el.offsetWidth, 1)
     const h = Math.max(this.el.offsetHeight, 1)
-    this.el.style.scale = still ? '' : `${1 + this.sx.x / Math.max(w, 60)} ${1 + this.sy.x / Math.max(h, 60)}`
-    this.el.style.translate = still ? '' : `${this.px.x}px ${this.py.x}px`
+    this.el.style.scale = still ? '' : `${1 + this.sx.value / Math.max(w, 60)} ${1 + this.sy.value / Math.max(h, 60)}`
+    this.el.style.translate = still ? '' : `${this.px.value}px ${this.py.value}px`
   }
 }
 

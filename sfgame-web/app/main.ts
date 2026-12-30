@@ -15,7 +15,7 @@ if (reason) {
   el.reason = reason
   document.body.replaceChildren(el)
 } else {
-  await import('./ui/app.ts')
+  await import('./app.ts')
   document.body.replaceChildren(document.createElement('sf-app'))
   if (!isToyHost()) {
     await import('./ui/migrate-notice.ts')

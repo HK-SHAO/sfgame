@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
+import { levelNo } from '../game/levels.ts'
+import type { LevelDef } from '../game/types.ts'
 import {
   AUTHOR_SPACE_URL,
   AUTHOR_UID,
@@ -13,9 +15,9 @@ import {
   type EngageState,
 } from '../toy/engage.ts'
 import { isToyHost, toyNavigateSpace, toyNavigateVideo } from '../toy/sdk.ts'
-import { base, buttons } from './shared-styles.ts'
-import { iconCheck, iconCoin, iconFavorite, iconNext, iconThumbUp, iconUser } from './icons.ts'
-import './sheet'
+import { base, buttons, rows } from './shared-styles.ts'
+import { iconCheck, iconCoin, iconFavorite, iconNext, iconPlane, iconReset, iconThumbUp, iconUser } from './icons.ts'
+import './sheet.ts'
 
 const ENGAGE_ICON: Record<EngageKind, typeof iconUser> = {
   follow: iconUser,
@@ -35,6 +37,8 @@ const ROWS: Array<{ kind: EngageKind; bvid: string }> = [
 export class SfEngageSheet extends LitElement {
   @property({ attribute: false }) levelId = ''
   @property({ attribute: false }) levelName = ''
+  @property({ attribute: false }) prior: LevelDef | undefined
+  @property({ attribute: false }) next: LevelDef | undefined
   @property({ attribute: false }) cost = 1
   @property({ attribute: false }) usedPoints = 0
   @state() private state: EngageState = EMPTY_ENGAGE
@@ -102,108 +106,155 @@ export class SfEngageSheet extends LitElement {
     return Math.max(0, engagePoints(this.state) - this.usedPoints)
   }
 
+  private renderSupport(available: number) {
+    return html`<div class="support">
+      <h3>想现在就玩？支持作者，做一件得 1 分</h3>
+      <div class="rows">
+        ${ROWS.map((row) => {
+          const hit = this.state[row.kind]
+          return html`
+            <button class="row ${hit ? 'hit' : ''}" @click=${() => this.onRow(row)}>
+              ${ENGAGE_ICON[row.kind]}<span class="text">${ENGAGE_LABEL[row.kind]}</span>
+              <small>${hit ? '已完成' : '去看看'}</small><span class="go">${hit ? iconCheck : iconNext}</span>
+            </button>
+          `
+        })}
+      </div>
+      <p class="points">
+        <span>有 <b>${this.loading ? '…' : available}</b> 分，解锁要 <b>${this.cost}</b> 分</span>
+        <button @click=${this.onRefresh} ?disabled=${this.loading || this.pending}>
+          ${iconReset}${this.pending ? '正在查…' : '刷新'}
+        </button>
+      </p>
+    </div>`
+  }
+
   protected override render() {
     const available = this.availablePoints()
-    const canUnlock = available >= this.cost
-    const busy = this.loading || this.pending
+    const affordable = isToyHost() && !this.loading && available >= this.cost
+    const { prior } = this
     return html`
-      <sf-sheet label=${`「${this.levelName}」还没解锁`} @close=${() => this.dispatchEvent(new Event('close'))}>
-        <p class="tip"><b>通过前一关</b>，这一关就会自动打开。</p>
-        ${
-          isToyHost()
-            ? html`
-                <p class="tip">想现在就玩？支持一下作者，每做一件得 1 分，${this.cost} 分解锁一关。</p>
-                <div class="rows">
-                  ${ROWS.map((row) => {
-                    const hit = this.state[row.kind]
-                    return html`
-                      <button class=${hit ? 'hit' : ''} @click=${() => this.onRow(row)}>
-                        ${ENGAGE_ICON[row.kind]}<b>${ENGAGE_LABEL[row.kind]}</b>
-                        <span>${hit ? html`已完成${iconCheck}` : html`去看看${iconNext}`}</span>
-                      </button>
-                    `
-                  })}
-                </div>
-                <div class="actions">
-                  <button class="btn" @click=${this.onRefresh} ?disabled=${busy}>
-                    ${busy ? '查询中…' : `我有 ${available} 分，刷新`}
-                  </button>
-                  <button class="btn primary" @click=${this.onUnlock} ?disabled=${busy || !canUnlock || this.done}>
-                    ${this.done ? '已解锁' : canUnlock ? '解锁' : '分数不够'}
-                  </button>
-                </div>
-              `
-            : nothing
-        }
+      <sf-sheet
+        ?wide=${isToyHost()}
+        label=${`${this.levelName}还没解锁`}
+        @close=${() => this.dispatchEvent(new Event('close'))}
+      >
+        <div class=${isToyHost() ? 'split' : ''}>
+          <p class="tip">
+            ${prior ? `先通过第 ${levelNo(prior.id)} 关「${prior.name}」，它就会打开。` : '先通过前一关，它就会打开。'}
+          </p>
+          ${isToyHost() ? this.renderSupport(available) : nothing}
+          <div class="actions">
+            ${
+              affordable
+                ? html`<button class="btn primary" @click=${this.onUnlock} ?disabled=${this.done}>
+                    ${this.done ? '已解锁' : `用 ${this.cost} 分解锁`}
+                  </button>`
+                : nothing
+            }
+            ${
+              this.next
+                ? html`<button class="btn ${affordable ? '' : 'primary'}" @click=${this.onPlay}>
+                    ${iconPlane}去玩第 ${levelNo(this.next.id)} 关
+                  </button>`
+                : nothing
+            }
+          </div>
+        </div>
       </sf-sheet>
     `
+  }
+
+  private onPlay = () => {
+    if (this.next) this.dispatchEvent(new CustomEvent('play', { detail: this.next.id }))
   }
 
   static styles = [
     base,
     buttons,
+    rows,
     css`
-      .tip + .tip {
-        margin-top: var(--s2);
-      }
-
-      .tip b {
-        color: var(--ink);
-      }
-
       .tip {
+        font-size: var(--t-md);
         line-height: 1.6;
         color: var(--ink-2);
+        text-wrap: pretty;
       }
 
-      .rows {
-        display: grid;
-        gap: var(--s2);
-        margin-top: var(--s4);
-      }
-
-      .rows button {
-        display: flex;
-        align-items: center;
-        gap: var(--s3);
-        min-height: 3.25rem;
-        padding: 0 var(--s4);
-        border-radius: 1.25rem;
-        background: var(--fill);
-      }
-
-      .rows b {
-        flex: 1;
-        text-align: left;
+      h3 {
+        margin: var(--s5) 0 var(--s2);
         font-size: var(--t-md);
       }
 
-      .rows span {
+      .hit > :is(small, .go) {
+        color: var(--accent-text);
+        opacity: 1;
+      }
+
+      .points {
         display: flex;
         align-items: center;
-        gap: var(--s1);
-        font-size: var(--t-sm);
-        font-weight: 600;
+        justify-content: space-between;
+        margin: var(--s2) 0 calc(-1 * var(--s2));
+        padding-left: var(--s4);
         color: var(--ink-2);
       }
 
-      .rows span .icon {
-        width: 1rem;
-        height: 1rem;
+      .points b {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
       }
 
-      .hit span {
-        color: var(--accent-text);
-      }
-
-      .actions {
+      .points button {
         display: flex;
-        gap: var(--s2);
-        margin-top: var(--s4);
+        align-items: center;
+        gap: var(--s1);
+        min-height: var(--tap);
+        padding: 0 var(--s4);
+        font-weight: 600;
+        color: var(--ink);
       }
 
-      .actions .btn {
-        flex: 1;
+      .points .icon {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+
+      .points button:disabled {
+        opacity: 0.6;
+      }
+
+      .btn {
+        width: 100%;
+        margin-top: var(--s5);
+      }
+
+      .btn + .btn {
+        margin-top: var(--s2);
+      }
+
+      @media (max-height: 460px) {
+        .split {
+          display: grid;
+          grid-template: 1fr auto / 2fr 3fr;
+          column-gap: var(--s5);
+        }
+
+        .split .support {
+          grid-area: 1 / 2 / 3 / 3;
+        }
+
+        .split .actions {
+          grid-area: 2 / 1;
+        }
+
+        .split h3 {
+          margin-top: 0;
+        }
+
+        .split .row {
+          min-height: 2.875rem;
+        }
       }
     `,
   ]

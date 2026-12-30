@@ -67,7 +67,7 @@ test('builtinTotals：按内置关卡序映射最佳总耗时，缺省 = 未通�
 })
 
 test('榜面格式化：进度榜按关数、速通榜按耗时', () => {
-  expect(formatBoardScore('progress', 7)).toBe(`7 / ${LEVELS.length} 关`)
-  expect(formatBoardScore('half', timeToScore(123.4))).toBe('123.4s')
-  expect(formatBoardScore('full', timeToScore(12.3))).toBe('12.3s')
+  expect(formatBoardScore('progress', 7)).toBe('7 关')
+  expect(formatBoardScore('half', timeToScore(123.4))).toBe('2:03.4')
+  expect(formatBoardScore('full', timeToScore(12.3))).toBe('12.3 秒')
 })

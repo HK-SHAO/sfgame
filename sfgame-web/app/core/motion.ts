@@ -32,6 +32,41 @@ export class Glide {
   }
 }
 
+// 欠阻尼弹簧：目标可随时改变，位置与速度连续；解析解，步长任意稳定
+export class Spring {
+  value = 0
+  velocity = 0
+
+  step(target: number, dt: number, omega: number, zeta: number): number {
+    const d = this.value - target
+    const wd = omega * Math.sqrt(1 - zeta * zeta)
+    const b = (this.velocity + zeta * omega * d) / wd
+    const e = Math.exp(-zeta * omega * dt)
+    const c = Math.cos(wd * dt)
+    const s = Math.sin(wd * dt)
+    this.value = target + (d * c + b * s) * e
+    this.velocity = e * wd * (b * c - d * s) - zeta * omega * (d * c + b * s) * e
+    return this.value
+  }
+
+  get still(): boolean {
+    return Math.abs(this.value) < 1e-3 && Math.abs(this.velocity) < 1e-2
+  }
+}
+
+// 平时分毫不差地跟随；目标突变（重开、换位）时把差值记下，再平滑还清
+export class Slip {
+  private last = Number.NaN
+  private debt = new Glide()
+
+  // limit = 一帧内视为突变的位移
+  step(target: number, dt: number, limit: number, omega: number): number {
+    if (Math.abs(target - this.last) > limit) this.debt.value += this.last - target
+    this.last = target
+    return target + this.debt.step(0, dt, omega)
+  }
+}
+
 // 最小加加速度曲线：两端速度与加速度皆为零
 export const smoother = (t: number) => {
   const x = Math.min(1, Math.max(0, t))
@@ -99,6 +134,12 @@ export function quintic(
   const c4 = -15 * d + 8 * V0 + 7 * V1 + 3 * A0 - 2 * A1
   const c5 = 6 * d - 3 * (V0 + V1) - A0 + A1
   return p0 + t * (V0 + t * (A0 + t * (c3 + t * (c4 + t * c5))))
+}
+
+// 端点位置与速度吻合的三次插值；m 为单位参数上的速度
+export const hermite = (p0: number, m0: number, p1: number, m1: number, t: number): number => {
+  const d = p1 - p0
+  return p0 + t * (m0 + t * (3 * d - 2 * m0 - m1 + t * (m0 + m1 - 2 * d)))
 }
 
 // 冲击包络：峰值 1 出现在 tau 处，起落两端都平滑（起点 C²）

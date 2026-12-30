@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { fanDirection } from '../app/game/simulation.ts'
+import { fanDirection } from '../app/game/rules.ts'
 import { makeSim } from './fixture.ts'
 
 const spawn = { x: -5, y: 10, vx: 0 }

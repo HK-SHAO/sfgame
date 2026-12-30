@@ -1,9 +1,9 @@
 // 可用积分 = 互动数 − 已解锁数；解锁只增不减
 
-import { name } from '../../package.json'
+import { store } from '../core/store.ts'
 
 const VERSION = 1
-const STORAGE_KEY = `${name}.unlocks.v${VERSION}`
+const STORAGE_KEY = `unlocks.v${VERSION}`
 
 export class UnlockStore {
   private ids = new Set<string>()
@@ -55,32 +55,14 @@ export class UnlockStore {
   }
 }
 
-function createBrowserStorage(): { get(): string | null; set(raw: string): void } {
-  return {
-    get() {
-      try {
-        return typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY)
-      } catch {
-        return null
-      }
-    },
-    set(raw) {
-      try {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, raw)
-      } catch {}
-    },
-  }
-}
-
-const storage = createBrowserStorage()
-export const unlocks = new UnlockStore(storage.get())
+export const unlocks = new UnlockStore(store.get(STORAGE_KEY))
 
 export function commitUnlock(id: string, engagePoints: number): boolean {
   if (!unlocks.tryAdd(id, engagePoints)) return false
-  storage.set(unlocks.serialize())
+  store.set(STORAGE_KEY, unlocks.serialize())
   return true
 }
 
 export function commitCloudUnlocks(): void {
-  storage.set(unlocks.serialize())
+  store.set(STORAGE_KEY, unlocks.serialize())
 }

@@ -5,11 +5,10 @@ import { STAR } from '../game/stars.ts'
 import { SOURCE_PENALTY, formatTime } from '../game/timer.ts'
 import { fb } from '../core/feedback.ts'
 import { ramp } from '../core/motion.ts'
-import { isToyHost } from '../toy/sdk.ts'
 import { base, buttons } from './shared-styles.ts'
 import { glass } from './glass.ts'
 import { iconHome, iconNext, iconReset, iconShare, iconStar } from './icons.ts'
-import './share-sheet'
+import './share-sheet.ts'
 
 export interface WinResult {
   best: boolean
@@ -86,8 +85,8 @@ export class SfWinOverlay extends LitElement {
           <b>${((time + extra) * this.counted).toFixed(1)}</b> 秒 ${this.result.best ? html`<em>新纪录</em>` : nothing}
         </p>
         <p class="parts">
-          飞行 ${formatTime(time)} · 放源
-          +${sources * SOURCE_PENALTY}s${ground >= 0.05 ? ` · 贴地 +${ground.toFixed(1)}s` : ''}
+          飞行 ${formatTime(time)} · 放源 +${sources * SOURCE_PENALTY}
+          秒${ground >= 0.05 ? ` · 贴地 +${ground.toFixed(1)} 秒` : ''}
           ${this.bestTotal !== undefined && !this.result.best ? html` · 最好 ${formatTime(this.bestTotal)}` : nothing}
         </p>
         <button class="btn primary next" @click=${() => this.send(this.hasNext ? 'next' : 'replay')}>
@@ -97,7 +96,7 @@ export class SfWinOverlay extends LitElement {
           ${this.hasNext ? html`<button class="btn" @click=${() => this.send('replay')}>${iconReset}再飞一次</button>` : nothing}
           <button class="btn" @click=${() => this.send('back')}>${iconHome}主页</button>
           ${
-            this.shareable && isToyHost()
+            this.shareable
               ? html`<button class="btn" @click=${() => (this.shareOpen = true)}>${iconShare}分享</button>`
               : nothing
           }
@@ -106,7 +105,8 @@ export class SfWinOverlay extends LitElement {
       ${
         this.shareOpen
           ? html`<sf-share-sheet
-              .path=${`index.html?lv=${this.level.id}`}
+              .query=${`lv=${this.level.id}`}
+              tip="把这一关发给朋友，看谁飞得更快。"
               @close=${() => (this.shareOpen = false)}
             ></sf-share-sheet>`
           : nothing
@@ -259,7 +259,7 @@ export class SfWinOverlay extends LitElement {
       }
 
       .row .btn {
-        flex: 1;
+        flex: auto;
         padding: 0 var(--s2);
       }
 
@@ -282,6 +282,10 @@ export class SfWinOverlay extends LitElement {
         .total,
         .parts {
           grid-column: 1;
+        }
+
+        h2 {
+          padding-top: var(--s4);
         }
 
         ul {

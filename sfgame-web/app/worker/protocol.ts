@@ -1,7 +1,7 @@
 // 每条消息带 epoch，换关后旧关的在途消息一律丢弃
-import type { SourceKind } from './types.ts'
+import type { SourceKind } from '../sim/types.ts'
 import type { FanDef, FeatherDef, HudState, LevelJson, RingDef, SourcePlacement } from '../game/types.ts'
-import { TRAIL_LEN } from './particles.ts'
+import { TRAIL_LEN } from '../sim/tracers.ts'
 
 export const TRACER_COUNT = 400
 

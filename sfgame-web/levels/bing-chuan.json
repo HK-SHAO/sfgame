@@ -1,0 +1,54 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "bing-chuan",
+  "name": "冰川",
+  "tagline": "三级冰阶，一级一口气",
+  "theme": "frost",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "48 - 5*ss((x-22)/2) - 5*ss((x-40)/2) - 5*ss((x-56)/2) - y"
+  },
+  "budget": {
+    "hot": 3,
+    "cold": 0
+  },
+  "spawn": {
+    "x": -5,
+    "y": 22,
+    "vx": 28
+  },
+  "goals": [
+    {
+      "x": 33,
+      "r": 9
+    },
+    {
+      "x": 64,
+      "r": 10
+    }
+  ],
+  "ambient": {
+    "x": 1.8,
+    "y": 0,
+    "temp": -0.05
+  },
+  "feathers": [
+    {
+      "x": 43,
+      "y": 16
+    },
+    {
+      "x": 54,
+      "y": 18.5
+    }
+  ],
+  "par": 28,
+  "win": {
+    "title": "冰川",
+    "text": "一万年爬一级，你只用一口气。"
+  }
+}

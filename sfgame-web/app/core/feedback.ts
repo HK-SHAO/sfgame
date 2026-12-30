@@ -2,13 +2,11 @@ import { sfx } from './sfx.ts'
 import { haptics } from './haptics.ts'
 import { bgm } from './bgm.ts'
 
-// 语义反馈门面：一个操作事件 = 音效 + 震动的固定配对，全app唯一配对点（一致性）；
-// 离散反馈一律走 fb；连续声层（风声）由 controller 直驱 sfx，背景乐由 fb 解锁/静音协调（暂停由 controller 直驱 bgm）
+// 一个操作事件 = 音效 + 震动的固定配对，全应用只在此配对
 haptics.muted = sfx.muted
 bgm.muted = sfx.muted
 
-// 音频权限统一解锁：自动播放策略要求手势内创建/恢复（AudioContext resume 与 Audio play 同受约束）。
-// 非手势调用仅布防监听；每次手势幂等尝试（不 once，首次被拒后续手势自动重试）
+// 自动播放策略要求手势内启动；不用 once，首次被拒后下个手势再试
 let unlockArmed = false
 const unlockAudio = () => {
   sfx.unlock()
@@ -73,6 +71,21 @@ export const fb = {
   balloonPop() {
     sfx.balloonPop()
     haptics.pop()
+  },
+
+  feather(n: number) {
+    sfx.feather(n)
+    haptics.tap()
+  },
+
+  ring() {
+    sfx.ring()
+    haptics.pop()
+  },
+
+  star(i: number) {
+    sfx.star(i)
+    haptics.tap()
   },
 
   reveal() {

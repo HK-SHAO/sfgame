@@ -1,10 +1,10 @@
 import { name } from '../../package.json'
 
-// 音频是锦上添花：任何音频/存储 API 异常静默，绝不打断游戏
+// 音频是锦上添花：任何异常都静默，绝不打断游戏
 const STORAGE_KEY = `${name}.muted`
 const MASTER_GAIN = 0.5
 
-// Paul Kellet 粉红噪声近似：白噪声经一阶 IIR 组逼近 1/f 谱——自然风湍流的能量分布
+// Paul Kellet 粉红噪声：1/f 谱接近自然风的湍流能量分布
 function makePinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
   const len = ctx.sampleRate * 2
   const buffer = ctx.createBuffer(1, len, ctx.sampleRate)
@@ -38,7 +38,7 @@ interface WindVoiceOptions {
   tau: number
 }
 
-// 风声物理映射：响度 ∝ (v/vFull)²（气动噪声近似），带通中心频率随风速上移
+// 响度 ∝ (v/vFull)²，近似气动噪声
 class WindVoice {
   private opts: WindVoiceOptions
   private gainNode: GainNode
@@ -47,13 +47,7 @@ class WindVoice {
   private level = 0
   private freq = 0
 
-  constructor(
-    ctx: AudioContext,
-    dest: AudioNode,
-    noise: AudioBuffer,
-    opts: WindVoiceOptions,
-    stereo = false,
-  ) {
+  constructor(ctx: AudioContext, dest: AudioNode, noise: AudioBuffer, opts: WindVoiceOptions, stereo = false) {
     this.opts = opts
     const src = ctx.createBufferSource()
     src.buffer = noise
@@ -78,7 +72,7 @@ class WindVoice {
   }
 
   setPan(value: number) {
-    if (this.panner) this.panner.pan.value = value
+    this.panner?.pan.setTargetAtTime(value, this.panner.context.currentTime, 0.05)
   }
 
   update(speed: number, dt: number) {
@@ -86,10 +80,10 @@ class WindVoice {
     const target = t * t * this.opts.maxGain
     const k = 1 - Math.exp(-dt / this.opts.tau)
     this.level += (target - this.level) * k
-    this.gainNode.gain.value = this.level
-    // 频率与增益同 tau 平滑：≤60Hz 更新档直写呈 16ms 阶梯扫频（zipper），音色与响度同路演化
+    const now = this.gainNode.context.currentTime
+    this.gainNode.gain.setTargetAtTime(this.level, now, 0.03)
     this.freq += (this.opts.baseFreq + this.opts.freqSpan * t - this.freq) * k
-    this.filter.frequency.value = this.freq
+    this.filter.frequency.setTargetAtTime(this.freq, now, 0.03)
   }
 
   silence() {
@@ -109,18 +103,13 @@ class Sfx {
   constructor() {
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === '1'
-    } catch {
-    }
+    } catch {}
   }
 
-  // 浏览器自动播放策略：AudioContext 须在用户手势内创建/恢复。
-  // 手势布防统一在 feedback.ts（fb.unlock），本方法只做幂等创建+恢复——调用方须保证在手势上下文内
   unlock() {
     if (!this.ctx) {
       const Ctor =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext
+        window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!Ctor) return
       try {
         this.ctx = new Ctor()
@@ -135,21 +124,26 @@ class Sfx {
           maxGain: 0.16,
           tau: 0.6,
         })
-        this.planeWind = new WindVoice(this.ctx, this.master, this.noiseBuf, {
-          baseFreq: 420,
-          freqSpan: 900,
-          vFull: 8,
-          maxGain: 0.3,
-          tau: 0.18,
-        }, true)
+        this.planeWind = new WindVoice(
+          this.ctx,
+          this.master,
+          this.noiseBuf,
+          {
+            baseFreq: 420,
+            freqSpan: 900,
+            vFull: 8,
+            maxGain: 0.3,
+            tau: 0.18,
+          },
+          true,
+        )
         document.addEventListener('visibilitychange', () => {
           if (!this.ctx) return
           if (document.hidden) void this.ctx.suspend()
-          // suspended 之外，iOS 打断场景会停在 'interrupted' 且回前台不自动恢复——非 running 即恢复
+          // iOS 被打断后停在 'interrupted' 且不会自行恢复
           else if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {})
         })
       } catch {
-        // WebAudio 创建失败（极端环境）：静默降级为无音效，游戏照常
         this.ctx = null
         this.master = null
         return
@@ -158,7 +152,7 @@ class Sfx {
     if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {})
   }
 
-  // planeRel 是飞机相对空气的速度：随风飘安静，逆风/坠落切割空气才呼啸
+  // planeRel 是相对空气的速度：随风飘安静，切开空气才呼啸
   updateWind(fieldWind: number, planeRel: number, dt: number) {
     if (!this.ctx || !this.bed || !this.planeWind) return
     this.bed.update(fieldWind, dt)
@@ -174,7 +168,6 @@ class Sfx {
     this.planeWind?.setPan(Math.max(-1, Math.min(1, (x / worldW) * 2 - 1)))
   }
 
-  // 落地音：响度与低通截止随撞击速度增大（动能 → 声能）
   land(impact: number) {
     if (this.muted || !this.ctx || !this.master || !this.noiseBuf) return
     try {
@@ -187,40 +180,34 @@ class Sfx {
       lp.frequency.value = 260 + 320 * Math.min(1, impact / 6)
       const g = this.ctx.createGain()
       const peak = Math.min(0.5, 0.06 + impact * 0.045)
-      g.gain.setValueAtTime(peak, t0)
+      g.gain.setValueAtTime(0.0001, t0)
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.005)
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17)
       src.connect(lp)
       lp.connect(g)
       g.connect(this.master)
       src.start(t0, Math.random() * 1.4, 0.22)
       this.releaseWhenDone(src, [src, lp, g])
-    } catch {
-    }
+    } catch {}
   }
 
   toggleMuted(): boolean {
     this.muted = !this.muted
     try {
       localStorage.setItem(STORAGE_KEY, this.muted ? '1' : '0')
-    } catch {
-    }
+    } catch {}
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_GAIN, this.ctx.currentTime, 0.05)
+      this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_GAIN, this.ctx.currentTime, 0.12)
     }
     return this.muted
   }
 
-  private releaseWhenDone(
-    src: AudioScheduledSourceNode,
-    nodes: Array<AudioNode | AudioScheduledSourceNode>,
-  ) {
+  private releaseWhenDone(src: AudioScheduledSourceNode, nodes: Array<AudioNode | AudioScheduledSourceNode>) {
     const cleanup = () => {
       for (const n of nodes) {
         try {
           n.disconnect()
-        } catch {
-          // 节点已断开/销毁时 disconnect 抛：清理动作本就无后续，静默
-        }
+        } catch {}
       }
     }
     try {
@@ -230,7 +217,6 @@ class Sfx {
     }
   }
 
-  // FM 合成：载波 sine + ratio 倍频调制，泛音随包络衰减——钢片琴/冰晶/电钢的明亮个性
   private fmTone(f: number, dur: number, peak: number, ratio: number, index: number, delay = 0) {
     if (this.muted || !this.ctx || !this.master) return
     try {
@@ -257,11 +243,9 @@ class Sfx {
       car.stop(t0 + dur + 0.05)
       mod.stop(t0 + dur + 0.05)
       this.releaseWhenDone(car, [car, mod, mg, g])
-    } catch {
-    }
+    } catch {}
   }
 
-  // 噪声脉冲：低通截爆点（火焰“蓬”、风压等物理感）
   private noiseBurst(cutoff: number, dur: number, peak: number, delay = 0) {
     if (this.muted || !this.ctx || !this.master || !this.noiseBuf) return
     try {
@@ -273,25 +257,18 @@ class Sfx {
       lp.type = 'lowpass'
       lp.frequency.value = cutoff
       const g = this.ctx.createGain()
-      g.gain.setValueAtTime(peak, t0)
+      g.gain.setValueAtTime(0.0001, t0)
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.005)
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
       src.connect(lp)
       lp.connect(g)
       g.connect(this.master)
       src.start(t0, Math.random() * 1.4, dur + 0.05)
       this.releaseWhenDone(src, [src, lp, g])
-    } catch {
-    }
+    } catch {}
   }
 
-  private tone(
-    f0: number,
-    f1: number,
-    dur: number,
-    type: OscillatorType,
-    peak: number,
-    delay = 0,
-  ) {
+  private tone(f0: number, f1: number, dur: number, type: OscillatorType, peak: number, delay = 0) {
     if (this.muted || !this.ctx || !this.master) return
     try {
       const t0 = this.ctx.currentTime + delay
@@ -308,8 +285,7 @@ class Sfx {
       osc.start(t0)
       osc.stop(t0 + dur + 0.05)
       this.releaseWhenDone(osc, [osc, gain])
-    } catch {
-    }
+    } catch {}
   }
 
   grab() {
@@ -321,14 +297,12 @@ class Sfx {
     else this.tone(294, 392, 0.08, 'sine', 0.2)
   }
 
-  // 火焰“蓬”：下滑音 + 低通噪声爆点（点燃的物理感）
   placeHot() {
     const f = 620 * (0.95 + Math.random() * 0.1)
     this.tone(f, f * 0.52, 0.14, 'sine', 0.4)
     this.noiseBurst(520, 0.1, 0.15)
   }
 
-  // 冰晶“叮铃”：FM 高载波双音（G6 + D7），3.07 非谐波比出金属泛音
   placeCold() {
     this.fmTone(1567.98, 0.24, 0.28, 3.07, 3.5)
     this.fmTone(2349.32, 0.18, 0.13, 3.07, 3, 0.05)
@@ -338,14 +312,30 @@ class Sfx {
     this.tone(260, 180, 0.07, 'triangle', 0.3)
   }
 
-  // 气球爆：“啵” = 高频噪声短爆点 + 三角波上滑（胶皮绷开的弹性），音高微随机免连爆机关枪感
   balloonPop() {
     const f = 620 * (0.9 + Math.random() * 0.3)
     this.noiseBurst(2600, 0.06, 0.3)
     this.tone(f, f * 1.9, 0.05, 'triangle', 0.14)
   }
 
-  // gate 揭示（目标出现）：胜利琶音的缩影双音，提示“现在可以去那了”
+  // 光羽：五声音阶逐枚上行，连收成旋律
+  feather(n: number) {
+    const f = 659.25 * [1, 1.125, 1.25, 1.5, 1.6875, 2, 2.25, 2.5][Math.min(7, Math.max(0, n - 1))]
+    this.fmTone(f, 0.42, 0.24, 3, 1.8)
+    this.fmTone(f * 2, 0.6, 0.09, 2, 1.2, 0.06)
+  }
+
+  ring() {
+    this.tone(240, 980, 0.26, 'sine', 0.24)
+    this.tone(480, 1480, 0.2, 'triangle', 0.08, 0.03)
+    this.noiseBurst(1500, 0.32, 0.26)
+  }
+
+  star(i: number) {
+    this.fmTone([783.99, 987.77, 1318.51][i] ?? 1318.51, 0.5, 0.26, 2.99, 2.4)
+    this.noiseBurst(3200, 0.05, 0.08)
+  }
+
   reveal() {
     this.fmTone(783.99, 0.3, 0.22, 2.99, 2.6)
     this.fmTone(1046.5, 0.35, 0.18, 2.99, 2.4, 0.12)
@@ -372,7 +362,6 @@ class Sfx {
     this.tone(440, 440, 0.05, 'triangle', 0.25, 0.07)
   }
 
-  // 过关：FM 电钢终止式（C 大调琶音 + 主音长音 + C3 低音锚点）
   win() {
     const notes = [523.25, 659.25, 783.99, 1046.5]
     notes.forEach((f, i) => this.fmTone(f, 0.5, 0.26, 2.99, 2.6, i * 0.11))
@@ -380,7 +369,6 @@ class Sfx {
     this.tone(130.81, 130.81, 0.9, 'sine', 0.16, 0.46)
   }
 
-  // 抵达奖励：chiptune 快琶音（8bit 琶音器技法，A5-D6-E6-A6 四音 50ms 连发）
   reward() {
     const notes = [880, 1174.66, 1318.51, 1760]
     notes.forEach((f, i) => this.fmTone(f, 0.13, 0.2, 2, 2.2, i * 0.05))

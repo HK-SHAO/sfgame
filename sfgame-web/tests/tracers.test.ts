@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { createEngine } from '../app/wasm/engine.ts'
 import { createFluid, type FluidConfig } from '../app/sim/fluid.ts'
 import { Tracers, TRAIL_LEN } from '../app/sim/particles.ts'
@@ -22,7 +22,6 @@ const CFG: FluidConfig = {
 const DT = 1 / 60
 const SEED = 12345
 
-// 内核采样直调流体（同模块），须先在同一引擎实例上初始化流体场
 function build() {
   const engine = createEngine()
   const fluid = createFluid(CFG, engine)
@@ -57,11 +56,9 @@ test('步进：时钟推进、横向风驱动位移、拖尾按路程采样记�
     const env = tracers.envelope(i)
     expect(env).toBeGreaterThanOrEqual(0)
     expect(env).toBeLessThanOrEqual(1)
-    // 粒子留在边距域内（外扩 6：[-5, 65]），入地即重生不穿地
     expect(tracers.y[i]).toBeLessThanOrEqual(GROUND_Y)
     if (tracers.trailN[i] > 1) trailed++
   }
-  // 风速 2 单位/秒 × 2 秒 ≫ 采样距 0.45：绝大多数存活粒子应已记录拖尾
   expect(trailed).toBeGreaterThan(tracers.count / 2)
 })
 
@@ -73,7 +70,6 @@ test('热源羽流：源附近持续有新注入粒子', () => {
     fluid.step(DT)
     tracers.step(DT, [{ x: sx, y: sy }])
   }
-  // 末步刚注入的羽流粒子尚未飘远（注入半径 1.6 + 一步位移）：源附近必有粒子
   let near = 0
   for (let i = 0; i < tracers.count; i++) {
     const dx = tracers.x[i] - sx

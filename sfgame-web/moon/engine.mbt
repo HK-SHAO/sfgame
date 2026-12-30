@@ -1,5 +1,4 @@
-// 引擎级握手：canary 缓冲供宿主双向校验"导出地址 = FixedArray 数据区"寻址约定。
-// 全部零拷贝 view（流体场/顶点缓冲/粒子状态）都建立在该约定上，故引导期必测。
+// canary 缓冲：宿主据此核对“导出地址 = 数组数据区首”，全部零拷贝视图都建立在它之上
 
 ///|
 let canary : FixedArray[Int] = FixedArray::make(4, 0)

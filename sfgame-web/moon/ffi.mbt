@@ -1,8 +1,5 @@
-// Wasm 底层原语（内联 WAT）。寻址约定：FixedArray 经 #borrow 传入内联 WAT 时，
-// i32 参数即数据区首地址（wasm 后端装箱传递表示，数据前头部在负偏移）——内核缓冲一律静态容量
-// FixedArray，宿主以导出地址建 typed view 零拷贝读写。该约定非文档化 ABI，由宿主握手测试
-// 由宿主握手测试（tests/engine-wasm.test.ts）与引擎位稳定性基线（tests/engine-golden.test.ts）守护，
-// 工具链升级若变更布局会响亮失败，绝不静默。
+// FixedArray 经 #borrow 传入内联 WAT 时，i32 参数即数据区首地址。
+// 这不是有文档的 ABI，工具链升级可能改变布局，由 tests/engine-wasm.test.ts 守护
 
 ///|
 #borrow(a)
@@ -40,8 +37,7 @@ extern "wasm" fn mem_copy(dst : Int, src : Int, n : Int) -> Unit =
   #|  local.get 2
   #|  memory.copy)
 
-// SIMD 位精确内存原语（GS 双格快路径）：v128.load 系指令全部支持非对齐访问。
-// 入参 off 为字节偏移（调用方按元素宽 ×4/×8 折算）；地址 = 数组数据区首 + off
+// off 为字节偏移；v128.load 系指令允许非对齐访问
 
 ///|
 #borrow(a)

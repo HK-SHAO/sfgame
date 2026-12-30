@@ -1,11 +1,7 @@
-// 流体内核（assembly/core.ts 的 Moonbit 同构移植）：f32 存储 / f64 中间量，
-// 混沌流场（李雅普诺夫放大）下任何降 f32 都会指数放大差异，全链路严禁；
-// 逐位一致由 tests/engine-golden.test.ts golden hash 钉死。红黑 GS 相位内单元格
-// 独立（von Neumann 邻域全异奇偶）→ 空气索引表 + f64x2 SIMD 与标量逐位等价。
-// SIMD 在 bun/JSC 的"无地形全 bulk"路径误编译（Safari 同源风险）；
-// 该路径已由 build_air_lists 按 solid_count 门控转标量，有地形关卡 SIMD 照常——见 pitfalls I8
+// f32 存储、f64 中间量：流场混沌，任何一步降为 f32 都会指数放大差异。
+// 红黑相位内单元格互不依赖，故索引表与 f64x2 SIMD 同标量逐位等价
 
-///| 上限统一在 grid.mbt（流体/示踪/顶点批共用），改容量只动那一处
+///|
 
 ///|
 let u : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
@@ -40,15 +36,14 @@ let p : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
 
 ///|
 let div_h2 : FixedArray[Double] = FixedArray::make(grid_max_cells, 0.0)
-// 环境风位流基场：远场单位水平风的贴地绕流（烘焙一次，采样按强度线性叠加）
+// 环境风的位流基场：远场单位水平风的贴地绕流，烘焙一次，采样时按强度叠加
 
 ///|
 let fx_u : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
 
 ///|
 let fx_v : FixedArray[Float] = FixedArray::make(grid_max_cells, 0.0)
-// 空气索引表（rebuild_solid 按行主序重建，地形静态跨步复用）：扫描只迭代空气格免固体分支；
-// bulk = 四邻全空气主体格走 GS 免检查快路径（红黑相位内遍历顺序无关，见文件头）
+// 只迭代空气格；bulk = 四邻全为空气，走免检查快路径
 
 ///|
 let air_list : FixedArray[Int] = FixedArray::make(grid_max_cells, 0)
@@ -127,7 +122,7 @@ let pm : Params = Params::{
   air_odd_count: 0,
 }
 
-// 导出名 init（对齐 assembly 契约）；Moonbit 保留无参 fn init 作包初始化，故本地名 fluid_init
+// MoonBit 保留无参 fn init 作包初始化，故本地名 fluid_init
 
 ///|
 /// Initialize the fluid grid (dimensions, cell size, tuning, margin) and reset all state.
@@ -145,8 +140,7 @@ pub fn fluid_init(
   iterations_ : Int,
   margin_cells_ : Int,
 ) -> Int {
-  // 防御面：cell 非正/NaN（采样除零产 NaN 场）与 margin 超界（sponge 越界写）不可接受；
-  // 侧带以 m≤nx−2 钉在场内；顶带 j≤m 依赖满容量静态缓冲（grid_max_cells）吸收 m=ny 的极端
+  // cell 非正会除零产生 NaN，margin 超界会越界写
   guard nx_ >= 3 &&
     ny_ >= 3 &&
     nx_ <= grid_max_nx &&
@@ -174,9 +168,7 @@ pub fn fluid_init(
   pm.ambient_x = 0.0
   pm.ambient_y = 0.0
   pm.ambient_t = 0.0
-  // 全量状态复位（P6 根因）：init = 与全新实例等价——q1/q2 只在空气格写、回推采样会读固体格，
-  // 跨关卡复用引擎时旧关残留会污染新关近壁修正项（实测轨迹发散）；solid 清零使 init 期
-  // build_air_lists 与 bake_ambient_basis 见全空气基线（与全新实例一致），真实地形随后经 rebuildSolid 重建
+  // 须与全新实例等价：q1/q2 只在空气格写，回推采样却会读固体格，旧关残留会污染新关
   clear()
   let fbytes = nx_ * ny_ * 4
   mem_fill(addr_of_f32(u0), 0, fbytes)
@@ -212,9 +204,8 @@ pub fn set_ambient(x : Double, y : Double, temp : Double) -> Unit {
   pm.ambient_t = temp
 }
 
-// 环境风 = 预烘焙位流基场 × 强度：远场单位水平风、地面/顶面不可穿透、左右开边界。
-// φ 初值 = x 坡道；SOR 求解 Laplace（左右边列 Dirichlet 坡道，地面/顶面 Neumann 镜像），
-// 速度 = ∇φ 中心差分，固体邻居代入有效值使界面法向分量为零。Scratch 复用 p，结束清零。
+// SOR 求解 Laplace：左右为 Dirichlet 坡道，地面与顶面 Neumann 镜像；速度 = ∇φ。
+// 暂借 p 作缓冲，结束清零
 
 ///|
 fn bake_ambient_basis() -> Unit {
@@ -228,9 +219,7 @@ fn bake_ambient_basis() -> Unit {
   }
   let omega = 1.85
   for _ in 0..<200 {
-    // 收敛早停对当前生产负载是死代码（实测：地形烘焙 200 迭代跑满，maxd 停在 1e-3..1e-1 量级；
-    // 全空气基线 bake 首轮 maxd=0 即达不动点）——与固定 200 迭代逐位一致，golden 四场景钉死。
-    // 阈值本身不保证"残差 <1e-6 则 demote 后逐位不变"，若未来 ω/网格变化使早停在地形上触发，需重新对拍
+    // 实际从不触发早停，与固定 200 迭代逐位一致；若调整 ω 或网格使其触发，须重新核对 golden
     let mut maxd = 0.0
     for j in 1..<(ny - 1) {
       let row = j * nx
@@ -333,7 +322,6 @@ fn build_air_lists() -> Unit {
   let mut c = 0
   let mut ce = 0
   let mut co = 0
-  // 只收录内域格（1..nx-2 × 1..ny-2）：与旧循环边界一致，越界邻居恒不出现
   for j in 1..<(ny - 1) {
     let row = j * nx
     for i in 1..<(nx - 1) {
@@ -363,8 +351,7 @@ fn build_air_lists() -> Unit {
   pm.air_count = c
   pm.air_even_count = ce
   pm.air_odd_count = co
-  // 无实体（纯空域）关卡：禁用双格 SIMD 快路径（JSC 对无地形全 bulk 的 gs_pair 误编译，
-  // 实测 bun/JSC 速度场错误而 node/V8 位正确；有地形路径两引擎均位一致）——语义层门控，不牺牲 V8 性能
+  // JavaScriptCore（Safari）会误编译无地形时的 gs_pair，故纯空域改走标量
   if pm.solid_count == 0 {
     mem_fill(addr_of_u8(bulk), 0, nx * ny)
   }
@@ -392,8 +379,7 @@ pub fn rebuild_solid() -> Unit {
   bake_ambient_basis()
 }
 
-// 动量注入（风扇等）：以 (fx,fy) 方向为单位，在 radius 圆域内按 falloff 加量（宿主已含 dt 缩放）；
-// 随后的平流/压强投影把注入量塑造成带卷吸的射流
+// 调用方已乘 dt；随后的平流与投影把它塑造成带卷吸的射流
 
 ///|
 /// Inject momentum at (wx, wy) in direction (fx, fy) within a radius, with falloff.
@@ -533,7 +519,7 @@ pub fn sample_velocity(wx : Double, wy : Double) -> Unit {
   let w10 = fx * (1.0 - fy)
   let w01 = (1.0 - fx) * fy
   let w11 = fx * fy
-  // 环境风 = 位流基场 × 强度；ambient_y 为裸叠加（关卡均未用非零垂直风，未烘焙垂直基）
+  // ambient_y 直接叠加，没有烘焙垂直基场
   pm.out_vx = u[a].to_double() * w00 +
     u[b].to_double() * w10 +
     u[c].to_double() * w01 +
@@ -573,9 +559,7 @@ pub fn out_y() -> Double {
   pm.out_vy
 }
 
-// 感受到的总温度 = 场温 + 环境偏置（与浮力消费同一事实源）
-
-// 4 抽头双线性（gx/gy 已 clamp 的格坐标）：操作数顺序固定 = 逐位契约，fluid/tracers 共用
+// 操作数顺序固定：逐位契约，流体与示踪共用
 
 ///|
 fn bilinear4(
@@ -624,8 +608,6 @@ fn copy_fields() -> Unit {
   mem_copy(addr_of_f32(t0), addr_of_f32(t), bytes)
 }
 
-// 单趟半拉格朗日平流：sign=1 回溯 / -1 前推（gather 无法向量化，天然标量）
-
 ///|
 fn advect_pass(
   dst : FixedArray[Float],
@@ -668,7 +650,7 @@ fn advect_pass(
   }
 }
 
-// MacCormack 补偿单格：9 邻域 min/max 钳制防过冲，末乘阻尼（固体格由 enforce_boundary 清零，不写）
+// 9 邻域钳制防过冲
 
 ///|
 fn correct_cell(
@@ -758,8 +740,7 @@ fn apply_buoyancy(dt : Double) -> Unit {
   buoyancy2(pm.buoyancy * dt, pm.ambient_t)
 }
 
-// 边距吸收层：仅扫左/右/上三条边距带，系数随深入边距线性增强——开放大气的替身，
-// 风与热流出地图后被吸收，不撞外壁反射回场内
+// 开放大气的替身：风与热流出地图后被吸收，不撞外壁反射回来
 
 ///|
 fn apply_sponge() -> Unit {
@@ -833,19 +814,14 @@ fn project_div() -> Unit {
     } else {
       v[idx - nx].to_double()
     }
-    // f32 往返保留（与旧 div 数组 + 二次扫描逐位一致），直接产出 div_h2 省一趟扫描
+    // f32 往返不可省：逐位契约
     let d = Float::from_double((u_r - u_l + v_d - v_u) * inv2h)
     div_h2[idx] = h2 * d.to_double()
   }
 }
 
-// 红黑 Gauss-Seidel + warm-start 压强：同奇偶相内单元格互不依赖，
-// 相内遍历顺序不影响读取值（air_even/odd 表行主序与旧逐行扫描等价）。
-// bulk 主体格四邻全空气，免固体邻居检查直读；边界格走含固体替换的完整路径。
-// 注：曾试 SOR 加速（ω=1.85、迭代 12→8），但其 SIMD 读同格写入目标（p_old）触发
-// bun/JSC 误编译（Safari 同源风险），已回退 plain GS（见 pitfalls I8）
-
-// GS 单格路径：bulk 快表达式 / 边界格固体替换
+// 红黑 Gauss-Seidel，压强热启动。
+// 不用 SOR：其 SIMD 会读同一写入目标，触发 JavaScriptCore 误编译
 
 ///|
 fn gs_cell(idx : Int) -> Unit {
@@ -895,7 +871,6 @@ fn project_gs() -> Unit {
       let mut k = 0
       while k < n {
         let a = list[k]
-        // 相邻同奇偶双格（b=a+2 且双 bulk）打包 SIMD；否则逐格慢路径
         if k + 1 < n &&
           list[k + 1] == a + 2 &&
           bulk[a] != b'\x00' &&

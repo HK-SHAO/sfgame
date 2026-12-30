@@ -1,47 +1,43 @@
-import { expect, test } from 'vitest'
-import { PerformanceGovernor, DPR_TIERS } from '../app/core/governor.ts'
+import { expect, test } from 'vite-plus/test'
+import { Governor, TIERS } from '../app/core/governor.ts'
 
-const DPR = [2, 1.5, 1.0]
+const feed = (g: Governor, ms: number, n: number) => {
+  let drops = 0
+  for (let i = 0; i < n; i++) if (g.record(ms)) drops++
+  return drops
+}
 
-test('持续慢帧 151 帧才降 dpr 一档，到底后不再动作', () => {
-  const g = new PerformanceGovernor(DPR)
-  for (let i = 0; i < 150; i++) expect(g.record(20, 1)).toBe(false)
-  expect(g.record(20, 1)).toBe(true)
-  expect(g.dprTier).toBe(1)
-  let downgrades = 1
-  for (let i = 0; i < 400; i++) {
-    if (g.record(20, 1)) downgrades++
+test('持续低帧率逐档下降，到底后停住', () => {
+  const g = new Governor()
+  for (let i = 1; i < TIERS.length; i++) while (g.level < i) g.record(100 - i * 12)
+  expect(g.quality).toBe(TIERS[TIERS.length - 1])
+  expect(feed(g, 50, 1000)).toBe(0)
+})
+
+test('帧率被系统锁住（降档无改善）：退回原画质并停止治理', () => {
+  const g = new Governor()
+  expect(feed(g, 33.3, 3000)).toBe(3)
+  expect(g.level).toBe(0)
+})
+
+test('流畅与偶发卡顿都不降档', () => {
+  const g = new Governor()
+  expect(feed(g, 16.7, 1000)).toBe(0)
+  for (let i = 0; i < 1000; i++) expect(g.record(i % 4 === 0 ? 40 : 16.7)).toBe(false)
+  expect(g.level).toBe(0)
+})
+
+test('切后台的超长帧不计入；换关后有稳定期', () => {
+  const g = new Governor()
+  expect(feed(g, 5000, 500)).toBe(0)
+  feed(g, 40, 60)
+  g.ease()
+  expect(feed(g, 40, 100)).toBe(0)
+})
+
+test('档位单调：像素比与草量逐档不增', () => {
+  for (let i = 1; i < TIERS.length; i++) {
+    expect(TIERS[i].dpr).toBeLessThanOrEqual(TIERS[i - 1].dpr)
+    expect(TIERS[i].grass).toBeLessThanOrEqual(TIERS[i - 1].grass)
   }
-  expect(downgrades).toBe(DPR.length - 1)
-  expect(g.dprTier).toBe(DPR.length - 1)
-  expect(g.record(20, 1)).toBe(false)
-})
-
-test('预算随速率放大：倍速下同成本不触发', () => {
-  const g = new PerformanceGovernor(DPR)
-  for (let i = 0; i < 500; i++) expect(g.record(20, 4)).toBe(false)
-  expect(g.dprTier).toBe(0)
-})
-
-test('偶发卡顿不误触发：慢帧穿插快帧，EMA 不持续超预算', () => {
-  const g = new PerformanceGovernor(DPR)
-  for (let i = 0; i < 500; i++) {
-    expect(g.record(i % 50 === 0 ? 30 : 1, 1)).toBe(false)
-  }
-  expect(g.dprTier).toBe(0)
-})
-
-test('持续慢帧后 EMA 平滑回落期间仍计数（平滑不是瞬间缓解）', () => {
-  const g = new PerformanceGovernor(DPR)
-  for (let i = 0; i < 150; i++) g.record(20, 1)
-  // 快帧第 1 帧 EMA≈19 > 13：慢帧计数 151 触发降级，平滑过渡而非瞬时清零
-  expect(g.record(1, 1)).toBe(true)
-  expect(g.dprTier).toBe(1)
-})
-
-test('pixelRatio 按档钳制，设备 dpr 缺失时以 1 计', () => {
-  const g = new PerformanceGovernor(DPR_TIERS)
-  expect(g.pixelRatio(3)).toBe(2)
-  expect(g.pixelRatio(1)).toBe(1)
-  expect(g.pixelRatio(0)).toBe(1)
 })

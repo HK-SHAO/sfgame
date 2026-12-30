@@ -1,6 +1,3 @@
-// 白盒：流体内核不变量（宿主侧行为由 tests/fluid.test.ts 与 engine-golden 守护，此处只测内核自洽性）。
-// 内核状态为全局单例，每个测试先 reset 到干净网格
-
 ///|
 fn reset(nx : Int, ny : Int) -> Unit raise {
   @test.assert_eq(fluid_init(nx, ny, 1.5, 2.0, 9.0, 3.4, 0.996, 0.99, 12, 0), 0)
@@ -38,7 +35,7 @@ test "clear 清零状态场" {
 ///|
 test "add_heat 钳制在 ±t_max 内" {
   reset(24, 18)
-  // 世界坐标 (18.75, 14.25) = 格心 (12, 9)（gx = wx/cell - 0.5）
+  // 格心 (12, 9)：gx = wx / cell − 0.5
   add_heat(18.75, 14.25, 1000.0)
   @test.assert_eq(sample_temp(18.75, 14.25), 9.0)
   add_heat(18.75, 14.25, -3000.0)
@@ -71,8 +68,6 @@ test "热源产生上升风（y 向下，上升 = v < 0）" {
   sample_velocity(36.0, 32.0)
   guard out_y() < 0.0 else { fail("热源上方应为上升风（v < 0）") }
 }
-
-// 白盒：GS SIMD 双格快路径（gs_pair）与标量逐位一致——shuffle/车道打包任何漂移都响亮失败
 
 ///|
 fn scalar_gs_one(idx : Int) -> Unit {

@@ -1,0 +1,62 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "kou-men",
+  "name": "叩门",
+  "tagline": "门藏在气球背后",
+  "theme": "candy",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "46 - 8*ss((x-46)/8) - y"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 14,
+    "vx": 24
+  },
+  "goals": [
+    {
+      "x": 64,
+      "r": 9
+    }
+  ],
+  "ambient": {
+    "x": 1.1,
+    "y": 0
+  },
+  "balloonGate": true,
+  "balloons": [
+    {
+      "x": 28,
+      "y": 26,
+      "r": 3.2
+    },
+    {
+      "x": 46,
+      "y": 24,
+      "r": 3.2
+    }
+  ],
+  "feathers": [
+    {
+      "x": 42,
+      "y": 21.5
+    },
+    {
+      "x": 54,
+      "y": 29
+    }
+  ],
+  "par": 44,
+  "win": {
+    "title": "叩门",
+    "text": "咚、咚。门开了。"
+  }
+}

@@ -1,10 +1,12 @@
-import { LitElement, css, html } from 'lit'
+import { LitElement, css, html, nothing } from 'lit'
 import { customElement } from 'lit/decorators.js'
+import { iconNext } from './icons.ts'
+import { base } from './shared-styles.ts'
 import entries from './changelog.json'
 
 interface ChangelogItem {
   text: string
-  hash: string
+  hash?: string
 }
 
 interface ChangelogEntry {
@@ -24,109 +26,107 @@ export class SfChangelog extends LitElement {
 
   protected override render() {
     return html`
-      <details class="changelog">
-        <summary>更新历史 <span class="caret" aria-hidden="true">›</span></summary>
+      <details>
+        <summary>更新历史${iconNext}</summary>
         ${this.entries.map(
           (e) => html`
-            <div class="ver">
-              <b class="ver-tag">v${e.version}</b>
-              <span class="ver-date">${formatDate(e.date)}</span>
+            <section>
+              <h3>v${e.version}<small>${formatDate(e.date)}</small></h3>
               <ul>
-                ${e.items.map(
-                  (item) => html`<li>${item.text} <span class="hash">${item.hash}</span></li>`,
-                )}
+                ${e.items.map((item) => html`<li>${item.text}${item.hash ? html`<code>${item.hash}</code>` : nothing}</li>`)}
               </ul>
-            </div>
+            </section>
           `,
         )}
       </details>
     `
   }
 
-  static styles = css`
-    :host {
-      display: block;
-      box-sizing: border-box;
-    }
+  static styles = [
+    base,
+    css`
+      :host {
+        display: block;
+      }
 
-    .changelog {
-      margin: 0;
-    }
+      details {
+        margin-bottom: var(--s2);
+        padding: 0 var(--s4);
+        border-radius: 1.375rem;
+        background: var(--fill);
+        interpolate-size: allow-keywords;
+      }
 
-    .changelog summary {
-      list-style: none;
-      cursor: pointer;
-      margin: 0 0 var(--sp-2);
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--ink-soft);
-      text-align: center;
-      user-select: none;
-      -webkit-user-select: none;
-      transition: color 120ms ease-out;
-    }
+      details::details-content {
+        height: 0;
+        overflow: hidden;
+        transition:
+          height 460ms var(--glide),
+          content-visibility 460ms allow-discrete;
+      }
 
-    .changelog summary:hover {
-      color: var(--ink);
-    }
+      details[open]::details-content {
+        height: auto;
+      }
 
-    .changelog summary .caret {
-      display: inline-block;
-      font-weight: 700;
-      transition: transform 160ms ease-out;
-    }
+      summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 3.25rem;
+        font-weight: 600;
+        cursor: pointer;
+        list-style: none;
+      }
 
-    .changelog[open] summary .caret {
-      transform: rotate(90deg);
-    }
+      summary::-webkit-details-marker {
+        display: none;
+      }
 
-    .changelog summary::-webkit-details-marker {
-      display: none;
-    }
+      summary .icon {
+        width: 1.125rem;
+        height: 1.125rem;
+        transition: transform 420ms var(--glide);
+      }
 
-    .ver {
-      margin: 0 0 var(--sp-2-5);
-    }
+      details[open] summary .icon {
+        transform: rotate(90deg);
+      }
 
-    .ver:last-child {
-      margin-bottom: 0;
-    }
+      section {
+        padding-bottom: var(--s4);
+      }
 
-    .ver-tag {
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--ink);
-      margin-right: var(--sp-1);
-    }
+      h3 {
+        font-size: var(--t-md);
+      }
 
-    .ver-date {
-      font-size: 0.6875rem;
-      color: var(--ink-soft);
-      font-variant-numeric: tabular-nums;
-    }
+      small {
+        margin-left: var(--s2);
+        font-weight: 500;
+        color: var(--ink-2);
+      }
 
-    ul {
-      margin: 0.25rem 0 0;
-      padding: 0 0 0 1.25em;
-      font-size: 0.75rem;
-      line-height: 1.7;
-      color: var(--ink-soft);
-      text-align: left;
-      list-style: disc;
-    }
+      li {
+        padding-left: 1em;
+        text-indent: -1em;
+        font-size: var(--t-sm);
+        line-height: 1.7;
+        color: var(--ink-2);
+      }
 
-    li {
-      margin: 0;
-    }
+      li::before {
+        content: '· ';
+        font-weight: 700;
+      }
 
-    .hash {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.625rem;
-      color: var(--ink-soft);
-      opacity: 0.5;
-      margin-left: 0.25em;
-    }
-  `
+      code {
+        margin-left: var(--s1);
+        font: var(--t-xs) var(--font-mono);
+        opacity: 0.75;
+      }
+    `,
+  ]
 }
 
 declare global {

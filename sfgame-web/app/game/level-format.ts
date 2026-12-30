@@ -2,7 +2,6 @@ import { validateLevelJson } from './level-validate.ts'
 import { compileSdf } from './sdf.ts'
 import type { LevelDef, LevelJson } from './types.ts'
 
-// 校验通过才出 LevelJson；解析失败与校验失败分道报错（各自定位准确）
 function requireValid(raw: unknown): LevelJson {
   const errs = validateLevelJson(raw)
   if (errs.length > 0) throw new Error(`关卡校验失败：\n${errs.join('\n')}`)
@@ -19,10 +18,19 @@ export function parseLevelText(text: string): LevelJson {
   return requireValid(raw)
 }
 
-// validated = 调用方已走 parseLevelText/validateLevelJson（内置关卡加载路径），跳过重复校验；
-// 外部输入（内联关卡 JSON、测试对象字面量）不传——校验是安全边界
+// validated 仅供已校验过的内置关卡；外部输入必须走校验，这是安全边界
 export function levelFromJson(j: LevelJson, validated = false): LevelDef {
   if (!validated) requireValid(j)
   const f = compileSdf(j.terrain.sdf)
-  return { ...j, sdf: f, fixed: j.fixed ?? [], fans: j.fans ?? [], balloons: j.balloons ?? [], json: j }
+  return {
+    ...j,
+    sdf: f,
+    fixed: j.fixed ?? [],
+    fans: j.fans ?? [],
+    balloons: j.balloons ?? [],
+    rings: j.rings ?? [],
+    feathers: j.feathers ?? [],
+    theme: j.theme ?? 'dawn',
+    json: j,
+  }
 }

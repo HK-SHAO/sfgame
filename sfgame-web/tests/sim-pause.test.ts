@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { LEVELS_BY_ID } from '../app/game/levels.ts'
 import { LevelSimulation } from '../app/game/simulation.ts'
 

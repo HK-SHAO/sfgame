@@ -1,0 +1,71 @@
+// 在 worker 内直接编成 GPU 纹理布局，主线程只上传
+import { fadeRetention, TRAIL_FADE_T } from './trail.ts'
+import { TRAIL_LEN } from './particles.ts'
+import { FIELD_TEMP_MAX, FIELD_VEL_SCALE, TRACER_COUNT, TRACER_TEX_W } from './worker-protocol.ts'
+
+const FADE_IN = 0.5
+const FADE_OUT = 0.7
+const TAIL_POINTS = 6
+const FULL_SPEED = 4
+
+const u8 = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v)
+
+export interface FieldViews {
+  u: Float32Array
+  v: Float32Array
+  t: Float32Array
+  fxU: Float32Array
+  fxV: Float32Array
+}
+
+export function packField(out: Uint8Array, f: FieldViews, mask: Uint8Array, amb: { x: number; y: number; t: number }) {
+  const n = mask.length
+  for (let i = 0, o = 0; i < n; i++, o += 4) {
+    const t = f.t[i] + amb.t
+    const s = Math.sqrt(Math.min(1, Math.abs(t) / FIELD_TEMP_MAX)) * 127
+    out[o] = u8(128 + (f.u[i] + amb.x * f.fxU[i]) * FIELD_VEL_SCALE)
+    out[o + 1] = u8(128 + (f.v[i] + amb.x * f.fxV[i] + amb.y) * FIELD_VEL_SCALE)
+    out[o + 2] = 128 + (t < 0 ? -s : s)
+    out[o + 3] = mask[i] ? 0 : 255
+  }
+}
+
+export interface TracerViews {
+  time: number
+  x: Float32Array
+  y: Float32Array
+  life: Float32Array
+  maxLife: Float32Array
+  trailX: Float32Array
+  trailY: Float32Array
+  trailT: Float32Array
+  trailN: Uint8Array
+}
+
+export function packTracers(out: Float32Array, v: TracerViews) {
+  const row = TRACER_TEX_W * 4
+  for (let i = 0; i < TRACER_COUNT; i++) {
+    const o = i * row
+    const env = Math.max(0, Math.min(1, (v.maxLife[i] - v.life[i]) / FADE_IN, v.life[i] / FADE_OUT))
+    const n = env > 0.02 ? Math.min(v.trailN[i], TRAIL_LEN) : 0
+    out[o] = n > 0 ? n + 1 : 0
+    out[o + 1] = env
+    if (n === 0) continue
+    const base = i * TRAIL_LEN
+    // 尾段平均速度决定亮度：静风几乎不可见，强风才成线
+    const span = Math.max(0.05, v.time - v.trailT[base])
+    const dx = v.x[i] - v.trailX[base]
+    const dy = v.y[i] - v.trailY[base]
+    const gust = 0.35 + 0.65 * Math.min(1, Math.sqrt(dx * dx + dy * dy) / span / FULL_SPEED)
+    for (let k = 0; k < n; k++) {
+      const p = o + (k + 1) * 4
+      out[p] = v.trailX[base + k]
+      out[p + 1] = v.trailY[base + k]
+      out[p + 2] = env * gust * fadeRetention(v.time, v.trailT[base + k], TRAIL_FADE_T) * Math.min(1, k / TAIL_POINTS)
+    }
+    const h = o + (n + 1) * 4
+    out[h] = v.x[i]
+    out[h + 1] = v.y[i]
+    out[h + 2] = env * gust
+  }
+}

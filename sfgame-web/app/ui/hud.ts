@@ -1,458 +1,485 @@
 import { LitElement, css, html, nothing } from 'lit'
-import { customElement, property, state } from 'lit/decorators.js'
-import { name } from '../../package.json'
-import type { HudState } from '../game/types.ts'
+import { customElement, property, query, state } from 'lit/decorators.js'
+import type { HudState, LevelDef } from '../game/types.ts'
 import type { SourceKind } from '../sim/types.ts'
-import { LONG_PRESS_MS } from '../sim/types.ts'
 import { fb } from '../core/feedback.ts'
-import { boxReset, buttonReset, glassChip, reduceMotion } from './shared-styles.ts'
-import { iconFlame, iconHome, iconPause, iconPlay, iconReset, iconSnow, iconSoundOff, iconSoundOn } from './icons.ts'
+import { levelNo } from '../game/levels.ts'
+import { base } from './shared-styles.ts'
+import { glass } from './glass.ts'
+import {
+  iconFast,
+  iconFeather,
+  iconFlame,
+  iconHelp,
+  iconHome,
+  iconMore,
+  iconPause,
+  iconPlay,
+  iconReset,
+  iconShare,
+  iconSnow,
+  iconSoundOff,
+  iconSoundOn,
+  iconStar,
+  iconTrash,
+} from './icons.ts'
+import './help-sheet'
 
-const HELP_KEY = `${name}.helped`
+const KINDS = [
+  { kind: 'hot', name: '热源', icon: iconFlame },
+  { kind: 'cold', name: '冷源', icon: iconSnow },
+] as const
 
-function helpSeen(): boolean {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(HELP_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function markHelpSeen() {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(HELP_KEY, '1')
-  } catch {}
-}
+const count = (n: number) => (n === Infinity ? '∞' : String(n))
 
 @customElement('sf-hud')
 export class SfHud extends LitElement {
-  @property({ attribute: false }) hud: HudState = {
-    phase: 'playing',
-    hotLeft: 0,
-    coldLeft: 0,
-    time: 0,
-    extra: 0,
-    sources: 0,
-    paused: false,
-  }
+  @property({ attribute: false }) hud!: HudState
+  @property({ attribute: false }) level!: LevelDef
+  @property({ attribute: false }) kind: SourceKind = 'hot'
+  @property({ type: Number }) time = 0
   @property({ type: Boolean }) muted = false
   @property({ type: Number }) rate = 1
-  @state() private helpOpen = false
-  private restartTimer = 0
-  private restartPointerId = -1
+  @state() private menu = false
+  @state() private help = false
+  @query('.dock') private dock?: HTMLElement
 
-  private speedLabel(): string {
-    return this.rate < 1 ? '0.5×' : `${this.rate}×`
+  private send(type: string) {
+    this.menu = false
+    this.dispatchEvent(new Event(type))
   }
 
-  private onBack = () => this.dispatchEvent(new Event('back'))
-  private onPause = () => this.dispatchEvent(new Event('pause'))
-  private onSpeed = () => this.dispatchEvent(new Event('speed'))
-  private onRestart = () => {
-    if (this.restartPointerId >= 0) { this.restartPointerId = -1; return }
-    this.dispatchEvent(new Event('restart'))
+  private pick(kind: SourceKind) {
+    if (kind === this.kind) return
+    fb.uiClick()
+    this.dispatchEvent(new CustomEvent<SourceKind>('kind', { detail: kind }))
   }
-  private onRestartDown = (e: PointerEvent) => {
-    this.restartPointerId = e.pointerId
-    this.restartTimer = window.setTimeout(() => {
-      this.restartTimer = 0
-      fb.grab()
-      this.dispatchEvent(new Event('fullreset'))
-    }, LONG_PRESS_MS)
+
+  private toggleMenu = () => {
+    fb.uiClick()
+    this.menu = !this.menu
   }
-  private onRestartUp = () => {
-    if (this.restartTimer) {
-      clearTimeout(this.restartTimer)
-      this.restartTimer = 0
-      this.restartPointerId = -1
-    }
-  }
-  private onRestartCancel = () => {
-    if (this.restartTimer) {
-      clearTimeout(this.restartTimer)
-      this.restartTimer = 0
-      this.restartPointerId = -1
-    }
-  }
-  private onSound = () => this.dispatchEvent(new Event('sound'))
+
   private openHelp = () => {
     fb.uiClick()
-    this.helpOpen = true
-  }
-  private closeHelp = () => {
-    fb.uiClick()
-    this.helpOpen = false
-  }
-
-  override connectedCallback() {
-    super.connectedCallback()
-    window.addEventListener('keydown', this.onWindowKey, true)
-  }
-
-  override disconnectedCallback() {
-    window.removeEventListener('keydown', this.onWindowKey, true)
-    if (this.restartTimer) {
-      clearTimeout(this.restartTimer)
-      this.restartTimer = 0
-    }
-    this.restartPointerId = -1
-    super.disconnectedCallback()
-  }
-
-  protected override firstUpdated() {
-    if (helpSeen()) return
-    markHelpSeen()
-    this.helpOpen = true
-  }
-
-  private onWindowKey = (e: KeyboardEvent) => {
-    if (!this.helpOpen || e.key !== 'Escape') return
-    e.stopImmediatePropagation()
-    this.closeHelp()
+    this.menu = false
+    this.help = true
   }
 
   deny(kind: SourceKind) {
-    void this.updateComplete.then(() => {
-      const el = this.renderRoot.querySelector<HTMLElement>(`.chip.${kind}`)
-      if (!el) return
-      el.animate(
-        [
-          { transform: 'translateX(0)' },
-          { transform: 'translateX(-3px)' },
-          { transform: 'translateX(3px)' },
-          { transform: 'translateX(-2px)' },
-          { transform: 'translateX(0)' },
+    const el = this.dock?.querySelector<HTMLElement>(`.${kind}`)
+    el?.animate(
+      {
+        transform: [
+          'none',
+          'translateX(-0.375rem)',
+          'translateX(0.375rem)',
+          'translateX(-0.25rem)',
+          'translateX(0.125rem)',
+          'none',
         ],
-        { duration: 300, easing: 'ease-out' },
-      )
-    })
+      },
+      { duration: 420, easing: 'ease-out' },
+    )
   }
 
   protected override render() {
+    const { hud, level } = this
+    const no = levelNo(level.id)
     return html`
-      <header class="hud">
-        <div class="hud-left">
-          <button class="icon-btn" @click=${this.onBack} aria-label="回到主页" title="回到主页">
-            ${iconHome}<span class="lbl">主页</span>
-          </button>
+      <header>
+        <div ${glass('float')} class="bar where">
+          <button @click=${() => this.send('back')}>${iconHome}<span>主页</span></button>
+          <p>${no > 0 ? html`<small>第 ${no} 关</small>` : nothing}<b>${level.name}</b></p>
         </div>
-        <div class="hud-right">
-          <button
-            class="chip hot ${this.hud.hotLeft === 0 ? 'empty' : ''}"
-            @click=${this.openHelp}
-            aria-haspopup="dialog"
-            title="热源是什么？"
-            aria-label="剩余热源 ${this.hud.hotLeft === Infinity ? '无限' : this.hud.hotLeft}，查看说明"
-          >
-            ${iconFlame}<b>${this.hud.hotLeft === Infinity ? '∞' : this.hud.hotLeft}</b>
+        ${this.renderScore()}
+        <div ${glass('float')} class="bar tools">
+          <button @click=${() => this.send('speed')} aria-label="速度 ${this.rate} 倍">
+            <b class="rate">${iconFast}${this.rate}×</b><span>速度</span>
           </button>
-          <button
-            class="chip cold ${this.hud.coldLeft === 0 ? 'empty' : ''}"
-            @click=${this.openHelp}
-            aria-haspopup="dialog"
-            title="冷源是什么？"
-            aria-label="剩余冷源 ${this.hud.coldLeft === Infinity ? '无限' : this.hud.coldLeft}，查看说明"
-          >
-            ${iconSnow}<b>${this.hud.coldLeft === Infinity ? '∞' : this.hud.coldLeft}</b>
+          <button class="pause" @click=${() => this.send('pause')} aria-pressed=${hud.paused}>
+            ${hud.paused ? iconPlay : iconPause}<span>${hud.paused ? '继续' : '暂停'}</span>
           </button>
-          <button class="icon-btn speed" @click=${this.onSpeed} aria-label="游戏速率 ${this.speedLabel()}">
-            <span class="lbl">速率</span><b>${this.speedLabel()}</b>
-          </button>
-          <button
-            class="icon-btn pause"
-            @click=${this.onPause}
-            aria-label=${this.hud.paused ? '恢复' : '暂停'}
-            aria-pressed=${this.hud.paused}
-            title=${this.hud.paused ? '恢复' : '暂停'}
-          >
-            ${this.hud.paused ? iconPlay : iconPause}<span class="lbl">${this.hud.paused ? '恢复' : '暂停'}</span>
-          </button>
-          <button class="icon-btn" @click=${this.onRestart} @pointerdown=${this.onRestartDown} @pointerup=${this.onRestartUp} @pointercancel=${this.onRestartCancel} @pointerleave=${this.onRestartCancel} @contextmenu=${(e: Event) => e.preventDefault()} aria-label="重置关卡（长按清除已放置的源）" title="长按清除已放置的源">
-            ${iconReset}<span class="lbl">重置</span>
-          </button>
-          <button
-            class="icon-btn"
-            @click=${this.onSound}
-            aria-label=${this.muted ? '开启声音' : '关闭声音'}
-            aria-pressed=${!this.muted}
-          >
-            ${this.muted ? iconSoundOff : iconSoundOn}<span class="lbl">声音</span>
+          <button @click=${() => this.send('restart')} aria-label="重新飞">${iconReset}<span>重飞</span></button>
+          <button @click=${this.toggleMenu} aria-expanded=${this.menu} aria-haspopup="menu" aria-label="更多">
+            ${iconMore}<span>更多</span>
           </button>
         </div>
       </header>
-      ${this.helpOpen
-        ? html`
-            <div class="help-scrim" @click=${this.closeHelp}>
-              <div
-                class="help-card"
-                role="dialog"
-                aria-modal="true"
-                aria-label="冷源与热源"
-                @click=${(e: Event) => e.stopPropagation()}
-              >
-                <div class="help-row hot">
-                  ${iconFlame}
-                  <p><b>热源</b>加热空气，热空气上升，造出上升气流</p>
-                </div>
-                <div class="help-row cold">
-                  ${iconSnow}
-                  <p><b>冷源</b>冷却空气，冷空气下沉，压出下沉气流</p>
-                </div>
-                <p class="help-ops"><b>轻点</b>放热源 · <b>长按</b>放冷源 · <b>再点</b>一下即可移除</p>
-                <button class="help-ok" @click=${this.closeHelp}>知道了</button>
-              </div>
-            </div>
-          `
-        : nothing}
+      ${this.menu ? this.renderMenu() : nothing} ${this.renderDock()}
+      ${
+        this.help
+          ? html`<sf-help-sheet .cold=${level.budget.cold > 0} @close=${() => (this.help = false)}></sf-help-sheet>`
+          : nothing
+      }
+    `
+  }
+
+  private renderScore() {
+    const { par, feathers } = this.level
+    const late = par !== undefined && this.time > par
+    const all = this.hud.feathers >= feathers.length
+    return html`
+      <div ${glass('float')} class="bar score">
+        <p class="time ${late ? 'late' : ''}" title="总用时 = 飞行时间 + 罚时">
+          ${iconStar}<b>${this.time.toFixed(1)}</b>${par ? html`<small>/ ${par} 秒</small>` : html`<small>秒</small>`}
+        </p>
+        ${
+          feathers.length > 0
+            ? html`<p class="feathers ${all ? 'all' : ''}" aria-label="光羽 ${this.hud.feathers} / ${feathers.length}">
+                ${iconFeather}<b>${this.hud.feathers}</b><small>/ ${feathers.length}</small>
+              </p>`
+            : nothing
+        }
+      </div>
+    `
+  }
+
+  private renderMenu() {
+    return html`
+      <div class="away" @click=${this.toggleMenu}></div>
+      <div ${glass('panel')} class="menu" role="menu">
+        <button role="menuitem" @click=${this.openHelp}>${iconHelp}怎么玩</button>
+        <button role="menuitem" @click=${() => this.dispatchEvent(new Event('sound'))}>
+          ${this.muted ? iconSoundOff : iconSoundOn}声音：${this.muted ? '关' : '开'}
+        </button>
+        <button role="menuitem" @click=${() => this.send('code')}>${iconShare}关卡码</button>
+        <button role="menuitem" @click=${() => this.send('fullreset')} ?disabled=${this.hud.sources === 0}>
+          ${iconTrash}清空热源冷源
+        </button>
+      </div>
+    `
+  }
+
+  private renderDock() {
+    const { budget } = this.level
+    const kinds = KINDS.filter((k) => budget[k.kind] > 0)
+    if (kinds.length === 0) return nothing
+    const left = { hot: this.hud.hotLeft, cold: this.hud.coldLeft }
+    const at = Math.max(
+      0,
+      kinds.findIndex((k) => k.kind === this.kind),
+    )
+    return html`
+      <div
+        ${glass('float')}
+        class="dock is-${kinds[at].kind}"
+        role="radiogroup"
+        aria-label="选择要放的东西"
+        style=${`--at: ${at}; --n: ${kinds.length}`}
+      >
+        <i ${glass('thumb')} class="thumb"></i>
+        ${kinds.map(
+          (k, i) => html`
+            <button
+              class="${k.kind} ${left[k.kind] === 0 ? 'empty' : ''}"
+              role="radio"
+              aria-checked=${i === at}
+              aria-label="${k.name}，还剩 ${count(left[k.kind])} 个"
+              @click=${() => this.pick(k.kind)}
+            >
+              ${k.icon}<span>${k.name}</span><b>${count(left[k.kind])}</b>
+            </button>
+          `,
+        )}
+      </div>
     `
   }
 
   static styles = [
-    boxReset,
-    buttonReset,
-    glassChip,
-    reduceMotion,
+    base,
     css`
       :host {
-        display: block;
-        height: var(--hud-h);
-      }
-
-      svg {
-        display: block;
-      }
-
-      button {
-        border: none;
-        background: none;
-        padding: 0;
-        cursor: pointer;
-        color: inherit;
-        -webkit-user-select: none;
-        user-select: none;
-      }
-
-      button:active {
-        transform: scale(0.97);
-      }
-
-      .hud {
         position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--sp-2);
-        padding: calc(var(--hud-pad) + env(safe-area-inset-top, 0px))
-          calc(var(--hud-pad) + env(safe-area-inset-right, 0px)) var(--hud-pad)
-          calc(var(--hud-pad) + env(safe-area-inset-left, 0px));
+        inset: 0;
+        z-index: 3;
         pointer-events: none;
       }
 
-      .hud > * {
-        pointer-events: auto;
-        flex: none;
+      :host {
+        transition:
+          opacity 420ms var(--ease),
+          --glass 420ms var(--ease);
       }
 
-      .hud-left,
-      .hud-right {
+      :host([inert]) {
+        --glass: 0;
+        opacity: 0;
+      }
+
+      header,
+      .dock,
+      .menu {
+        opacity: var(--ui);
+      }
+
+      :host([inert]) * {
+        pointer-events: none !important;
+      }
+
+      .bar,
+      .dock,
+      .menu,
+      .away {
+        pointer-events: auto;
+      }
+
+      header {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: start;
+        gap: var(--s2);
+        padding: calc(var(--s3) + var(--safe-t)) calc(var(--s3) + var(--safe-r)) 0 calc(var(--s3) + var(--safe-l));
+      }
+
+      .bar {
         display: flex;
         align-items: center;
-        gap: var(--sp-2);
+        min-height: 3.5rem;
+        padding: 0 var(--s1);
+        border-radius: 1.75rem;
       }
 
-      .lbl {
-        display: none;
+      .where {
+        justify-self: start;
+      }
+
+      .tools {
+        justify-self: end;
+      }
+
+      .bar button {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 0.125rem;
+        min-width: 3.375rem;
+        min-height: 3.5rem;
+        border-radius: 1.5rem;
+        transition: opacity 260ms var(--ease);
+      }
+
+      .bar button:active {
+        opacity: 0.55;
+      }
+
+      .bar button span {
+        font-size: 0.75rem;
+        line-height: 1.2;
+        font-weight: 600;
+      }
+
+      .rate {
+        display: flex;
+        align-items: center;
+        gap: 0.125rem;
+        height: 1.375rem;
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .rate .icon {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      .where p {
+        display: flex;
+        flex-direction: column;
+        padding: 0 1rem 0 0.375rem;
+        line-height: 1.2;
         white-space: nowrap;
       }
 
-      @container (min-width: 42rem) {
-        .lbl {
-          display: inline;
+      .where p b {
+        font: 700 1.25rem / 1.15 var(--font-title);
+      }
+
+      .where small {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+
+      .score {
+        gap: var(--s4);
+        padding: 0 1.125rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .score p {
+        display: flex;
+        align-items: center;
+        gap: 0.3125rem;
+        white-space: nowrap;
+      }
+
+      .score b {
+        font-size: 1.375rem;
+      }
+
+      .time b {
+        min-width: 2.75rem;
+        text-align: right;
+      }
+
+      .score small {
+        font-size: var(--t-sm);
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+
+      .score .icon {
+        transition: color 420ms var(--ease);
+      }
+
+      .time .icon,
+      .feathers.all .icon {
+        color: var(--star);
+        stroke: color-mix(in srgb, var(--star) 60%, #6b3b00);
+      }
+
+      .time.late .icon {
+        color: var(--star-off);
+        stroke: none;
+      }
+
+      .away {
+        position: absolute;
+        inset: 0;
+      }
+
+      .menu {
+        position: absolute;
+        top: calc(4.75rem + var(--safe-t));
+        right: calc(var(--s3) + var(--safe-r));
+        display: grid;
+        min-width: 13.5rem;
+        padding: var(--s2);
+        border-radius: 1.75rem;
+        transform-origin: calc(100% - 2rem) -1.5rem;
+        animation: unfold 460ms var(--glide);
+      }
+
+      .menu button {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        min-height: 3rem;
+        padding: 0 var(--s3);
+        border-radius: 1.25rem;
+        font-size: var(--t-md);
+        font-weight: 600;
+        text-align: left;
+      }
+
+      .menu button:disabled {
+        opacity: 0.45;
+      }
+
+      @media (hover: hover) {
+        .menu button:hover:enabled,
+        .bar button:hover {
+          background: var(--fill);
         }
       }
 
-      .icon-btn {
-        min-width: var(--ctl-h);
-        height: var(--ctl-h);
-        display: inline-flex;
+      @keyframes unfold {
+        from {
+          --glass: 0;
+          opacity: 0;
+          transform: scale(0.4);
+        }
+      }
+
+      .dock {
+        --accent: var(--hot);
+        position: absolute;
+        left: 50%;
+        bottom: calc(var(--s4) + var(--safe-b));
+        display: grid;
+        grid-template-columns: repeat(var(--n), minmax(9.5rem, 1fr));
+        padding: 0.3125rem;
+        border-radius: var(--r-pill);
+        transform: translateX(-50%);
+        transition: --accent 420ms var(--ease);
+      }
+
+      .dock.is-cold {
+        --accent: var(--cold);
+      }
+
+      .thumb {
+        position: absolute;
+        inset: 0.3125rem;
+        width: calc((100% - 0.625rem) / var(--n));
+        border-radius: var(--r-pill);
+        transform: translateX(calc(var(--at) * 100%));
+        transition: transform 560ms var(--glide);
+      }
+
+      .dock button {
+        position: relative;
+        display: flex;
         align-items: center;
         justify-content: center;
-        gap: var(--sp-1-5);
-        padding: 0 var(--sp-3);
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-        color: var(--ink);
-        transition: transform 100ms ease-out, background 120ms ease-out, box-shadow 120ms ease-out;
-      }
-
-      .icon-btn:hover,
-      .chip:hover {
-        background: rgba(255, 255, 255, 0.85);
-        box-shadow: var(--shadow-card);
-      }
-
-      .icon-btn svg {
-        width: var(--icon-lg);
-        height: var(--icon-lg);
-      }
-
-      .icon-btn.speed b {
-        font-variant-numeric: tabular-nums;
-      }
-
-      .chip {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--sp-1);
-        height: var(--ctl-h);
-        padding: 0 var(--sp-3);
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-        font-size: 0.875rem;
-        color: var(--ink);
-        transition: background 120ms ease-out, box-shadow 120ms ease-out;
-      }
-
-      .chip svg {
-        width: var(--icon-sm);
-        height: var(--icon-sm);
-      }
-
-      .chip.hot svg {
-        color: var(--hot);
-      }
-
-      .chip.cold svg {
-        color: var(--cold);
-      }
-
-      .chip b {
+        gap: 0.4375rem;
+        min-height: 3.375rem;
+        font-size: 1.1875rem;
         font-weight: 700;
+        transition: color 420ms var(--ease);
+      }
+
+      .dock button[aria-checked='true'] {
+        color: #fff;
+      }
+
+      .dock b {
+        min-width: 1.625rem;
+        padding: 0 0.375rem;
+        border-radius: var(--r-pill);
+        background: #fff;
+        color: #0d2033;
+        font-size: 1.0625rem;
+        line-height: 1.5;
+        text-align: center;
         font-variant-numeric: tabular-nums;
       }
 
-      .chip.empty {
-        opacity: 0.42;
+      .dock .empty b {
+        opacity: 0.7;
       }
 
-      .help-scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 30;
-        display: flex;
-        padding: calc(var(--page-pad-y) + env(safe-area-inset-top, 0px))
-          calc(var(--page-pad-x) + env(safe-area-inset-right, 0px))
-          calc(var(--page-pad-y) + env(safe-area-inset-bottom, 0px))
-          calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
-        background: var(--scrim);
-        animation: help-fade 200ms ease-out;
-      }
+      @media (max-height: 460px) {
+        .bar button {
+          min-width: 3rem;
+          min-height: 3rem;
+        }
 
-      .help-card {
-        width: 100%;
-        max-width: var(--maxw-dialog);
-        margin: auto;
-        padding: var(--sp-5) var(--sp-5) var(--sp-4);
-        background: var(--card);
-        backdrop-filter: var(--blur-glass);
-        -webkit-backdrop-filter: var(--blur-glass);
-        border: 1px solid rgba(255, 255, 255, 0.7);
-        border-radius: var(--r-xl);
-        corner-shape: squircle;
-        box-shadow: var(--shadow-overlay);
-        animation: help-pop 280ms cubic-bezier(0.3, 1.35, 0.5, 1);
-      }
+        .bar {
+          min-height: 3rem;
+          border-radius: 1.5rem;
+        }
 
-      .help-row {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--sp-3);
-      }
+        .bar button span {
+          display: none;
+        }
 
-      .help-row + .help-row {
-        margin-top: var(--sp-3);
-      }
-
-      .help-row svg {
-        flex: none;
-        width: var(--icon-lg);
-        height: var(--icon-lg);
-        margin-top: 0.125rem;
-      }
-
-      .help-row.hot svg {
-        color: var(--hot);
-      }
-
-      .help-row.cold svg {
-        color: var(--cold);
-      }
-
-      .help-row p {
-        margin: 0;
-        font-size: 0.875rem;
-        line-height: 1.6;
-      }
-
-      .help-ops {
-        margin: var(--sp-2) 0 0;
-        font-size: 0.75rem;
-        line-height: 1.6;
-        color: var(--ink-soft);
-        text-align: center;
-      }
-
-      .help-ok {
-        width: 100%;
-        margin-top: var(--sp-3);
-        padding: var(--sp-2-5) var(--sp-4);
-        font-size: 0.875rem;
-        font-weight: 600;
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-        background: var(--ink-wash);
-        transition: transform 100ms ease-out, background 120ms ease-out;
-      }
-
-      .help-ok:hover {
-        background: rgba(61, 52, 39, 0.12);
-      }
-
-      @keyframes help-fade {
-        from {
-          opacity: 0;
+        .menu {
+          top: calc(4.25rem + var(--safe-t));
         }
       }
 
-      @keyframes help-pop {
-        from {
-          opacity: 0;
-          transform: scale(0.9);
-        }
-      }
-
-      @container (max-width: 26rem) {
-        .hud,
-        .hud-left,
-        .hud-right {
-          gap: var(--sp-1);
+      @media (max-width: 620px) {
+        header {
+          grid-template-columns: auto 1fr;
         }
 
-        .icon-btn {
-          min-width: 2.25rem;
-          padding: 0 var(--sp-2);
-        }
-
-        .icon-btn svg {
-          width: var(--icon-md);
-          height: var(--icon-md);
-        }
-
-        .chip {
-          padding: 0 var(--sp-2);
+        .score {
+          order: 1;
+          grid-column: 1 / -1;
+          justify-self: center;
+          min-height: 2.75rem;
         }
       }
     `,

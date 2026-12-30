@@ -1,94 +1,101 @@
-// 全局背景乐「风息」：流式 Audio 元素（整曲不解码进内存）；fb.unlock 手势内启动（幂等可重试）；
-// 静音/隐藏/关卡暂停时暂停省资源；资源失败标记 failed 不再重试；倍率跟随关卡（变调无音高补偿，0.05 音量下掩蔽）
+// 流式播放，整曲不解码进内存；起停与变速一律渐变
 import bgmUrl from '../../assets/bgm-main.ogg?url'
-import logoUrl from '../../assets/logo-title.webp?url'
+import { Glide } from './motion.ts'
 
 const BGM_VOLUME = 0.05
-// HTMLMediaElement.playbackRate 支持范围；关卡倍率最高 16 恰好在界内
+// HTMLMediaElement.playbackRate 的支持范围
 const RATE_MIN = 0.0625
 const RATE_MAX = 16
+const TICK_MS = 30
+const FADE = 9
 
-// 媒体会话封面（系统媒体栏/Apple 媒体中心可见）：logo-title.webp 为栅格图，webp 原生被
-// Apple/系统媒体中心支持，直接作 artwork。无 mediaSession 的环境跳过，构造失败静默不设（不破坏播放）
-function setMediaSessionMetadata() {
+function describe() {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: '烧风 · 用温度创造风',
       artist: 'Shaofeng',
-      artwork: [{ src: logoUrl }],
+      artwork: [{ src: './icon.png', sizes: '512x512', type: 'image/png' }],
     })
-  } catch {
-    // 元数据构造失败不影响播放，静默跳过
-  }
+  } catch {}
 }
 
 class Bgm {
   private el: HTMLAudioElement | null = null
   private failed = false
   private paused = false
+  private level = new Glide()
+  private pace = new Glide(1)
   private rate = 1
+  private timer = 0
   muted = false
 
-  // 幂等可重入（fb 手势驱动）：元素未建且未失败才创建；play 被拒由下次手势重试（muted 挡在 attempt 前）
+  // 幂等：在用户手势里反复调用，直到浏览器放行
   start() {
     if (!this.el && !this.failed) {
-      let el: HTMLAudioElement
       try {
-        el = new Audio(bgmUrl)
+        this.el = new Audio(bgmUrl)
       } catch {
         this.failed = true
         return
       }
-      // 媒体会话封面（系统媒体栏可见），设置失败静默降级不影响播放
-      setMediaSessionMetadata()
+      describe()
+      const el = this.el
       el.loop = true
       el.preload = 'none'
-      el.volume = this.muted ? 0 : BGM_VOLUME
-      el.playbackRate = this.rate
-      // 资源失败（404/损坏）：元素不可再用，failed 挡后续重建
+      el.volume = 0
       el.addEventListener('error', () => {
         this.failed = true
         this.el = null
       })
-      this.el = el
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) this.el?.pause()
-        else this.attempt()
+        this.drive()
       })
     }
-    this.attempt()
+    this.drive()
   }
 
-  // play() 拒绝静默：NotAllowedError（非手势上下文）待下次手势/切回前台自然重试
-  private attempt() {
-    if (!this.el || this.failed || this.muted || this.paused) return
-    void this.el.play().catch(() => {})
-  }
-
-  // paused 挡在 attempt 前：暂停期间切回前台/解除静音都不会误恢复
   setPaused(p: boolean) {
-    if (this.paused === p) return
     this.paused = p
-    if (!this.el) return
-    if (p) this.el.pause()
-    else this.attempt()
+    this.drive()
   }
 
   setMuted(m: boolean) {
     this.muted = m
-    if (!this.el) return
-    if (m) this.el.pause()
-    else {
-      // 创建期按静音态定过一次音量：解除静音必须写回，否则以 0 音量播放到刷新
-      this.el.volume = BGM_VOLUME
-      this.attempt()
-    }
+    this.drive()
   }
 
   setRate(rate: number) {
     this.rate = Math.min(RATE_MAX, Math.max(RATE_MIN, rate))
-    if (this.el) this.el.playbackRate = this.rate
+    this.drive()
+  }
+
+  private get audible() {
+    return !this.muted && !this.paused && !document.hidden
+  }
+
+  private drive() {
+    if (!this.el) return
+    // 被拒（尚无手势）时静默，下次手势会重试
+    if (this.audible) void this.el.play().catch(() => {})
+    if (this.timer === 0) this.timer = window.setInterval(this.tick, TICK_MS)
+  }
+
+  private tick = () => {
+    const el = this.el
+    const to = this.audible ? 1 : 0
+    const v = this.level.step(to, TICK_MS / 1000, FADE)
+    const r = this.pace.step(this.rate, TICK_MS / 1000, FADE)
+    if (el) {
+      // iOS 的 volume 只读：赋值无效但不报错，此时退化为直接起停
+      el.volume = Math.min(1, Math.max(0, v)) * BGM_VOLUME
+      el.playbackRate = Math.min(RATE_MAX, Math.max(RATE_MIN, r))
+      if (to === 0 && v < 0.01) el.pause()
+    }
+    if (el && !(this.level.settled(to) && this.pace.settled(this.rate))) return
+    clearInterval(this.timer)
+    this.timer = 0
   }
 }
 

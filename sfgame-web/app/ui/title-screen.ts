@@ -1,499 +1,539 @@
 import { LitElement, css, html, nothing } from 'lit'
-import { keyed } from 'lit/directives/keyed.js'
-import { customElement, property, state } from 'lit/decorators.js'
+import { customElement, property, query, state } from 'lit/decorators.js'
 import { fb } from '../core/feedback.ts'
-import { LEVEL_ERRORS, LEVEL_GROUPS, LEVELS, LEVELS_BY_ID, isUnlocked, levelNo } from '../game/levels.ts'
+import { CHAPTERS, LEVEL_ERRORS, LEVELS, isUnlocked, levelNo, type Chapter } from '../game/levels.ts'
+import { countStars } from '../game/stars.ts'
 import { progress } from '../game/progress.ts'
-import { formatTime } from '../game/timer.ts'
-import { isToyHost, toyNavigateVideo } from '../toy/sdk.ts'
+import { isToyHost } from '../toy/sdk.ts'
 import { commitUnlock, unlocks } from '../toy/unlock.ts'
 import { pushUnlocks } from '../toy/sync.ts'
 import type { LevelDef } from '../game/types.ts'
-import { artBg, boxReset, buttonReset, pillLink, reduceMotion } from './shared-styles.ts'
-import { iconChevron, iconGear, iconInfo, iconLock, iconPlay, iconSparkle, iconTrophy } from './icons.ts'
+import { base } from './shared-styles.ts'
+import { iconGear, iconInfo, iconPencil, iconPlane, iconPlay, iconStar, iconTrophy, themeIcons } from './icons.ts'
+import { glass } from './glass.ts'
+import { logo } from './logo.ts'
+import { PROMO_VIDEO_URL, onPromoClick } from './promo.ts'
 import './engage-sheet'
-import logoUrl from '../../assets/logo-title.webp?url'
+import './level-route'
 
-const PROMO_VIDEO_BVID = 'BV1RMgW6nE72'
-const PROMO_VIDEO_URL = `https://www.bilibili.com/video/${PROMO_VIDEO_BVID}/`
-
-function bestGrade(total: number): { cls: 'good' | 'fair' | 'poor'; emoji: string } {
-  if (total > 60) return { cls: 'poor', emoji: '🐌' }
-  if (total > 30) return { cls: 'fair', emoji: '🙂' }
-  return { cls: 'good', emoji: '🏆' }
-}
+const SWIPE_PX = 48
+const HOLD_MS = 600
 
 @customElement('sf-title-screen')
 export class SfTitleScreen extends LitElement {
   @property({ type: Boolean }) dev = false
-  @property({ type: String }) activeGroup = ''
+  @property({ attribute: false }) chapter: Chapter = CHAPTERS[0]
   @state() private engageLevel: LevelDef | null = null
-
-  private startLevel(id: string) {
-    this.dispatchEvent(new CustomEvent<string>('start', { detail: id }))
-  }
-
-  private aboutTimer: number | null = null
+  @query('.deck') private deck!: HTMLElement
   private offProgress: (() => void) | null = null
+  private ro = new ResizeObserver(() => this.emit('inset', this.clientHeight - this.deck.offsetTop))
+  private swipeX: number | null = null
+  private holdTimer = 0
+
+  private emit<T>(type: string, detail?: T) {
+    this.dispatchEvent(new CustomEvent(type, { detail }))
+  }
 
   override connectedCallback() {
     super.connectedCallback()
     this.offProgress = progress.subscribe(() => this.requestUpdate())
-  }
-
-  private onRank = () => this.dispatchEvent(new CustomEvent('rank'))
-
-  private onVideoClick = (e: MouseEvent) => {
-    if (!isToyHost()) return
-    e.preventDefault()
-    void toyNavigateVideo(PROMO_VIDEO_BVID).then((ok) => {
-      if (!ok) window.open(PROMO_VIDEO_URL, '_blank', 'noopener')
-    })
-  }
-
-  private onAboutDown = () => {
-    this.aboutTimer = window.setTimeout(() => {
-      this.aboutTimer = null
-      this.dispatchEvent(new Event('dev-page'))
-    }, 500)
-  }
-
-  private onAboutUp = () => {
-    if (this.aboutTimer === null) return
-    clearTimeout(this.aboutTimer)
-    this.aboutTimer = null
-    this.dispatchEvent(new CustomEvent('about'))
-  }
-
-  private onAboutCancel = () => {
-    if (this.aboutTimer !== null) clearTimeout(this.aboutTimer)
-    this.aboutTimer = null
+    window.addEventListener('keydown', this.onKey)
   }
 
   override disconnectedCallback() {
-    if (this.aboutTimer !== null) clearTimeout(this.aboutTimer)
-    this.aboutTimer = null
     this.offProgress?.()
-    this.offProgress = null
+    this.ro.disconnect()
+    clearTimeout(this.holdTimer)
+    window.removeEventListener('keydown', this.onKey)
     super.disconnectedCallback()
   }
 
-  private onAboutClick = (e: MouseEvent) => {
-    if (e.detail === 0) this.dispatchEvent(new CustomEvent('about'))
+  protected override firstUpdated() {
+    this.ro.observe(this.deck)
+    this.ro.observe(this)
   }
 
-  private onDevPage = () => this.dispatchEvent(new Event('dev-page'))
+  private isOpen = (id: string) => this.dev || unlocks.has(id) || isUnlocked(id, (k) => progress.completed(k))
 
-  private onCreate = () => this.dispatchEvent(new Event('create'))
-
-  protected override render() {
-    return html`
-      <main class="title">
-        <section class="title-card">
-          <h1 class="brand">
-            <img src=${logoUrl} alt="烧风 · 太阳精灵 · 用温度创造风" />
-          </h1>
-
-          ${this.renderGroups()}
-          ${this.renderLevels()}
-          ${this.renderErrors()}
-
-          <p class="footnote">
-            灵感来自菲尔兹奖得主邓煜的成果，从牛顿硬球物理可以推导出玻尔兹曼和 NS 方程——本游戏内物理基于此。
-          </p>
-
-          ${this.renderLinks()}
-        </section>
-      </main>
-      ${this.engageLevel
-        ? html`<sf-engage-sheet
-            .levelId=${this.engageLevel.id}
-            .levelName=${this.engageLevel.name}
-            .usedPoints=${unlocks.size}
-            @close=${() => (this.engageLevel = null)}
-            @unlock=${this.onUnlock}
-          ></sf-engage-sheet>`
-        : nothing}
-    `
+  private get nextUp(): LevelDef | undefined {
+    const todo = (l: LevelDef) => !progress.completed(l.id) && this.isOpen(l.id)
+    return this.chapter.levels.find(todo) ?? LEVELS.find(todo)
   }
+
+  private turn(dir: number) {
+    const c = CHAPTERS[CHAPTERS.indexOf(this.chapter) + dir]
+    if (c) this.emit('chapter', c)
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (this.engageLevel || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'ArrowLeft') this.turn(-1)
+    else if (e.key === 'ArrowRight') this.turn(1)
+  }
+
+  private onSwipeStart = (e: PointerEvent) => {
+    this.swipeX = e.clientX
+  }
+
+  private onSwipeEnd = (e: PointerEvent) => {
+    if (this.swipeX === null) return
+    const dx = e.clientX - this.swipeX
+    this.swipeX = null
+    if (Math.abs(dx) < SWIPE_PX) return
+    this.deck.addEventListener('click', (c) => c.stopPropagation(), { capture: true, once: true })
+    setTimeout(() => this.deck.dispatchEvent(new Event('click')))
+    this.turn(dx > 0 ? -1 : 1)
+  }
+
+  private onAboutDown = () => {
+    this.holdTimer = window.setTimeout(() => {
+      this.holdTimer = 0
+      this.emit('dev-page')
+    }, HOLD_MS)
+  }
+
+  private onAboutRelease = () => clearTimeout(this.holdTimer)
 
   private onUnlock = (e: CustomEvent<{ id: string; points: number }>) => {
     const { id, points } = e.detail
-    if (commitUnlock(id, points)) {
-      fb.uiEnter()
-      pushUnlocks()
-      this.engageLevel = null
-    }
+    if (!commitUnlock(id, points)) return
+    fb.uiEnter()
+    pushUnlocks()
+    this.engageLevel = null
   }
 
-  private renderGroups() {
+  protected override render() {
+    const stars = LEVELS.reduce((n, l) => n + countStars(progress.best(l.id)?.stars ?? 0), 0)
+    const next = this.nextUp
     return html`
-      <nav class="groups" aria-label="关卡组">
-        ${LEVEL_GROUPS.map((g) =>
-          html`
-            <button
-              class="group-tab ${g.name === this.activeGroup ? 'active' : ''}"
-              aria-pressed=${g.name === this.activeGroup}
-              @click=${() => this.dispatchEvent(new CustomEvent<string>('group', { detail: g.name }))}
-            >
-              <span class="gname">${g.name}</span>
-            </button>
-          `,
-        )}
-      </nav>
-    `
-  }
-
-  private renderLevels() {
-    const group = LEVEL_GROUPS.find((g) => g.name === this.activeGroup)
-    const levels = (group?.ids ?? [])
-      .map((id) => LEVELS_BY_ID.get(id))
-      .filter((l): l is LevelDef => l !== undefined)
-    return html`
-      <nav class="levels" aria-label="关卡列表">
-        ${levels.map((l, i) => {
-          const locked = !this.dev && !isUnlocked(l.id, (id) => progress.completed(id)) && !unlocks.has(l.id)
-          const best = progress.best(l.id)
-          const grade = best ? bestGrade(best.total) : null
-          const no = String(levelNo(l.id)).padStart(2, '0')
-          return keyed(l.id, html`
-            <button
-              class="level play ${locked ? 'locked' : ''}"
-              style=${`--i: ${i}`}
-              aria-label=${locked ? `第 ${no} 关（未解锁）` : `进入第 ${no} 关`}
-              @click=${() => (locked ? (this.engageLevel = l) : this.startLevel(l.id))}
-            >
-              <span class="no">第 ${no} 关</span>
-              <span class="meta">
-                <span class="name">${l.name}</span>
-                <span class="concept">${l.tagline}</span>
-              </span>
-              <span class="side">
-                ${best && grade
-                  ? html`<span class="best ${grade.cls}" title="最佳耗时">${formatTime(best.total)} ${grade.emoji}</span>`
-                  : nothing}
-                <span class="go" aria-hidden="true">${locked ? iconLock : iconChevron}</span>
-              </span>
-            </button>
-          `)
-        })}
-        ${LEVELS.length === 0 ? html`<p class="no-levels">暂无可用关卡</p>` : nothing}
-      </nav>
-    `
-  }
-
-  private renderErrors() {
-    return LEVEL_ERRORS.length > 0
-      ? html`<div class="level-errors" role="alert">
-          <b>关卡加载失败 ${LEVEL_ERRORS.length} 个</b>
-          ${LEVEL_ERRORS.map((m) => html`<p>${m}</p>`)}
-        </div>`
-      : nothing
-  }
-
-  private renderLinks() {
-    return html`
-      <div class="links">
-        <a
-          class="link-btn"
-          href=${PROMO_VIDEO_URL}
-          target="_blank"
-          rel="noopener"
-          aria-label="观看视频"
-          @click=${this.onVideoClick}
+      <main>
+        <header>
+          <h1>${logo}<span>用温度创造风</span></h1>
+          ${this.renderLinks(stars)}
+        </header>
+        <section
+          ${glass('panel')}
+          class="deck"
+          @pointerdown=${this.onSwipeStart}
+          @pointerup=${this.onSwipeEnd}
+          @pointercancel=${() => (this.swipeX = null)}
         >
-          ${iconPlay}<span>视频</span>
-        </a>
-        <button class="link-btn" @click=${this.onCreate} aria-label="关卡创作">
-          ${iconSparkle}<span>创作</span>
-        </button>
-        ${isToyHost()
-          ? html`<button class="link-btn" @click=${this.onRank} aria-label="排行榜">
-              ${iconTrophy}<span>排行</span>
-            </button>`
-          : nothing}
-        ${!this.dev
-          ? html`<button
-              class="link-btn"
-              @pointerdown=${this.onAboutDown}
-              @pointerup=${this.onAboutUp}
-              @pointercancel=${this.onAboutCancel}
-              @pointerleave=${this.onAboutCancel}
-              @click=${this.onAboutClick}
-              aria-label="关于"
+          ${this.renderChapters()}
+          <div class="lead">
+            <div class="where">
+              <h2 class="title-font">${this.chapter.name}</h2>
+              <p>${this.chapter.motto}</p>
+            </div>
+            ${
+              next
+                ? html`<button ${glass('accent')} class="cta" @click=${() => this.emit('start', next.id)}>
+                    ${iconPlane}<span
+                      >${stars === 0 ? '开始玩' : '继续'}<small>第 ${levelNo(next.id)} 关 · ${next.name}</small></span
+                    >
+                  </button>`
+                : nothing
+            }
+          </div>
+          <sf-level-route
+            .chapter=${this.chapter}
+            .next=${next}
+            .isOpen=${this.isOpen}
+            @pick=${(e: CustomEvent<LevelDef>) => this.emit('start', e.detail.id)}
+            @locked=${(e: CustomEvent<LevelDef>) => (this.engageLevel = e.detail)}
+          ></sf-level-route>
+        </section>
+        ${
+          LEVEL_ERRORS.length > 0
+            ? html`<div class="errors" role="alert">
+                <b>关卡加载失败 ${LEVEL_ERRORS.length} 个</b>
+                ${LEVEL_ERRORS.map((m) => html`<p>${m}</p>`)}
+              </div>`
+            : nothing
+        }
+      </main>
+      ${
+        this.engageLevel
+          ? html`<sf-engage-sheet
+              .levelId=${this.engageLevel.id}
+              .levelName=${this.engageLevel.name}
+              .usedPoints=${unlocks.size}
+              @close=${() => (this.engageLevel = null)}
+              @unlock=${this.onUnlock}
+            ></sf-engage-sheet>`
+          : nothing
+      }
+    `
+  }
+
+  private renderChapters() {
+    const active = CHAPTERS.indexOf(this.chapter)
+    return html`
+      <nav class="chapters" aria-label="篇章" style=${`--at: ${active}; --n: ${CHAPTERS.length}`}>
+        <i ${glass('thumb')} class="thumb"></i>
+        ${CHAPTERS.map((c, i) => {
+          const done = c.levels.filter((l) => progress.completed(l.id)).length
+          return html`
+            <button
+              aria-pressed=${i === active}
+              aria-label="${c.name}，已通关 ${done} / ${c.levels.length}"
+              @click=${() => i !== active && this.emit('chapter', c)}
             >
-              ${iconInfo}<span>关于</span>
-            </button>`
-          : nothing}
-        ${this.dev
-          ? html`<button class="link-btn" @click=${this.onDevPage} aria-label="开发者页面">
-              ${iconGear}<span>开发</span>
-            </button>`
-          : nothing}
-      </div>
+              ${themeIcons[c.theme]}<span>${c.name}</span><small>${done}/${c.levels.length}</small>
+            </button>
+          `
+        })}
+      </nav>
+    `
+  }
+
+  private renderLinks(stars: number) {
+    return html`
+      <nav ${glass('float')} class="links" aria-label="更多">
+        <span class="total" aria-label="已得 ${stars} 颗星，共 ${LEVELS.length * 3} 颗">
+          ${iconStar}<b>${stars}</b>/${LEVELS.length * 3}
+        </span>
+        <a href=${PROMO_VIDEO_URL} target="_blank" rel="noopener" @click=${onPromoClick}
+          >${iconPlay}<span>视频</span></a
+        >
+        <button @click=${() => this.emit('create')}>${iconPencil}<span>创作</span></button>
+        ${isToyHost() ? html`<button @click=${() => this.emit('rank')}>${iconTrophy}<span>排行</span></button>` : nothing}
+        ${
+          this.dev
+            ? html`<button @click=${() => this.emit('dev-page')}>${iconGear}<span>开发</span></button>`
+            : html`<button
+                @pointerdown=${this.onAboutDown}
+                @pointerup=${this.onAboutRelease}
+                @pointercancel=${this.onAboutRelease}
+                @pointerleave=${this.onAboutRelease}
+                @contextmenu=${(e: Event) => e.preventDefault()}
+                @click=${() => this.emit('about')}
+              >
+                ${iconInfo}<span>关于</span>
+              </button>`
+        }
+      </nav>
     `
   }
 
   static styles = [
-    boxReset,
-    buttonReset,
-    pillLink,
-    reduceMotion,
-    artBg,
+    base,
     css`
       :host {
         display: block;
-        height: 100%;
+        pointer-events: none;
       }
 
-      svg {
-        display: block;
-      }
-
-      .title {
+      main {
+        opacity: var(--ui);
         height: 100%;
         display: flex;
         flex-direction: column;
-        padding: calc(var(--page-pad-y) + env(safe-area-inset-top, 0px))
-          calc(var(--page-pad-x) + env(safe-area-inset-right, 0px))
-          calc(var(--page-pad-y) + env(safe-area-inset-bottom, 0px))
-          calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
-        overflow: auto;
-        scrollbar-width: thin;
-        scrollbar-color: var(--scroll-thumb) transparent;
+        justify-content: space-between;
+        gap: var(--s3);
+        padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b))
+          calc(var(--s4) + var(--safe-l));
       }
 
-      .title-card {
-        width: 100%;
-        max-width: var(--maxw-card);
-        margin: auto;
-        padding: var(--card-pad);
-        text-align: center;
-        background: var(--card-glass);
-        backdrop-filter: var(--blur-glass);
-        -webkit-backdrop-filter: var(--blur-glass);
-        border: 1px solid rgba(255, 255, 255, 0.6);
-        border-radius: var(--r-xl);
-        corner-shape: squircle;
-        box-shadow: 0 1.125rem 2.75rem rgba(61, 52, 39, 0.14);
+      main > header,
+      .deck,
+      .errors {
+        pointer-events: auto;
       }
 
-      .brand {
-        display: block;
-        width: 12rem;
-        max-width: 100%;
-        margin: 0 auto var(--sp-2-5);
-        font-size: 0;
-        line-height: 0;
-      }
-
-      .brand img {
-        display: block;
-        width: 100%;
-        height: auto;
-        aspect-ratio: 1 / 1;
-        object-fit: contain;
-      }
-
-      .levels {
+      main > header {
         display: flex;
-        flex-direction: column;
-        gap: var(--sp-2);
-        text-align: left;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--s4);
       }
 
-      .groups {
-        display: flex;
-        justify-content: center;
-        gap: var(--sp-2);
-        margin: 0 0 var(--sp-3);
+      h1 {
+        display: grid;
+        justify-items: center;
       }
 
-      .group-tab {
-        flex: none;
-        display: inline-flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 1px;
-        padding: var(--sp-1-5) var(--sp-4);
+      .logo {
+        display: block;
+        height: 7.5rem;
+        fill: #fff;
+      }
+
+      .logo .rim {
+        stroke: #0d2033;
+        fill: #0d2033;
+        stroke-width: 9;
+        stroke-linejoin: round;
+      }
+
+      .logo .face .fire {
+        fill: var(--hot-bright);
+      }
+
+      h1 span {
+        padding: 0.1875rem 0.875rem;
         border-radius: var(--r-pill);
-        background: rgba(255, 255, 255, 0.4);
-        border: 1px solid rgba(255, 255, 255, 0.7);
-        color: var(--ink-soft);
-        transition: background 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out;
-      }
-
-      .group-tab .gname {
-        font-size: 0.9375rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-      }
-
-      .group-tab.active {
-        background: var(--card);
-        color: var(--ink);
-        box-shadow: 0 0.25rem 0.875rem rgba(61, 52, 39, 0.09);
-      }
-
-      .no-levels {
-        margin: var(--sp-3) 0 0;
-        color: var(--ink-soft);
-        text-align: center;
-      }
-
-      .level-errors {
-        margin-top: var(--sp-4);
-        padding: var(--sp-2-5) var(--sp-3);
-        text-align: left;
-        font-size: 0.75rem;
-        line-height: 1.45;
-        color: #7a2415;
-        background: rgba(255, 90, 60, 0.1);
-        border: 1px solid rgba(255, 90, 60, 0.28);
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-        overflow: hidden;
-      }
-
-      .level-errors p {
-        margin: var(--sp-1) 0 0;
-        word-break: break-all;
-      }
-
-      .level {
-        display: flex;
-        align-items: center;
-        gap: var(--sp-4);
-        width: 100%;
-        padding: var(--sp-2) var(--sp-4);
-        text-align: left;
-        border-radius: var(--r-lg);
-        corner-shape: squircle;
-        transition: transform 120ms ease-out, box-shadow 120ms ease-out;
-        animation: level-in 300ms ease-out backwards;
-        animation-delay: calc(var(--i) * 50ms);
-      }
-
-      @keyframes level-in {
-        from {
-          opacity: 0;
-          transform: translateY(0.5rem);
-        }
-      }
-
-      .level.play {
-        background: rgba(255, 255, 255, 0.5);
-        border: 1px solid rgba(255, 255, 255, 0.8);
-        box-shadow: 0 0.25rem 0.875rem rgba(61, 52, 39, 0.07);
-      }
-
-      .level.play:hover {
-        box-shadow: 0 0.5rem 1.375rem rgba(61, 52, 39, 0.12);
-      }
-
-      .level .no {
-        flex: none;
-        font-size: 0.75rem;
-        color: var(--ink-soft);
-        width: 3.25rem;
-        white-space: nowrap;
-      }
-
-      .level.locked {
-        background: rgba(255, 255, 255, 0.42);
-        border-color: rgba(255, 255, 255, 0.5);
-        box-shadow: none;
-        opacity: 0.7;
-        cursor: pointer;
-      }
-
-      .level.locked:hover {
-        box-shadow: 0 0.25rem 0.875rem rgba(61, 52, 39, 0.1);
-      }
-
-      .level.locked .go {
-        color: var(--ink-soft);
-      }
-
-      .level .meta {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        min-width: 0;
-      }
-
-      .level .name {
-        font-size: 1rem;
+        background: #0d2033;
+        color: #fff;
+        font-size: var(--t-sm);
         font-weight: 600;
-        letter-spacing: 0.01em;
-      }
-
-      .level .concept {
-        font-size: 0.75rem;
-        color: var(--ink-soft);
-      }
-
-      .level .side {
-        flex: none;
-        display: flex;
-        align-items: center;
-        gap: var(--sp-2);
-      }
-
-      .level .go {
-        color: var(--hot);
-        display: flex;
-        align-items: center;
-      }
-
-      .level .best {
-        padding: var(--chip-pad);
-        font-size: 0.75rem;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        border-radius: var(--r-pill);
-      }
-
-      .level .best.good {
-        color: var(--goal);
-        background: rgba(47, 191, 113, 0.12);
-      }
-
-      .level .best.fair {
-        color: #c08a17;
-        background: rgba(224, 163, 61, 0.14);
-      }
-
-      .level .best.poor {
-        color: var(--hot);
-        background: rgba(255, 90, 60, 0.12);
-      }
-
-      .level .go svg {
-        display: block;
-        width: var(--icon-md);
-        height: var(--icon-md);
-      }
-
-      .footnote {
-        margin: var(--sp-4) auto 0;
-        max-width: 28.75rem;
-        font-size: 0.75rem;
-        line-height: 1.7;
-        color: var(--ink-soft);
+        letter-spacing: 0.1em;
       }
 
       .links {
         display: flex;
-        justify-content: center;
-        gap: var(--sp-2);
-        margin-top: var(--sp-3);
+        padding: 0 var(--s2);
+        border-radius: var(--r-pill);
       }
 
-      .link-btn svg {
-        width: var(--icon-sm);
-        height: var(--icon-sm);
+      .links > * {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-height: 3.25rem;
+        padding: 0 0.875rem;
+        border-radius: var(--r-pill);
+        color: var(--ink);
+        font-size: var(--t-md);
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: opacity 260ms var(--ease);
+      }
+
+      .links > :is(a, button):active {
+        opacity: 0.6;
+      }
+
+      .links .icon {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+
+      .total {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .total .icon {
+        color: var(--star);
+      }
+
+      .total b {
+        font-size: var(--t-md);
+        margin-right: -0.25rem;
+      }
+
+      .deck {
+        width: min(64rem, 100%);
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 17rem 1fr;
+        column-gap: var(--s5);
+        padding: var(--s3) var(--s3) 0;
+        border-radius: 2.125rem;
+        touch-action: pan-y;
+      }
+
+      .chapters {
+        grid-column: 1 / -1;
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(var(--n), 1fr);
+        padding: 0.25rem;
+        border-radius: 1.3125rem;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .thumb {
+        position: absolute;
+        inset: 0.25rem;
+        width: calc((100% - 0.5rem) / var(--n));
+        border-radius: 1.0625rem;
+        transform: translateX(calc(var(--at) * 100%));
+        transition: transform 620ms var(--glide);
+      }
+
+      .chapters button {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.375rem;
+        min-height: 2.875rem;
+        border-radius: 1.0625rem;
+        color: var(--ink);
+        font-size: var(--t-md);
+        font-weight: 600;
+        transition: color 420ms var(--ease);
+      }
+
+      .chapters button[aria-pressed='true'] {
+        color: #fff;
+      }
+
+      .chapters small {
+        font-size: var(--t-xs);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .lead {
+        display: grid;
+        align-content: center;
+        gap: var(--s4);
+        padding: var(--s4) 0 var(--s5) var(--s3);
+      }
+
+      .where h2 {
+        font-size: 2.5rem;
+        line-height: 1.15;
+      }
+
+      .where p {
+        color: var(--ink-2);
+        font-size: var(--t-md);
+      }
+
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--s3);
+        min-height: 4.25rem;
+        padding: 0 1.5rem;
+        border-radius: var(--r-pill);
+        color: #fff;
+        font-size: 1.375rem;
+        font-weight: 700;
+        line-height: 1.3;
+        text-align: left;
+      }
+
+      .cta .icon {
+        width: 1.875rem;
+        height: 1.875rem;
+      }
+
+      .cta small {
+        display: block;
+        font-size: var(--t-sm);
+        font-weight: 500;
+      }
+
+      sf-level-route {
+        align-self: center;
+        padding-top: var(--s5);
+      }
+
+      .errors {
+        position: absolute;
+        inset: 30% 10% auto;
+        max-height: 40%;
+        overflow: auto;
+        padding: var(--s4);
+        background: #fff;
+        color: #0d2033;
+        border: 0.125rem solid var(--hot);
+        border-radius: var(--r-md);
+        font-size: var(--t-sm);
+        user-select: text;
+      }
+
+      @media (max-height: 460px) {
+        main {
+          padding-block: calc(var(--s2) + var(--safe-t)) calc(var(--s2) + var(--safe-b));
+        }
+
+        .logo {
+          height: 4.75rem;
+        }
+
+        h1 span,
+        .where p {
+          display: none;
+        }
+
+        .deck {
+          grid-template-columns: 13rem 1fr;
+        }
+
+        .chapters button {
+          min-height: 2.5rem;
+        }
+
+        .lead {
+          gap: var(--s2);
+          padding: var(--s2) 0 var(--s3) var(--s2);
+        }
+
+        .where h2 {
+          font-size: 1.75rem;
+        }
+
+        .cta {
+          min-height: 3.25rem;
+        }
+
+        sf-level-route {
+          padding-top: var(--s4);
+        }
+      }
+
+      @media (max-width: 760px) and (orientation: portrait) {
+        main > header {
+          flex-direction: column-reverse;
+          align-items: center;
+          gap: var(--s4);
+        }
+
+        .links {
+          padding: 0 var(--s1);
+        }
+
+        .links > * {
+          padding: 0 0.6875rem;
+        }
+
+        .deck {
+          grid-template-columns: 1fr;
+          row-gap: var(--s4);
+          padding: var(--s3);
+        }
+
+        .chapters button {
+          flex-direction: column;
+          gap: 0.125rem;
+          min-height: 3.875rem;
+          padding: 0.375rem 0;
+          font-size: var(--t-sm);
+        }
+
+        .chapters small {
+          display: none;
+        }
+
+        .lead {
+          display: contents;
+        }
+
+        .where {
+          display: flex;
+          align-items: baseline;
+          gap: var(--s3);
+          padding-left: var(--s2);
+        }
+
+        .where h2 {
+          font-size: 1.875rem;
+        }
+
+        sf-level-route {
+          order: 1;
+          padding-top: var(--s3);
+        }
+
+        .cta {
+          order: 2;
+        }
       }
     `,
   ]

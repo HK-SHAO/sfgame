@@ -8,20 +8,18 @@ on:
 
 jobs:
   web:
-    name: Web check (bun)
+    name: Web verify (vite-plus + pnpm)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: voidzero-dev/setup-vp@v1
         with:
-          bun-version: latest
+          cache: true
       - uses: ./.github/actions/install-moon
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Full check (typecheck → build:wasm → test:moon + vitest)
-        run: bun run check
+      - name: Verify (fmt, lint, types, build, tests)
+        run: pnpm verify
 
   moon:
     name: MoonBit fmt & info

@@ -1,148 +1,116 @@
-import { html, nothing, svg } from 'lit'
-import type { TemplateResult } from 'lit'
+import { html, svg, type TemplateResult } from 'lit'
 
-function outlineIcon(sw: number, inner: TemplateResult, join = true): TemplateResult {
-  return html`<svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="${sw}"
-    stroke-linecap="round"
-    stroke-linejoin=${join ? 'round' : nothing}
-    aria-hidden="true"
-  >
-    ${inner}
-  </svg>`
-}
-
-function fillIcon(inner: TemplateResult): TemplateResult {
-  return html`<svg
+const icon = (inner: TemplateResult) =>
+  html`<svg
+    class="icon"
     viewBox="0 0 24 24"
     fill="currentColor"
+    stroke="currentColor"
+    stroke-width="2.4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
     aria-hidden="true"
   >
     ${inner}
   </svg>`
-}
 
-export const iconFlame = fillIcon(svg`
-  <g transform="translate(12 12) scale(1.17 1.03) translate(-12 -12)">
-    <path
-      d="M12 4.98c2.4 2.62 6 4.92 6 8.53a6 6 0 0 1-12 0c0-1.31.5-2.54 1.4-3.61.8.98 1.9 1.72 3 1.97-.8-2.38.1-4.92 1.6-6.89z"
-    />
-  </g>
-`)
+const line = (inner: TemplateResult) => icon(svg`<g fill="none">${inner}</g>`)
 
-export const iconSnow = outlineIcon(2, svg`
-  <g transform="translate(12 12) scale(1.15) translate(-12 -12)">
-    <line x1="12" y1="5.25" x2="12" y2="18.75" />
-    <line x1="6.15" y1="8.63" x2="17.85" y2="15.38" />
-    <line x1="17.85" y1="8.63" x2="6.15" y2="15.38" />
-    <path d="M12 5.25l-2 2m2-2l2 2M12 18.75l-2-2m2 2l2-2" stroke-width="1.6" />
-  </g>
-`, false)
+export const iconFlame = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M12.9 1.6c.5 3.3 6.6 6.300 6.600 12.700a7.500 7.500 0 0 1-15 .2c0-2.900 1.300-5.100 3.100-6.900.2 1.600.9 2.700 1.900 3.300.1-3.600 1.200-6.900 3.400-9.300ZM12.100 12.300c-1.500 1.700-2.700 2.900-2.700 4.700a2.700 2.700 0 0 0 5.400 0c0-1.800-1.300-3-2.700-4.700Z"/>`,
+)
+export const iconSnow = line(
+  svg`<path d="M12 2.500v19M3.800 7.250l16.400 9.500M20.200 7.250l-16.400 9.500"/><path stroke-width="2" d="m9.300 4.600 2.700 2.400 2.700-2.400M9.300 19.400l2.700-2.400 2.700 2.400M4.300 11l3.400-1.200-.7-3.600M19.700 13l-3.400 1.200.7 3.600M19.700 11l-3.400-1.200.7-3.600M4.300 13l3.400 1.200-.7 3.600"/>`,
+)
+export const iconStar = icon(
+  svg`<path stroke-width="1.800" d="m12 3.200 2.700 5.500 6.100.9-4.400 4.300 1 6.100-5.400-2.900L6.600 20l1-6.100L3.200 9.600l6.100-.9Z"/>`,
+)
+export const iconFeather = icon(
+  svg`<path stroke="none" d="M20.900 3.100C13.600 1.900 7.300 6 6 12.700c-.3 1.500-.4 2.700-.3 3.700l7.600-7.700a1 1 0 0 1 1.400 1.400l-7.500 7.700c4.400.6 8.300-.7 10.700-3.900h-3.900l5-2.300c1.700-2.700 2.200-5.500 1.900-8.500Z"/><path fill="none" d="m6.600 17.400-3.400 3.500"/>`,
+)
+export const iconBack = line(svg`<path stroke-width="2.800" d="m14.500 4.500-7.500 7.500 7.500 7.500"/>`)
+export const iconNext = line(svg`<path stroke-width="2.800" d="m9.500 4.500 7.500 7.500-7.500 7.500"/>`)
+export const iconHome = icon(
+  svg`<path stroke-width="1.800" fill-rule="evenodd" d="M12 3.300 3.300 10.800h2.200v8.700h4.300v-5.300h4.400v5.300h4.300v-8.700h2.200Z"/>`,
+)
+export const iconReset = line(
+  svg`<path stroke-width="2.700" d="M5 13.200a7.200 7.200 0 1 0 2.300-6.500L4.600 9.200"/><path stroke-width="2.700" d="M4.300 4.300v5.200h5.200"/>`,
+)
+export const iconSoundOn = icon(
+  svg`<path stroke-width="1.600" d="M3.500 9.400v5.200h3.300l4.700 4V5.400l-4.700 4Z"/><path fill="none" d="M15 9.200a4 4 0 0 1 0 5.600M17.900 6.500a7.800 7.800 0 0 1 0 11"/>`,
+)
+export const iconSoundOff = icon(
+  svg`<path stroke-width="1.600" d="M3.500 9.400v5.200h3.300l4.700 4V5.400l-4.700 4Z"/><path fill="none" d="m15.500 9.500 5 5M20.500 9.500l-5 5"/>`,
+)
+export const iconLock = icon(
+  svg`<rect x="4.700" y="10.700" width="14.600" height="9.800" rx="2.400" stroke-width="1.400"/><path fill="none" stroke-width="2.600" d="M7.900 10.500V7.700a4.100 4.100 0 0 1 8.200 0v2.800"/>`,
+)
+export const iconGear = line(
+  svg`<path d="M4 7.500h8.500M18.500 7.500H20M4 16.500h1.500M11.500 16.500H20"/><circle cx="15.500" cy="7.500" r="2.700"/><circle cx="8.500" cy="16.500" r="2.700"/>`,
+)
+export const iconDatabase = icon(
+  svg`<path stroke="none" d="M12 2.500c4.700 0 8 1.400 8 3.300S16.700 9 12 9 4 7.700 4 5.800s3.300-3.300 8-3.300ZM4 8.700C5.700 10.200 8.700 11 12 11s6.300-.8 8-2.300v3.500c0 1.900-3.300 3.300-8 3.300s-8-1.400-8-3.300Zm0 6.500c1.700 1.500 4.700 2.300 8 2.300s6.300-.8 8-2.300v3c0 1.900-3.300 3.300-8 3.300s-8-1.400-8-3.300Z"/>`,
+)
+export const iconInfo = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 4.200a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200Zm-1.300 5v6.300h2.600v-6.300Z"/>`,
+)
+export const iconHelp = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm.1 3.800c-2.400 0-4 1.400-4.100 3.500h2.500c.1-.8.600-1.300 1.500-1.300s1.400.5 1.400 1.200c0 .7-.3 1-1.200 1.600-1.200.8-1.600 1.500-1.500 2.800v.4h2.400v-.3c0-.8.3-1.100 1.300-1.800 1.100-.7 1.700-1.500 1.700-2.800 0-2-1.600-3.300-4-3.300Zm-.2 9.300a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3Z"/>`,
+)
+export const iconAlert = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M10.300 3.600a2 2 0 0 1 3.400 0l8 14a2 2 0 0 1-1.700 3H4a2 2 0 0 1-1.700-3Zm.5 4.900.3 6h1.800l.3-6Zm1.200 7.300a1.300 1.300 0 1 0 0 2.600 1.300 1.300 0 0 0 0-2.600Z"/>`,
+)
+export const iconPencil = icon(
+  svg`<path stroke-width="1.600" d="m4 16.400 9.500-9.500 3.600 3.600L7.600 20H4ZM15.200 5.200l1.300-1.300a1.200 1.200 0 0 1 1.700 0l1.900 1.900a1.200 1.200 0 0 1 0 1.700l-1.300 1.300Z"/>`,
+)
+export const iconTrophy = icon(
+  svg`<path stroke-width="1.600" d="M7.500 3.800h9v6a4.500 4.500 0 0 1-9 0ZM10.800 14.500h2.400v3h2.600v2.700H8.200v-2.700h2.600Z"/><path fill="none" stroke-width="2.100" d="M7.300 5.800H3.900c0 3 1.300 4.900 3.900 5.100M16.700 5.800h3.400c0 3-1.300 4.900-3.900 5.100"/>`,
+)
+export const iconShare = icon(
+  svg`<path fill="none" d="m8 10.900 7.500-4M8 13.100l7.500 4"/><circle cx="6" cy="12" r="2.600" stroke-width="1.200"/><circle cx="17.500" cy="5.700" r="2.600" stroke-width="1.200"/><circle cx="17.500" cy="18.300" r="2.600" stroke-width="1.200"/>`,
+)
+export const iconPause = icon(
+  svg`<rect x="5.500" y="4.500" width="4" height="15" rx="1.200" stroke-width="1"/><rect x="14.500" y="4.500" width="4" height="15" rx="1.200" stroke-width="1"/>`,
+)
+export const iconPlay = icon(svg`<path d="M7.500 5v14l11.500-7Z"/>`)
+export const iconFast = icon(svg`<path stroke-width="2" d="M3.800 6v12l7.700-6ZM12.700 6v12l7.700-6Z"/>`)
+export const iconMore = icon(
+  svg`<g stroke="none"><circle cx="5" cy="12" r="2.200"/><circle cx="12" cy="12" r="2.200"/><circle cx="19" cy="12" r="2.200"/></g>`,
+)
+export const iconClose = line(svg`<path stroke-width="2.800" d="m6 6 12 12M18 6 6 18"/>`)
+export const iconCheck = line(svg`<path stroke-width="3" d="m5 12.700 4.700 4.600L19.200 7.200"/>`)
+export const iconTrash = icon(
+  svg`<path stroke-width="1.600" d="M6.200 8.800h11.600l-.9 11.400H7.100Z"/><path fill="none" stroke-width="2.200" d="M4.200 5.900h15.600M9.300 5.500V3.600h5.400v1.900"/>`,
+)
+export const iconPlane = icon(svg`<path stroke-width="1.200" d="M21 3.200 2.800 11l6 2.700ZM21 3.200 10.300 15l1 6Z"/>`)
+export const iconUser = icon(
+  svg`<circle cx="12" cy="7.700" r="4" stroke-width="1"/><path stroke-width="1" d="M4.300 20.300c.3-4.200 3.500-6.700 7.700-6.700s7.400 2.500 7.700 6.700Z"/>`,
+)
+export const iconThumbUp = icon(
+  svg`<path stroke-width="1.400" d="M3.500 10.500h3.200v9.200H3.500ZM9.300 10.300l3.600-7.200c1.600 0 2.600 1.200 2.400 2.700l-.6 3.700h4.600c1.200 0 1.900 1 1.600 2.100l-1.600 6.500c-.2.900-.9 1.600-1.900 1.600H9.300Z"/>`,
+)
+export const iconCoin = icon(
+  svg`<path stroke="none" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20ZM7.500 6.800v2.300h3.300v1.300A4.300 4.300 0 0 0 7 14.700v1.200h2.300v-1.200c0-1 .6-1.700 1.500-2v5.400h2.400v-5.400c.9.3 1.500 1 1.500 2v1.200H17v-1.200a4.300 4.300 0 0 0-3.800-4.300V9.100h3.300V6.800Z"/>`,
+)
+export const iconFavorite = icon(svg`<path stroke-width="1.800" d="M6 3.500h12v16.800l-6-4.300-6 4.300Z"/>`)
 
-export const iconBack = outlineIcon(2.4, svg`
-  <polyline points="16.2 5 8 12 16.2 19" />
-`)
-
-export const iconHome = outlineIcon(2.2, svg`
-  <path d="M4.5 10.8 12 4.6l7.5 6.2" />
-  <path d="M6.4 9.6v9h11.2v-9" />
-  <path d="M10.2 18.6v-4.6h3.6v4.6" />
-`)
-
-export const iconReset = outlineIcon(2.2, svg`
-  <path d="M5.9 9.45a6.6 6.6 0 1 1-.5 3.3" />
-  <polyline points="5.8 5.35 5.8 9.45 9.9 9.45" />
-`)
-
-export const iconSoundOn = outlineIcon(2.2, svg`
-  <path d="M4.5 9.8v4.4h3L11.5 17.8V6.2L7.5 9.8H4.5z" fill="currentColor" stroke="none" />
-  <path d="M14.7 9.2a3.6 3.6 0 0 1 0 5.6" />
-  <path d="M16.9 6.9a6.3 6.3 0 0 1 0 10.2" />
-`)
-
-export const iconSoundOff = outlineIcon(2.2, svg`
-  <path d="M4.5 9.8v4.4h3L11.5 17.8V6.2L7.5 9.8H4.5z" fill="currentColor" stroke="none" />
-  <line x1="14.7" y1="9.7" x2="18.7" y2="14.3" />
-  <line x1="18.7" y1="9.7" x2="14.7" y2="14.3" />
-`)
-
-export const iconLock = outlineIcon(2, svg`
-  <rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5" />
-  <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
-`)
-
-export const iconGear = outlineIcon(2, svg`
-  <path d="M4 8h9M17 8h3M4 16h3M11 16h9" />
-  <circle cx="15" cy="8" r="2" />
-  <circle cx="9" cy="16" r="2" />
-`, false)
-
-export const iconDatabase = outlineIcon(2, svg`
-  <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" />
-  <path d="M4.5 5.5v13c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-13" />
-  <path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8" />
-`)
-
-export const iconInfo = outlineIcon(2, svg`
-  <circle cx="12" cy="12" r="8.5" />
-  <path d="M12 11v5" />
-  <path d="M12 8h.01" />
-`, false)
-
-export const iconAlert = outlineIcon(2, svg`
-  <path d="M12 4 3.5 20h17L12 4z" />
-  <path d="M12 10v4" />
-  <path d="M12 17h.01" />
-`)
-
-export const iconChevron = outlineIcon(2, svg`
-  <polyline points="9 5.5 15.5 12 9 18.5" />
-`)
-
-export const iconSparkle = outlineIcon(2, svg`
-  <path d="M12 4.5Q11.07 12.93 19.5 12Q11.07 11.07 12 19.5Q12.93 11.07 4.5 12Q12.93 12.93 12 4.5z" />
-`)
-
-export const iconTrophy = outlineIcon(2, svg`
-  <path d="M8 4.5h8v4.5a4 4 0 0 1-8 0V4.5z" />
-  <path d="M8 6H5.2a2.8 2.8 0 0 0 3 3.4" />
-  <path d="M16 6h2.8a2.8 2.8 0 0 1-3 3.4" />
-  <path d="M12 13v3.5" />
-  <path d="M8.8 19.5h6.4" />
-`, false)
-
-export const iconShare = outlineIcon(2, svg`
-  <path d="M12 13V4" />
-  <path d="M8.8 7.2 12 4l3.2 3.2" />
-  <path d="M7.5 10.5H6A1.5 1.5 0 0 0 4.5 12v6A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 18 10.5h-1.5" />
-`, false)
-
-export const iconPause = fillIcon(svg`
-  <rect x="5.5" y="4.5" width="4.5" height="15" rx="1.5" />
-  <rect x="14" y="4.5" width="4.5" height="15" rx="1.5" />
-`)
-
-export const iconPlay = fillIcon(svg`
-  <path d="M8 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 8 5.5Z" />
-`)
-
-export const iconUser = outlineIcon(2, svg`
-  <circle cx="12" cy="8" r="3.75" />
-  <path d="M5 19.5c0-3.6 3.1-6 7-6s7 2.4 7 6" />
-`)
-
-export const iconThumbUp = outlineIcon(2, svg`
-  <path d="M7.5 10.5V19H5.8a1.3 1.3 0 0 1-1.3-1.3v-5.9A1.3 1.3 0 0 1 5.8 10.5h1.7z" />
-  <path d="M10 19h6.4a1.8 1.8 0 0 0 1.8-1.5l1-5.2a1.8 1.8 0 0 0-1.8-2.1h-3.7V7.6a2.6 2.6 0 0 0-2.6-2.6 1.1 1.1 0 0 0-1.1 1.1v2.9z" />
-`)
-
-export const iconStar = outlineIcon(2, svg`
-  <path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4-3.9-3.8 5.4-.8L12 4z" />
-`)
-
-export const iconHeart = outlineIcon(2, svg`
-  <path d="M12 19.5S4.5 15.5 4.5 10.4A4.4 4.4 0 0 1 12 7.5a4.4 4.4 0 0 1 7.5 2.9c0 5.1-7.5 9.1-7.5 9.1z" />
-`)
+export const themeIcons = {
+  dawn: icon(
+    svg`<path fill="none" d="M12 3v2.200M4.900 6.200l1.600 1.600M19.100 6.200l-1.600 1.600M2.800 13.200h1.700M19.500 13.200h1.700"/><path stroke-width="1.400" d="M7 16a5 5 0 0 1 10 0Z"/><path fill="none" d="M3.500 20h17"/>`,
+  ),
+  ember: icon(
+    svg`<path fill="none" stroke-width="3.600" d="M12 4.500V20M6.300 9.500v2.200c0 1.800 1.200 2.800 3 2.800M17.700 7.800V10c0 1.800-1.200 2.800-3 2.800"/><path fill="none" d="M5.500 20.700h13"/>`,
+  ),
+  frost: icon(
+    svg`<path stroke-width="1.800" fill-rule="evenodd" d="M2.800 19.500 9.500 6l3.600 6.300 2.100-3.300 6 10.500ZM9.500 6l-2.400 5 2.300 1.300 2.600-1.800Z"/>`,
+  ),
+  night: icon(
+    svg`<path stroke-width="1.600" d="M19.800 14.700A8.300 8.300 0 0 1 9.300 4.200a8.300 8.300 0 1 0 10.500 10.500Z"/><path stroke-width="1.400" d="M17.300 4v4M15.300 6h4"/>`,
+  ),
+  candy: icon(
+    svg`<path stroke-width="1.400" d="M12 2.700c3.400 0 5.900 2.600 5.900 6s-2.900 6.900-5.900 6.900-5.900-3.500-5.900-6.900 2.500-6 5.900-6Z"/><path fill="none" stroke-width="2" d="M12 16.500c-1.700 1.600 1.700 3 0 5"/>`,
+  ),
+  cosmos: icon(
+    svg`<circle cx="12" cy="12" r="5.200" stroke-width="1.200"/><path fill="none" stroke-width="2" d="M7.200 14.200c-3.300 2.300-5 4.300-4.300 5.200 1 1.300 6.100-1.200 11.200-5.300s8.300-8.300 7.200-9.700c-.7-.9-3.100-.3-6.300 1.500"/>`,
+  ),
+} as const

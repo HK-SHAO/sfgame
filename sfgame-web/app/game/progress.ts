@@ -1,137 +1,126 @@
 import { name } from '../../package.json'
 import { BUILTIN_LEVEL_IDS } from './levels.ts'
-import { LEGACY_HASH_TO_ID } from './level-migration.ts'
+import { ALL_STARS } from './stars.ts'
+import { decodeGhost, encodeGhost, type GhostPath } from './ghost.ts'
 
-// localStorage 进度载荷带版本（.progress.v2）：解析容错，损坏/未知版本 → 空进度绝不抛错。
-// 键前缀跟随 package.json name（存储管理页据此识别，勿改）。
-// 进度键 = 内置关卡 id（任何关卡改动都不丢进度）/ 内联 DIY 内容 hash（levels.ts progressKey）。
-// 只记最佳过关耗时，新纪录覆盖旧值。
-export const PROGRESS_VERSION = 2
-export const STORAGE_KEY = `${name}.progress.v${PROGRESS_VERSION}`
-const LEGACY_KEY = `${name}.progress.v1`
+export const STORAGE_KEY = `${name}.progress.v3`
+const GHOST_PREFIX = `${name}.ghost.`
 
-// 内联条目上限（内置关卡之外）：超出修剪最旧，长期 dev 使用不撑爆 5MB 配额
+// 自制关卡条目上限：超出修剪最旧，长期试作不撑爆 localStorage 配额
 const INLINE_MAX = 50
 
 export interface ScoreEntry {
   time: number
   extra: number
   total: number
+  stars: number
   at: number
 }
 
-export interface ProgressStorage {
-  get(): string | null
-  set(raw: string): void
+export interface KeyValueStore {
+  get(key: string): string | null
+  set(key: string, value: string): void
+  remove(key: string): void
 }
 
-interface ProgressJson {
-  v: typeof PROGRESS_VERSION
-  levels: Record<string, ScoreEntry>
+export interface RecordOutcome {
+  best: boolean
+  gained: number
 }
 
-function parseEntry(raw: unknown): ScoreEntry | null {
+export type SyncedEntry = Pick<ScoreEntry, 'time' | 'extra' | 'stars'>
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+function toEntry(raw: unknown, at?: number): ScoreEntry | null {
   if (!raw || typeof raw !== 'object') return null
   const e = raw as Record<string, unknown>
-  const time = Number(e.time)
-  const extra = Number(e.extra)
-  const at = Number(e.at)
-  // 非负语义：负 total 条目会让 record 的 `prev.total <= full.total` 永久拒绝新纪录并显示负耗时
-  if (!Number.isFinite(time) || time < 0 || !Number.isFinite(extra) || extra < 0 || !Number.isFinite(at)) return null
-  return { time, extra, total: time + extra, at }
+  const when = at ?? e.at
+  // 负值会永久挡住新纪录，一律视为损坏
+  if (!finite(e.time) || e.time < 0 || !finite(e.extra) || e.extra < 0 || !finite(when)) return null
+  if (!Number.isInteger(e.stars) || (e.stars as number) < 1 || (e.stars as number) > ALL_STARS) return null
+  return { time: e.time, extra: e.extra, total: e.time + e.extra, stars: e.stars as number, at: when }
 }
 
-// 解析某版本载荷的 levels 字典（兼容旧版数组条目取最优；损坏条目跳过）
-function parseLevels(obj: Record<string, unknown> | null): Record<string, ScoreEntry> {
-  const levels: Record<string, ScoreEntry> = {}
-  if (!obj) return levels
-  for (const [id, rawEntry] of Object.entries(obj)) {
-    // 兼容旧版数组载荷（曾存 top3 列表）：取最优一条，多余字段（sources 等）忽略
-    const list = Array.isArray(rawEntry) ? rawEntry : [rawEntry]
-    let best: ScoreEntry | null = null
-    for (const e of list) {
-      const parsed = parseEntry(e)
-      if (parsed && (!best || parsed.total < best.total)) best = parsed
+function parse(raw: string | null): Record<string, ScoreEntry> {
+  const out: Record<string, ScoreEntry> = {}
+  if (!raw) return out
+  try {
+    const levels = (JSON.parse(raw) as { levels?: unknown } | null)?.levels
+    if (!levels || typeof levels !== 'object') return out
+    for (const [k, v] of Object.entries(levels)) {
+      const e = toEntry(v)
+      if (e) out[k] = e
     }
-    if (best) levels[id] = best
-  }
-  return levels
-}
-
-function parseVersioned(raw: string | null): Record<string, ScoreEntry> | null {
-  if (!raw) return null
-  let data: unknown
-  try {
-    data = JSON.parse(raw)
   } catch {
-    return null
+    return {}
   }
-  if (!data || typeof data !== 'object') return null
-  return parseLevels((data as { levels?: unknown }).levels as Record<string, unknown> | undefined ?? null)
-}
-
-function readRaw(key: string): string | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function createBrowserStorage(): ProgressStorage {
-  return {
-    get() {
-      return readRaw(STORAGE_KEY)
-    },
-    set(raw) {
-      try {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, raw)
-      } catch {
-        // 隐私模式/存储禁用：静默降级，进度仅本次会话有效
-      }
-    },
-  }
+  return out
 }
 
 export class PlayerProgress {
-  private storage: ProgressStorage
-  private data: ProgressJson
+  private store: KeyValueStore
+  private levels: Record<string, ScoreEntry>
   private listeners = new Set<() => void>()
 
-  constructor(storage: ProgressStorage, legacy: string | null = null) {
-    this.storage = storage
-    this.data = { v: PROGRESS_VERSION, levels: loadProgress(storage.get(), legacy) }
+  constructor(store: KeyValueStore) {
+    this.store = store
+    this.levels = parse(store.get(STORAGE_KEY))
   }
 
-  // 新纪录返回 0（rank 语义，win 面板"新纪录"判定），否则 -1。key = progressKey（内置 id / DIY hash）
-  record(key: string, entry: Omit<ScoreEntry, 'total' | 'at'> & { at?: number }): number {
-    const full: ScoreEntry = { ...entry, total: entry.time + entry.extra, at: entry.at ?? Date.now() }
-    const prev = this.data.levels[key]
-    if (prev && prev.total <= full.total) return -1
-    this.data.levels[key] = full
+  record(
+    key: string,
+    run: { time: number; extra: number; stars: number; at?: number },
+    ghost?: GhostPath,
+  ): RecordOutcome {
+    const e = toEntry(run, run.at ?? Date.now())
+    if (!e) return { best: false, gained: 0 }
+    const prev = this.levels[key]
+    const gained = e.stars & ~(prev?.stars ?? 0)
+    const best = !prev || e.total < prev.total
+    if (!best && gained === 0) return { best, gained }
+    this.absorb(key, e)
+    if (best && ghost && ghost.length > 0) this.store.set(GHOST_PREFIX + key, encodeGhost(ghost))
     this.trimInline()
     this.commit()
-    return 0
+    return { best, gained }
   }
 
-  // 云档合并：只接受 total 更小的条目（慢的不覆盖快的）。返回是否有改进落入本地
-  merge(entries: Readonly<Record<string, { time: number; extra: number }>>): boolean {
+  // 耗时取小、星取并集
+  merge(entries: Readonly<Record<string, SyncedEntry>>): boolean {
     let changed = false
-    for (const [key, e] of Object.entries(entries)) {
-      if (!Number.isFinite(e.time) || e.time < 0 || !Number.isFinite(e.extra) || e.extra < 0) continue
-      const total = e.time + e.extra
-      const prev = this.data.levels[key]
-      if (prev && prev.total <= total) continue
-      this.data.levels[key] = { time: e.time, extra: e.extra, total, at: Date.now() }
+    for (const [key, raw] of Object.entries(entries)) {
+      const e = toEntry(raw, Date.now())
+      const prev = this.levels[key]
+      if (!e || (prev && prev.total <= e.total && (e.stars & ~prev.stars) === 0)) continue
+      this.absorb(key, e)
       changed = true
     }
     if (changed) this.commit()
     return changed
   }
 
-  // 只读快照（标题屏进度/云存档序列化消费）；调用方不得改写
+  private absorb(key: string, e: ScoreEntry) {
+    const prev = this.levels[key]
+    const stars = e.stars | (prev?.stars ?? 0)
+    this.levels[key] = prev && prev.total <= e.total ? { ...prev, stars } : { ...e, stars }
+  }
+
   snapshot(): Readonly<Record<string, ScoreEntry>> {
-    return this.data.levels
+    return this.levels
+  }
+
+  best(key: string): ScoreEntry | undefined {
+    return this.levels[key]
+  }
+
+  completed(key: string): boolean {
+    return this.levels[key] !== undefined
+  }
+
+  ghost(key: string): GhostPath | null {
+    const raw = this.store.get(GHOST_PREFIX + key)
+    return raw ? decodeGhost(raw) : null
   }
 
   subscribe(cb: () => void): () => void {
@@ -140,48 +129,39 @@ export class PlayerProgress {
   }
 
   private commit() {
-    this.storage.set(JSON.stringify(this.data))
+    this.store.set(STORAGE_KEY, JSON.stringify({ levels: this.levels }))
     for (const cb of this.listeners) cb()
   }
 
-  // 内联 DIY 条目无上限会撑爆 localStorage 配额：超限按写入时间修剪最旧的非内置条目（内置进度永不动）
   private trimInline() {
-    const inline = Object.keys(this.data.levels).filter((k) => !BUILTIN_LEVEL_IDS.has(k))
+    const inline = Object.keys(this.levels).filter((k) => !BUILTIN_LEVEL_IDS.has(k))
     if (inline.length <= INLINE_MAX) return
-    inline.sort((a, b) => this.data.levels[a].at - this.data.levels[b].at)
-    for (const k of inline.slice(0, inline.length - INLINE_MAX)) delete this.data.levels[k]
-  }
-
-  best(key: string): ScoreEntry | undefined {
-    return this.data.levels[key]
-  }
-
-  completed(key: string): boolean {
-    return this.data.levels[key] !== undefined
-  }
-}
-
-// 一次性 v1→v2 迁移：读 v2（当前键）+ 读 v1（旧键），把 v1 的内置全字段 hash 键迁到关卡 id 键。
-// v1 键不在 LEGACY_HASH_TO_ID 中 = DIY 旧内容（旧 hash 与内置 id 不冲突），原样保留；
-// v2 已有更快记录则保留（迁移不覆盖新纪录）
-function loadProgress(currentRaw: string | null, legacyRaw: string | null): Record<string, ScoreEntry> {
-  const levels = parseVersioned(currentRaw) ?? {}
-
-  const legacy = parseVersioned(legacyRaw) ?? {}
-  for (const [oldHash, entry] of Object.entries(legacy)) {
-    const id = LEGACY_HASH_TO_ID[oldHash]
-    if (id !== undefined) {
-      // 内置：旧 hash → id 键
-      const prev = levels[id]
-      if (prev && prev.total <= entry.total) continue
-      levels[id] = entry
-    } else {
-      // DIY：旧内容 hash 原样保留（键语义 = 内容 hash，与 progressKey 的 DIY 分支一致）
-      levels[oldHash] = entry
+    inline.sort((a, b) => this.levels[a].at - this.levels[b].at)
+    for (const k of inline.slice(0, inline.length - INLINE_MAX)) {
+      delete this.levels[k]
+      this.store.remove(GHOST_PREFIX + k)
     }
   }
-  return levels
 }
 
-// 生产单例：读当前 v2 + 旧 v1（迁移一次），迁移后 v1 键自然废弃
-export const progress = new PlayerProgress(createBrowserStorage(), readRaw(LEGACY_KEY))
+const browserStore: KeyValueStore = {
+  get(key) {
+    try {
+      return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  set(key, value) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
+    } catch {}
+  },
+  remove(key) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(key)
+    } catch {}
+  },
+}
+
+export const progress = new PlayerProgress(browserStore)

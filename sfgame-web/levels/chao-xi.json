@@ -1,0 +1,61 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "chao-xi",
+  "name": "潮汐",
+  "tagline": "风有涨落，出手看时机",
+  "theme": "dawn",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "46 - 14*ss((x-30)/5)*ss((52-x)/5) - y"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -4,
+    "y": 18,
+    "vx": 26
+  },
+  "goals": [
+    {
+      "x": 41,
+      "r": 7
+    },
+    {
+      "x": 66,
+      "r": 8
+    }
+  ],
+  "ambient": {
+    "x": 1,
+    "y": 0,
+    "tide": {
+      "period": 14,
+      "ampX": 2.2
+    }
+  },
+  "feathers": [
+    {
+      "x": 35.5,
+      "y": 10
+    },
+    {
+      "x": 47,
+      "y": 27
+    },
+    {
+      "x": 55.5,
+      "y": 31
+    }
+  ],
+  "par": 37,
+  "win": {
+    "title": "潮汐",
+    "text": "涨潮时启程，落潮时抵达。"
+  }
+}

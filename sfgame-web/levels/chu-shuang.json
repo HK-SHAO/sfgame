@@ -1,0 +1,54 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "chu-shuang",
+  "name": "初霜",
+  "tagline": "冷空气托不住翅膀",
+  "theme": "frost",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "32 + 14*ss((x-20)/5)*ss((52-x)/5) - y"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 18,
+    "vx": 26
+  },
+  "goals": [
+    {
+      "x": 63,
+      "r": 9.5
+    }
+  ],
+  "ambient": {
+    "x": 1.3,
+    "y": 0,
+    "temp": -0.05
+  },
+  "feathers": [
+    {
+      "x": 30,
+      "y": 9.5
+    },
+    {
+      "x": 41.5,
+      "y": 4
+    },
+    {
+      "x": 51.5,
+      "y": 15
+    }
+  ],
+  "par": 37,
+  "win": {
+    "title": "初霜",
+    "text": "叶子先知道，然后是风。"
+  }
+}

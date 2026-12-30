@@ -1,11 +1,8 @@
-// Moonbit 数值内核编译入口（单一来源）：build:wasm / dev 插件 / test 共用同一份流程。
-// wasm 单目标 → app/wasm/sfengine.wasm（流体 + 顶点批 + 示踪三内核合一引擎）。
-// SDF 表达式求值器为纯 TS（app/game/sdf.ts），不经 moon，故无 js 目标。
-// bun run scripts/build-wasm.ts [--force]：产物比全部 moon/ 源码新时跳过编译（mtime 比较）。
-// 判 stale 后一律 moon clean 再编：moon 增量链接对 moon.pkg 变更可能失活（实测导出面残留），
-// 全量重编 ~1s 级，换取产物与配置必然一致
+// node scripts/build-wasm.ts [--force]：产物比 moon/ 新时跳过。
+// 过期一律先 clean：增量链接对 moon.pkg 的变更可能失活
 
 import { cpSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 
 const root = process.cwd()
@@ -39,15 +36,12 @@ export async function compileWasm(opts: { force?: boolean } = {}): Promise<boole
   }
   const t0 = performance.now()
   rmSync(join(moonDir, '_build'), { recursive: true, force: true })
-  let r: ReturnType<typeof Bun.spawnSync>
-  try {
-    r = Bun.spawnSync(['moon', 'build', '--release', '--target', 'wasm'], { cwd: moonDir })
-  } catch {
-    // 工具链缺失：spawnSync 对不存在的可执行文件直接抛错（非返回 success=false）——友好提示，保持失败语义
+  const r = spawnSync('moon', ['build', '--release', '--target', 'wasm'], { cwd: moonDir })
+  if (r.error) {
     console.error('[moon] 未找到 moon 工具链：请先安装 Moonbit 并确保 moon 在 PATH 中')
     return false
   }
-  if (!r.success) {
+  if (r.status !== 0) {
     const ms = (performance.now() - t0).toFixed(0)
     console.error(`[moon] wasm 编译 ✗（保留旧产物）${ms}ms`)
     if (r.stderr) process.stderr.write(r.stderr)

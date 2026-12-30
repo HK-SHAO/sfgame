@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { SOURCE_PENALTY, formatPenalty, formatTime, penaltySeconds } from '../app/game/timer.ts'
 
 test('罚时按场上源数线性计费，时间 1 位小数、罚时带 + 号', () => {

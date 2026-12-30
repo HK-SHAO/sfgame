@@ -1,5 +1,4 @@
-// FNV-1a 32bit：文本 → u32。关卡内容 hash（progress 绑定）与装饰种子共用同一实现。
-// 独立叶子模块：sim worker 取 levelSeed 时不拉进 levels.ts（携带全部关卡文本与解析链）
+// 独立成叶子模块：worker 取种子时不牵入全部关卡文本
 
 export function fnv1a(text: string): number {
   let h = 0x811c9dc5
@@ -10,7 +9,6 @@ export function fnv1a(text: string): number {
   return h >>> 0
 }
 
-// 装饰种子：slug 哈希 + 盐（云与粒子以不同盐派生，同关可复现、互不串号）
 export function levelSeed(id: string, salt = 0): number {
   return (fnv1a(id) ^ salt) >>> 0
 }

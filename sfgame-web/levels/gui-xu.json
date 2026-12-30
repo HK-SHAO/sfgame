@@ -1,0 +1,49 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "gui-xu",
+  "name": "归墟",
+  "tagline": "万风归处，自有回廊",
+  "theme": "night",
+  "world": {
+    "w": 92,
+    "h": 60,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "min(min(flat(56), box(80,54,8,6,1)), max(circle(46,38,14), -max(circle(46,38,10), -box(46,60,40,14,1))))"
+  },
+  "budget": {
+    "hot": 3,
+    "cold": 2
+  },
+  "spawn": {
+    "x": -5,
+    "y": 14,
+    "vx": 30
+  },
+  "goals": [
+    {
+      "x": 80,
+      "r": 10
+    }
+  ],
+  "ambient": {
+    "x": 1.1,
+    "y": 0
+  },
+  "feathers": [
+    {
+      "x": 64.5,
+      "y": 41.5
+    },
+    {
+      "x": 69,
+      "y": 47
+    }
+  ],
+  "par": 47,
+  "win": {
+    "title": "归墟",
+    "text": "众风之墟，无增无减。"
+  }
+}

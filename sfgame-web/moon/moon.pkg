@@ -1,15 +1,11 @@
-// 外部宿主（JS）直调的数值库：无 _start、零 import，导出面即全部接口。
-// 内存静态定型（内核缓冲全为静态 FixedArray，运行期零分配）：min=max 把容量钉死在三内核总需求之上，
-// 运行期增长会 detach 宿主缓存的 typed view，故从配置层面禁止（与 AS stub runtime 同契约）
+// 由 JS 直接调用：无 _start、零 import。
+// min = max：运行期增长会使宿主缓存的视图失效
 pkgtype(kind: "foreign_library")
-
-// 引擎内核只编 wasm（SDF 表达式求值器为纯 TS，在 app/game/sdf.ts，不经 moon）
 
 supported_targets = "wasm"
 
 import {
   "moonbitlang/core/math",
-  "moonbitlang/core/cmp",
   "moonbitlang/core/v128",
 }
 
@@ -22,14 +18,12 @@ import {
   "moonbitlang/core/bench",
 } for "wbtest"
 
-// 函数导出面用 #export_name 逐函数源码内标注（名字贴着实现）；此处只管内存契约
-
 options(
   link: {
     "wasm": {
       "export-memory-name": "memory",
-      // 512 页 = 32MB：三内核静态缓冲约 17MB（256×160 满格）× GC 堆余量，一次钉死
-      "memory-limits": { "min": 512, "max": 512 },
+      // 96 页 = 6 MB：256 × 160 满格缓冲加堆余量
+      "memory-limits": { "min": 96, "max": 96 },
     },
   },
 )

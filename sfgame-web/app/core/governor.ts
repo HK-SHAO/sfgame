@@ -1,57 +1,84 @@
-// 自适应降级：帧成本 EMA + 持续慢帧计数。粒子数恒定（全平台视觉一致，粒子是核心视觉不是可降项），
-// 兜底只降 dpr 分辨率档（iOS Metal/弱 GPU 的负担主要在 GPU 侧，降粒子无益）。
-// 成本口径 = 纯主线程渲染耗时：模拟在 worker 线程，其 tick 耗时与主线程帧预算无关（计入会误触降级，
-// 见 pitfalls D6）。预算随速率放大（倍速慢帧是用户主动选择）；偶发卡顿不触发（150 帧容错）
-export const DPR_TIERS = [2, 1.5]
-
-export interface GovernorOptions {
-  budgetMs?: number
-  emaSmooth?: number
-  slowFrames?: number
+// 以帧间隔为口径：GPU 超载时主线程耗时看不出来。只降不升，来回切档比稳定的低一档更难看。
+// 例外：连降两档仍无改善，说明帧率被系统锁住（iOS 省电模式），退回起点并停止治理；
+// 只降一档不足为凭，垂直同步会把小幅改善抹平
+export interface Quality {
+  dpr: number
+  samples: number
+  // 阴影贴图边长，0 = 关闭
+  shadow: number
+  bloom: boolean
+  grass: number
 }
 
-export class PerformanceGovernor {
-  readonly dprTiers: number[]
-  private budgetMs: number
-  private emaSmooth: number
-  private slowFramesLimit: number
-  private _dprTier = 0
-  private frameEma = 0
-  private slowFrames = 0
+export const TIERS: readonly Quality[] = [
+  { dpr: 2, samples: 4, shadow: 2048, bloom: true, grass: 9000 },
+  { dpr: 1.5, samples: 4, shadow: 2048, bloom: true, grass: 9000 },
+  { dpr: 1.25, samples: 2, shadow: 1024, bloom: true, grass: 6000 },
+  { dpr: 1, samples: 0, shadow: 1024, bloom: false, grass: 3500 },
+  { dpr: 0.75, samples: 0, shadow: 0, bloom: false, grass: 2000 },
+]
 
-  constructor(dprTiers: number[], opts: GovernorOptions = {}) {
-    this.dprTiers = dprTiers
-    this.budgetMs = opts.budgetMs ?? 13
-    this.emaSmooth = opts.emaSmooth ?? 0.95
-    this.slowFramesLimit = opts.slowFrames ?? 150
+const SLOW_MS = 1000 / 45
+// 单帧超过此值视为切后台/加载卡顿，不计入
+const STALL_MS = 250
+const WINDOW = 90
+const SLOW_SHARE = 0.6
+const FUTILE_RATIO = 0.95
+// 换关/降档后的着色器编译与纹理上传窗口
+const SETTLE_FRAMES = 45
+
+export class Governor {
+  private tier: number
+  private frames = 0
+  private slow = 0
+  private total = 0
+  private origin: { tier: number; mean: number } | null = null
+  private locked = false
+  private settle = SETTLE_FRAMES
+  private readonly tiers: readonly Quality[]
+
+  constructor(tiers: readonly Quality[] = TIERS, start = 0) {
+    this.tiers = tiers
+    this.tier = Math.min(start, tiers.length - 1)
   }
 
-  get dprTier() {
-    return this._dprTier
+  get level(): number {
+    return this.tier
   }
 
-  record(costMs: number, rate: number): boolean {
-    this.frameEma =
-      this.frameEma === 0 ? costMs : this.frameEma * this.emaSmooth + costMs * (1 - this.emaSmooth)
-    if (this.frameEma <= this.budgetMs * Math.max(1, rate)) {
-      this.slowFrames = 0
+  get quality(): Quality {
+    return this.tiers[this.tier]
+  }
+
+  ease() {
+    this.settle = SETTLE_FRAMES
+    this.frames = this.slow = this.total = 0
+  }
+
+  record(intervalMs: number): boolean {
+    if (this.locked) return false
+    if (this.settle > 0) {
+      this.settle--
       return false
     }
-    if (++this.slowFrames <= this.slowFramesLimit) return false
-    this.slowFrames = 0
-    if (this._dprTier < this.dprTiers.length - 1) {
-      this._dprTier++
+    if (intervalMs > STALL_MS) return false
+    this.frames++
+    this.total += intervalMs
+    if (intervalMs > SLOW_MS) this.slow++
+    if (this.frames < WINDOW) return false
+    const mean = this.total / this.frames
+    const slow = this.slow / this.frames > SLOW_SHARE
+    this.frames = this.slow = this.total = 0
+    if (!slow) return false
+    if (!this.origin || mean < this.origin.mean * FUTILE_RATIO) this.origin = { tier: this.tier, mean }
+    else if (this.tier - this.origin.tier >= 2) {
+      this.tier = this.origin.tier
+      this.locked = true
       return true
     }
-    return false
-  }
-
-  // 无 DOM：设备 dpr 由调用方注入
-  pixelRatio(deviceDpr: number): number {
-    return Math.min(deviceDpr || 1, this.dprTiers[this._dprTier])
+    if (this.tier >= this.tiers.length - 1) return false
+    this.tier++
+    this.ease()
+    return true
   }
 }
-
-// 全局单例（与 bgm/fb/progress 同模式）：降级档须跨关卡延续——设备能力不随关卡重建，
-// 每关新建实例会把 tier 归零，弱设备每关重新掉帧 150 帧后才降级
-export const governor = new PerformanceGovernor(DPR_TIERS)

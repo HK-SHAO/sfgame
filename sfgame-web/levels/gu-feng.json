@@ -1,0 +1,61 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "gu-feng",
+  "name": "鼓风",
+  "tagline": "顶着风，换条路",
+  "theme": "ember",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "44 - 12*ss((x-34)/4) - y"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 18,
+    "vx": 24
+  },
+  "goals": [
+    {
+      "x": 64,
+      "r": 8
+    }
+  ],
+  "ambient": {
+    "x": 1,
+    "y": 0
+  },
+  "fans": [
+    {
+      "x": 52,
+      "y": 28,
+      "dir": 3.14,
+      "power": 8
+    }
+  ],
+  "feathers": [
+    {
+      "x": 26,
+      "y": 5
+    },
+    {
+      "x": 39,
+      "y": 13.5
+    },
+    {
+      "x": 53.5,
+      "y": 22.5
+    }
+  ],
+  "par": 34,
+  "win": {
+    "title": "鼓风",
+    "text": "风不让路，就从它头顶过去。"
+  }
+}

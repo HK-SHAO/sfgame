@@ -1,0 +1,53 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "zhui-xing",
+  "name": "坠星",
+  "tagline": "星落成屿，踏风而上",
+  "theme": "night",
+  "world": {
+    "w": 92,
+    "h": 60,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "min(flat(56), min(box(40,51,3,9,1), circle(70,44,8)))"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 26,
+    "vx": 28
+  },
+  "goals": [
+    {
+      "x": 70,
+      "r": 10
+    }
+  ],
+  "ambient": {
+    "x": 1.7,
+    "y": 0
+  },
+  "feathers": [
+    {
+      "x": 46.5,
+      "y": 32
+    },
+    {
+      "x": 53,
+      "y": 35.5
+    },
+    {
+      "x": 60,
+      "y": 39.5
+    }
+  ],
+  "par": 30,
+  "win": {
+    "title": "坠星",
+    "text": "落下来的星星，又被你点亮。"
+  }
+}

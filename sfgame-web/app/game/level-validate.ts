@@ -1,17 +1,18 @@
-// 关卡 JSON 结构校验 = levels/level.schema.json 的运行时镜像：schema 表达的静态约束两处同源，
-// 由 tests/level-schema.test.ts 守护；world 依赖的动态边界（x≤w 等）与 SDF 语义仅此处可表达。
-// 错误逐字段 JSON 路径 + 实值；world 非法（结构/网格越界）时动态边界与烘焙自动失效（null），只查结构不级联误报
+// levels/level.schema.json 的运行时镜像，一致性由 tests/level-schema.test.ts 守护。
+// 依赖 world 的动态边界与 SDF 语义只在此处校验；只列事实，不抛错
 import { bakeSdf, compileSdf, SdfError } from './sdf.ts'
 import { terrainDims, FLUID_MARGIN } from '../sim/terrain.ts'
+import { THEMES } from './types.ts'
 import { GRID_MIN, GRID_MAX_NX, GRID_MAX_NY, CELL_MIN, CELL_MAX } from './grid-limits.ts'
 
-// 关卡 id = 小写 slug（URL 直传零转义、语义化命名）；URL 内联判别（state.ts）依赖此字符集
+// 字符集被 state.ts 用来区分内置 id 与内联关卡
 export const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/
 export const GOAL_R_MAX = 15
 export const LIST_MAX = 8
-// 气球阵上限与单只半径上限：密集阵不超帧开销预算，半径与飞机碰撞手感同量级
 export const BALLOON_MAX = 40
 export const BALLOON_R_MAX = 5
+export const FEATHER_MAX = 8
+export const RING_POWER_MAX = 40
 export const TEMP_LIMIT = 10
 export const SWING_MAX = Math.PI
 const SPAWN_MARGIN = 20
@@ -30,7 +31,6 @@ interface NumOpts {
   int?: boolean
 }
 
-// 数值字段：有限性 + 类型 + 可选界（undefined 界 = 不检查）；minExcl 为开区间
 function num(ctx: Ctx, path: string, v: unknown, o: NumOpts = {}): v is number {
   if (!isFin(v)) {
     ctx.errs.push(`${ctx.id} ${path} = ${JSON.stringify(v)}，需为${o.int ? '整数' : '数值'}`)
@@ -78,17 +78,35 @@ const arrSpan = (min: number, max: number) =>
   max === Infinity ? `≥ ${min}` : min === 0 ? `≤ ${max}` : `${min}..${max}`
 
 const KNOWN_TOP = new Set([
-  '$schema', 'id', 'name', 'tagline', 'win', 'world', 'terrain',
-  'budget', 'spawn', 'goals', 'balloons', 'balloonGate', 'ambient', 'fixed', 'fans',
+  '$schema',
+  'id',
+  'name',
+  'tagline',
+  'win',
+  'world',
+  'terrain',
+  'budget',
+  'spawn',
+  'goals',
+  'balloons',
+  'balloonGate',
+  'ambient',
+  'fixed',
+  'fans',
+  'rings',
+  'feathers',
+  'par',
+  'theme',
+  'hint',
 ])
 
 function checkMeta(ctx: Ctx, j: Record<string, unknown>) {
-  // $schema 仅编辑器提示，不校验值（schema 与运行时解耦，错版不拒绝）
   if (typeof j.id !== 'string' || !ID_PATTERN.test(j.id)) {
     ctx.errs.push(`${ctx.id} id = ${JSON.stringify(j.id)}，必须为小写 slug（字母/数字/连字符，≤32 字符）`)
   }
   str(ctx, 'name', j.name)
   str(ctx, 'tagline', j.tagline)
+  if (j.hint !== undefined) str(ctx, 'hint', j.hint)
   const w = j.win
   if (!w || typeof w !== 'object') {
     ctx.errs.push(`${ctx.id} win 必须为对象（含非空 title/text）`)
@@ -97,14 +115,12 @@ function checkMeta(ctx: Ctx, j: Record<string, unknown>) {
     str(ctx, 'win.title', win.title)
     str(ctx, 'win.text', win.text)
   }
-  // 顶层未知字段拒绝（与 schema 根 additionalProperties:false 对齐）：笔误当场暴露
   for (const k of Object.keys(j)) {
     if (!KNOWN_TOP.has(k)) ctx.errs.push(`${ctx.id} 未知字段 "${k}"`)
   }
 }
 
-// 返回 {w, h, cell}；结构非法或网格越界返回 null（下游动态边界与烘焙随之失效——越界不短路会让
-// 攻击者控制的 w/h 驱动逐点采样冻结主线程）
+// 越界必须短路：w/h 来自 URL，逐点采样会冻结主线程
 function checkWorld(ctx: Ctx, j: Record<string, unknown>): { w: number; h: number; cell: number } | null {
   const wo = j.world
   if (!wo || typeof wo !== 'object') {
@@ -119,7 +135,6 @@ function checkWorld(ctx: Ctx, j: Record<string, unknown>): { w: number; h: numbe
   num(ctx, 'world.h', hv, { minExcl: 0 })
   num(ctx, 'world.cell', cv, { min: CELL_MIN, max: CELL_MAX })
   if (!isFin(wv) || wv <= 0 || !isFin(hv) || hv <= 0 || !isFin(cv) || cv <= 0) return null
-  // 流体网格 = 地图外扩边距（与 terrainDims/内核同公式），上限 = 内核编译期钉死容量
   const dims = terrainDims({ w: wv, h: hv }, cv)
   if (dims.nx < GRID_MIN || dims.nx > GRID_MAX_NX || dims.ny < GRID_MIN || dims.ny > GRID_MAX_NY) {
     ctx.errs.push(
@@ -150,8 +165,7 @@ function checkTerrain(ctx: Ctx, j: Record<string, unknown>, world: { w: number; 
     return
   }
   if (!world) return
-  // 与游戏同路径全域烘焙（含边距带）：发散（NaN/∞）在此拦截，1.0 步长抽查漏掉的窄发散带也被覆盖；
-  // 网格越界已由 checkWorld 短路，此处烘焙规模有内核容量上限；编译一次传入（免重复编译）
+  // 与游戏同路径烘焙整个流体域：窄发散带逃不过，抽查则会漏
   const dims = terrainDims(world, world.cell)
   let field: Float32Array
   try {
@@ -160,7 +174,7 @@ function checkTerrain(ctx: Ctx, j: Record<string, unknown>, world: { w: number; 
     ctx.errs.push(`${ctx.id} terrain.sdf 求值错误：${e instanceof Error ? e.message : String(e)}`)
     return
   }
-  // 世界内必须有气（全实体 = 无处可飞）；无实体（纯空域）允许——飞机可全靠风场飞行，不着地也成立
+  // 允许没有实体：纯空域关卡成立
   const { nx, ny, origin } = dims
   let air = 0
   for (let j = 0; j < ny; j++) {
@@ -195,7 +209,8 @@ function checkSpawn(ctx: Ctx, j: Record<string, unknown>, wMax?: number, hMax?: 
   }
   const so = s as Record<string, unknown>
   num(ctx, 'spawn.x', so.x, { min: -SPAWN_MARGIN, max: wMax === undefined ? undefined : wMax + SPAWN_MARGIN })
-  if (so.y !== undefined) num(ctx, 'spawn.y', so.y, { min: -SPAWN_MARGIN, max: hMax === undefined ? undefined : hMax + SPAWN_MARGIN })
+  if (so.y !== undefined)
+    num(ctx, 'spawn.y', so.y, { min: -SPAWN_MARGIN, max: hMax === undefined ? undefined : hMax + SPAWN_MARGIN })
   if (so.vx !== undefined) num(ctx, 'spawn.vx', so.vx)
   if (so.vy !== undefined) num(ctx, 'spawn.vy', so.vy)
 }
@@ -307,7 +322,38 @@ function checkFans(ctx: Ctx, j: Record<string, unknown>, wMax?: number, hMax?: n
   }
 }
 
-// 返回错误清单（空 = 合法），只列事实不猜意图、不抛错
+function checkRings(ctx: Ctx, j: Record<string, unknown>, wMax?: number, hMax?: number) {
+  if (j.rings === undefined) return
+  const list = arr(ctx, 'rings', j.rings, 0, LIST_MAX)
+  if (!list) return
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i] as Record<string, unknown> | null
+    if (!r || typeof r !== 'object') {
+      ctx.errs.push(`${ctx.id} rings[${i}] 必须为对象（含 x/y/dir/power）`)
+      continue
+    }
+    num(ctx, `rings[${i}].x`, r.x, { min: 0, max: wMax })
+    num(ctx, `rings[${i}].y`, r.y, { minExcl: 0, max: hMax })
+    num(ctx, `rings[${i}].dir`, r.dir)
+    num(ctx, `rings[${i}].power`, r.power, { minExcl: 0, max: RING_POWER_MAX })
+  }
+}
+
+function checkFeathers(ctx: Ctx, j: Record<string, unknown>, wMax?: number, hMax?: number) {
+  if (j.feathers === undefined) return
+  const list = arr(ctx, 'feathers', j.feathers, 0, FEATHER_MAX)
+  if (!list) return
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i] as Record<string, unknown> | null
+    if (!f || typeof f !== 'object') {
+      ctx.errs.push(`${ctx.id} feathers[${i}] 必须为对象（含 x/y）`)
+      continue
+    }
+    num(ctx, `feathers[${i}].x`, f.x, { min: 0, max: wMax })
+    num(ctx, `feathers[${i}].y`, f.y, { minExcl: 0, max: hMax })
+  }
+}
+
 export function validateLevelJson(raw: unknown): string[] {
   const errs: string[] = []
   if (!raw || typeof raw !== 'object') return ['关卡顶层必须为 JSON 对象']
@@ -324,5 +370,9 @@ export function validateLevelJson(raw: unknown): string[] {
   checkAmbient(ctx, j)
   checkFixed(ctx, j, world?.w, world?.h)
   checkFans(ctx, j, world?.w, world?.h)
+  checkRings(ctx, j, world?.w, world?.h)
+  checkFeathers(ctx, j, world?.w, world?.h)
+  if (j.par !== undefined) num(ctx, 'par', j.par, { minExcl: 0 })
+  if (j.theme !== undefined) oneOf(ctx, 'theme', j.theme, THEMES)
   return errs
 }

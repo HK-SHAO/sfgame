@@ -1,7 +1,8 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { version } from '../../package.json'
-import { boxReset, warmBg } from './shared-styles.ts'
+import { base } from './shared-styles.ts'
+import { iconAlert } from './icons.ts'
 
 export type UnsupportedReason = 'wasm' | 'webgl' | 'fatal'
 
@@ -21,11 +22,7 @@ const MESSAGES: Record<UnsupportedReason, readonly string[]> = {
   fatal: ['游戏启动失败', '模拟引擎运行出错', '请刷新页面重试'],
 }
 
-const UNKNOWN: readonly string[] = [
-  '游戏无法运行',
-  '出现未知错误',
-  '请刷新页面重试，或升级浏览器到最新版',
-]
+const UNKNOWN: readonly string[] = ['游戏无法运行', '出现未知错误', '请刷新页面重试，或升级浏览器到最新版']
 
 function feature(probe: () => boolean): string {
   try {
@@ -60,71 +57,57 @@ export class SfUnsupported extends LitElement {
     const [title, ...lines] = MESSAGES[this.reason] ?? UNKNOWN
     const diag = this.message ? [`错误：${this.message}`, ...diagLines()] : diagLines()
     return html`
-      <main class="page">
-        <div class="card">
-          <h1>${title}</h1>
-          ${lines.map((l) => html`<p>${l}</p>`)}
-          <div class="diag">
-            ${diag.map((l) => html`<p>${l}</p>`)}
-          </div>
-        </div>
+      <main>
+        ${iconAlert}
+        <h1 class="title-font">${title}</h1>
+        ${lines.map((l) => html`<p>${l}</p>`)}
+        <pre>${diag.join('\n')}</pre>
       </main>
     `
   }
 
   static styles = [
-    boxReset,
+    base,
     css`
       :host {
-        display: block;
-        height: 100%;
-      }
-
-      .page {
-        height: 100%;
         display: flex;
-        flex-direction: column;
-        overflow: auto;
-        padding: var(--page-pad-y) var(--page-pad-x);
-        ${warmBg}
+        height: 100%;
+        overflow-y: auto;
+        padding: var(--s4);
       }
 
-      .card {
+      main {
+        width: min(26rem, 100%);
         margin: auto;
-        padding: var(--card-pad);
+        padding: var(--s6) var(--s5);
+        border-radius: 2rem;
+        background: #fff;
+        color: #0d2033;
+        line-height: 1.7;
         text-align: center;
-        background: var(--card);
-        border: 1px solid rgba(255, 255, 255, 0.6);
-        border-radius: var(--r-xl);
-        corner-shape: squircle;
-        box-shadow: 0 1.125rem 2.75rem rgba(61, 52, 39, 0.1);
+      }
+
+      .icon {
+        width: 3rem;
+        height: 3rem;
+        margin: 0 auto var(--s3);
+        color: var(--hot);
       }
 
       h1 {
-        margin: 0 0 0.5rem;
-        font-size: 1.25rem;
-        font-weight: 700;
+        margin-bottom: var(--s2);
+        font-size: var(--t-xl);
       }
 
-      p {
-        margin: 0;
-        font-size: 0.875rem;
-        line-height: 1.7;
-        color: var(--ink-soft);
-      }
-
-      .diag {
-        margin-top: var(--sp-4);
-        padding-top: var(--sp-3);
-        border-top: 1px solid rgba(61, 52, 39, 0.08);
-      }
-
-      .diag p {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.625rem;
-        line-height: 1.7;
-        color: var(--ink-soft);
-        word-break: break-all;
+      pre {
+        margin: var(--s4) 0 0;
+        padding: var(--s3);
+        border-radius: 1rem;
+        background: #edf2f5;
+        font: var(--t-xs) / 1.6 var(--font-mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        text-align: left;
         -webkit-user-select: text;
         user-select: text;
       }

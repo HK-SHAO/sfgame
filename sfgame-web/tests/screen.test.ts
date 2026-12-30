@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { deriveScreen } from '../app/game/screen.ts'
 import { LEVELS_BY_ID, levelSource } from '../app/game/levels.ts'
 import type { SourcePlacement } from '../app/game/types.ts'

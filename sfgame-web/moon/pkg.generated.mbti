@@ -6,46 +6,6 @@ pub fn add_force(Double, Double, Double, Double, Double, Double) -> Unit
 
 pub fn add_heat(Double, Double, Double) -> Unit
 
-pub fn b_arc(Double, Double, Double, Double, Double, Int, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_capacity() -> Int
-
-pub fn b_count() -> Int
-
-pub fn b_dash_ring(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_data() -> Int
-
-pub fn b_disc(Double, Double, Double, Double, Double, Int, Double, Double, Double, Double) -> Unit
-
-pub fn b_disc_grad(Double, Double, Double, Int, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_rect(Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_rect_vgrad(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_reset() -> Unit
-
-pub fn b_ring(Double, Double, Double, Double, Double, Int, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_stroke(Double, Double, Double, Double, Double, Double, Double, Double, Double, Bool) -> Unit
-
-pub fn b_terrain_cap() -> Int
-
-pub fn b_terrain_data() -> Int
-
-pub fn b_terrain_draw(Int, Int, Int, Int) -> Int
-
-pub fn b_terrain_field(Int, Int, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Int
-
-pub fn b_terrain_field_buf() -> Int
-
-pub fn b_terrain_field_cap() -> Int
-
-pub fn b_tri(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
-
-pub fn b_vertex_stride() -> Int
-
 pub fn canary_buf() -> Int
 
 pub fn canary_get(Int) -> Int

@@ -1,7 +1,6 @@
-import { css, unsafeCSS } from 'lit'
-import bgArtUrl from '../../assets/bg-title.webp?url'
+import { css } from 'lit'
 
-export const boxReset = css`
+export const base = css`
   *,
   *::before,
   *::after {
@@ -10,16 +9,40 @@ export const boxReset = css`
 
   :host {
     color-scheme: light;
+    color: var(--ink);
     text-autospace: normal;
     touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   button,
   input,
-  textarea,
   summary {
     font: inherit;
     color: inherit;
+  }
+
+  button {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
   }
 
   button,
@@ -27,177 +50,98 @@ export const boxReset = css`
   a {
     touch-action: manipulation;
   }
-`
 
-export const reduceMotion = css`
+  :focus-visible {
+    outline: 0.1875rem solid var(--cold-bright);
+    outline-offset: 0.125rem;
+  }
+
+  .icon {
+    display: block;
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  .title-font {
+    font-family: var(--font-title);
+    font-weight: 700;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
 `
 
-export const warmBg = css`
-  background: var(--bg-warm);
-`
-
-export const artBg = css`
-  :host {
-    background:
-      url('${unsafeCSS(bgArtUrl)}') center center / cover no-repeat,
-      var(--bg-warm);
-  }
-`
-
-export const pageShell = css`
-  .page {
-    height: 100%;
-    overflow-y: auto;
-    padding: 0 calc(var(--page-pad-x) + env(safe-area-inset-right, 0px))
-      calc(var(--page-pad-y) + env(safe-area-inset-bottom, 0px)) calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
-    scrollbar-width: thin;
-    scrollbar-color: var(--scroll-thumb) transparent;
-  }
-
-  .bar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    margin: 0 calc(-1 * (var(--page-pad-x) + env(safe-area-inset-right, 0px))) var(--sp-4)
-      calc(-1 * (var(--page-pad-x) + env(safe-area-inset-left, 0px)));
-    padding: calc(0.75rem + env(safe-area-inset-top, 0px)) calc(var(--page-pad-x) + env(safe-area-inset-right, 0px)) 0.75rem
-      calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
-    background: var(--card-glass);
-    backdrop-filter: var(--blur-glass);
-    -webkit-backdrop-filter: var(--blur-glass);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.45);
-    box-shadow: 0 0.25rem 1rem rgba(61, 52, 39, 0.08);
-    border-radius: 0 0 var(--r-lg) var(--r-lg);
-    corner-shape: squircle;
-  }
-
-  .bar-inner {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    max-width: var(--maxw-card);
-    margin: 0 auto;
-  }
-
-  .head-text h1 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-  }
-
-  .icon-btn {
-    flex: none;
-    width: var(--ctl-h);
-    height: var(--ctl-h);
-    display: grid;
-    border: 1px solid var(--glass-line);
-    border-radius: var(--r-md);
-    corner-shape: squircle;
-    background: var(--card-glass);
-    backdrop-filter: var(--blur-glass);
-    -webkit-backdrop-filter: var(--blur-glass);
-    box-shadow: var(--shadow-ctl);
-    color: var(--ink);
-    cursor: pointer;
-    padding: 0;
-    transition: transform 100ms ease-out, box-shadow 120ms ease-out;
-  }
-
-  .icon-btn:active {
-    transform: scale(0.97);
-  }
-
-  .icon-btn:hover {
-    box-shadow: var(--shadow-card);
-  }
-
-  .icon-btn > * {
-    margin: auto;
-  }
-
-  .icon-btn svg {
-    width: var(--icon-lg);
-    height: var(--icon-lg);
-  }
-`
-
-export const glassChip = css`
-  .icon-btn,
-  .chip,
-  .glass-chip {
-    background: rgba(255, 253, 248, 0.66);
-    backdrop-filter: var(--blur-glass);
-    -webkit-backdrop-filter: var(--blur-glass);
-    border: 1px solid var(--glass-line);
-    box-shadow: var(--shadow-ctl);
-  }
-`
-
-export const pillLink = css`
-  .link-btn,
-  .links a,
-  .pill-link {
+export const buttons = css`
+  .btn {
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-1-5);
-    padding: var(--sp-2) var(--sp-4);
-    font-size: 0.75rem;
-    color: var(--ink-soft);
-    text-decoration: none;
-    background: rgba(255, 253, 248, 0.6);
-    border: 1px solid var(--glass-line);
+    justify-content: center;
+    gap: var(--s2);
+    min-height: var(--tap);
+    padding: 0 1.25rem;
     border-radius: var(--r-pill);
-    transition: color 120ms ease-out, box-shadow 120ms ease-out;
-  }
-
-  .link-btn:hover,
-  .links a:hover,
-  .pill-link:hover {
+    background: var(--fill);
     color: var(--ink);
-    box-shadow: 0 0.25rem 0.875rem rgba(61, 52, 39, 0.08);
+    font-size: var(--t-md);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      transform 260ms var(--glide),
+      background-color 260ms var(--glide),
+      opacity 260ms var(--glide);
+  }
+
+  .btn.primary,
+  .btn.danger {
+    background: var(--accent);
+    color: #fff;
+    box-shadow:
+      inset 0 0.0625rem 0 rgb(255 255 255 / 0.4),
+      inset 0 -0.0625rem 0 rgb(255 255 255 / 0.12);
+  }
+
+  .btn.danger {
+    background: var(--hot);
+  }
+
+  .btn:active {
+    transform: scale(0.96);
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+    transform: none;
+  }
+
+  @media (hover: hover) {
+    .btn:not(.primary, .danger):hover:enabled,
+    a.btn:not(.primary):hover {
+      background: var(--fill-2);
+    }
   }
 `
 
-export const buttonReset = css`
-  button {
-    border: none;
-    background: none;
-    padding: 0;
-    cursor: pointer;
-    color: inherit;
-    -webkit-user-select: none;
-    user-select: none;
+export const arrive = css`
+  @keyframes arrive {
+    from {
+      --shown: 0;
+      opacity: 0;
+    }
   }
 
-  button:hover {
-    background: rgba(255, 255, 255, 0.55);
-  }
-
-  button:active {
-    transform: scale(0.97);
-  }
-`
-
-export const card = css`
-  .card {
-    max-width: var(--maxw-card);
-    margin: 0 auto var(--sp-4);
-    padding: var(--sp-2);
-    background: var(--card-glass);
-    backdrop-filter: var(--blur-glass);
-    -webkit-backdrop-filter: var(--blur-glass);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    border-radius: var(--r-lg);
-    corner-shape: squircle;
-    box-shadow: 0 0.5rem 1.375rem rgba(61, 52, 39, 0.07);
+  @keyframes leave {
+    to {
+      --shown: 0;
+      opacity: 0;
+    }
   }
 `

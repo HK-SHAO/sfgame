@@ -1,0 +1,67 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "dan-gong",
+  "name": "弹弓",
+  "tagline": "借力，再借力",
+  "theme": "cosmos",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "min(flat(50), box(54,46,3,9,1))"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 26,
+    "vx": 20
+  },
+  "goals": [
+    {
+      "x": 70,
+      "r": 11
+    }
+  ],
+  "ambient": {
+    "x": 0.8,
+    "y": 0
+  },
+  "rings": [
+    {
+      "x": 30,
+      "y": 40,
+      "dir": -1,
+      "power": 32
+    },
+    {
+      "x": 43,
+      "y": 43,
+      "dir": -1.2,
+      "power": 32
+    }
+  ],
+  "feathers": [
+    {
+      "x": 35,
+      "y": 27
+    },
+    {
+      "x": 46.5,
+      "y": 17
+    },
+    {
+      "x": 57,
+      "y": 29
+    }
+  ],
+  "par": 39,
+  "win": {
+    "title": "弹弓",
+    "text": "引力是免费的。"
+  }
+}

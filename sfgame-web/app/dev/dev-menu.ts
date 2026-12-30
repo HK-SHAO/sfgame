@@ -1,167 +1,94 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
-import { iconDatabase, iconGear, iconBack } from '../ui/icons.ts'
-import { artBg, boxReset, card, pageShell } from '../ui/shared-styles.ts'
+import { iconDatabase, iconGear, iconNext } from '../ui/icons.ts'
+import { base } from '../ui/shared-styles.ts'
+import '../ui/page'
 import '../ui/about-card'
 
 @customElement('sf-dev-menu')
 export class SfDevMenu extends LitElement {
   @property({ attribute: false }) dev = false
 
-  private onBack = () => this.dispatchEvent(new CustomEvent('back'))
-  private openStorage = () => this.dispatchEvent(new CustomEvent('open-storage'))
-  private onToggleDev = () => this.dispatchEvent(new CustomEvent('toggle-dev', { detail: !this.dev }))
+  private send(type: string, detail?: unknown) {
+    this.dispatchEvent(new CustomEvent(type, { detail }))
+  }
 
   protected override render() {
     return html`
-      <main class="page">
-        <header class="bar">
-          <div class="bar-inner">
-            <button class="icon-btn" @click=${this.onBack} aria-label="返回">${iconBack}</button>
-            <div class="head-text">
-              <h1>开发者页面</h1>
-            </div>
-          </div>
-        </header>
-
-        <section class="card">
-          <label class="row" aria-label="开发者模式">
-            <span class="ico">${iconGear}</span>
-            <span class="txt">
-              <b>开发者模式</b>
-              <small>${this.dev ? '已开启（开发面板/高速档/不限量道具）' : '已关闭'}</small>
-            </span>
-            <input type="checkbox" class="switch-input" .checked=${this.dev} @change=${this.onToggleDev} />
-            <span class="switch" aria-hidden="true"><span class="knob"></span></span>
-          </label>
-          <button class="row" @click=${this.openStorage}>
-            <span class="ico">${iconDatabase}</span>
-            <span class="txt">
-              <b>存储管理</b>
-              <small>查看与清理本地持久化数据</small>
-            </span>
-          </button>
-        </section>
-
+      <sf-page label="开发者页面" @back=${() => this.send('back')}>
+        <button role="switch" aria-checked=${this.dev} @click=${() => this.send('toggle-dev', !this.dev)}>
+          ${iconGear}
+          <p><b>开发者模式</b><small>${this.dev ? '已开启：开发面板、高速档、不限量道具' : '已关闭'}</small></p>
+          <i></i>
+        </button>
+        <button @click=${() => this.send('open-storage')}>
+          ${iconDatabase}
+          <p><b>存储管理</b><small>查看与清理本机数据</small></p>
+          ${iconNext}
+        </button>
         <sf-about-card></sf-about-card>
-      </main>
+      </sf-page>
     `
   }
 
   static styles = [
-    boxReset,
-    pageShell,
-    artBg,
-    card,
+    base,
     css`
       :host {
         display: block;
         height: 100%;
-        color: var(--ink);
       }
 
-      .row {
+      button {
         display: flex;
         align-items: center;
-        gap: var(--sp-4);
+        gap: var(--s4);
         width: 100%;
-        padding: var(--sp-4);
-        border: none;
-        background: none;
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-        color: inherit;
-        cursor: pointer;
+        min-height: 4.25rem;
+        margin-bottom: var(--s2);
+        padding: var(--s2) var(--s4);
+        border-radius: 1.375rem;
+        background: var(--fill);
         text-align: left;
-        font: inherit;
-        -webkit-user-select: none;
-        user-select: none;
-        transition: background 120ms ease-out;
       }
 
-      .row:hover {
-        background: rgba(255, 255, 255, 0.55);
-      }
-
-      .row:active {
-        transform: scale(0.985);
-      }
-
-      .ico {
-        flex: none;
-        width: var(--ctl-h);
-        height: var(--ctl-h);
-        display: grid;
-        place-items: center;
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-        background: rgba(255, 255, 255, 0.55);
-        border: 1px solid var(--glass-line);
-        color: var(--ink);
-      }
-
-      .ico svg {
-        width: 1.25rem;
-        height: 1.25rem;
-      }
-
-      .txt {
-        display: flex;
-        flex-direction: column;
-        gap: 0.125rem;
-        min-width: 0;
+      p {
         flex: 1;
+        display: grid;
+        gap: 0.125rem;
       }
 
-      .txt b {
-        font-size: 0.9375rem;
-        font-weight: 600;
+      small {
+        font-size: var(--t-sm);
+        color: var(--ink-2);
       }
 
-      .txt small {
-        font-size: 0.75rem;
-        color: var(--ink-soft);
-      }
-
-      .switch-input {
-        position: absolute;
-        opacity: 0;
-        pointer-events: none;
-      }
-
-      .switch {
+      i {
         flex: none;
-        position: relative;
-        width: 2.625rem;
-        height: 1.5rem;
+        width: 3rem;
+        height: 1.75rem;
+        padding: 0.1875rem;
         border-radius: var(--r-pill);
-        background: rgba(61, 52, 39, 0.14);
-        transition: background 160ms ease-out;
+        background: color-mix(in srgb, var(--ink) 35%, transparent);
+        transition: background-color 320ms var(--ease);
       }
 
-      .switch .knob {
-        position: absolute;
-        top: 0.19rem;
-        left: 0.19rem;
-        width: 1.12rem;
-        height: 1.12rem;
+      i::before {
+        content: '';
+        display: block;
+        height: 100%;
+        aspect-ratio: 1;
         border-radius: 50%;
         background: #fff;
-        box-shadow: 0 0.0625rem 0.25rem rgba(61, 52, 39, 0.25);
-        transition: transform 160ms ease-out;
+        transition: transform 420ms var(--glide);
       }
 
-      .switch-input:checked + .switch {
-        background: var(--goal);
+      [aria-checked='true'] i {
+        background: var(--accent);
       }
 
-      .switch-input:checked + .switch .knob {
-        transform: translateX(1.12rem);
-      }
-
-      .switch-input:focus-visible + .switch {
-        outline: 2px solid var(--cold);
-        outline-offset: 2px;
+      [aria-checked='true'] i::before {
+        transform: translateX(1.25rem);
       }
     `,
   ]

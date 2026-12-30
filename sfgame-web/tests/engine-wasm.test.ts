@@ -1,9 +1,7 @@
-// Moonbit 引擎产物引导契约：零 import、导出 memory、容量钉死、canary 双向握手。
-// 寻址约定（导出地址 = FixedArray 数据区首）是全部零拷贝 view 的前提，
-// 宿主写→内核读回、内核写→宿主读双向校验，工具链升级变更布局时响亮失败
+// 导出地址 = 数组数据区首，是全部零拷贝视图的前提
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { GRID_MAX_NX, GRID_MAX_NY } from '../app/game/grid-limits.ts'
 
 interface MbExports {
@@ -15,15 +13,11 @@ interface MbExports {
   fMaxNx(): number
   fMaxNy(): number
   tSdfCap(): number
-  bTerrainFieldCap(): number
-  bTerrainCap(): number
-  bVertexStride(): number
 }
 
 function boot(): MbExports {
   const p = fileURLToPath(new URL('../app/wasm/sfengine.wasm', import.meta.url))
   const m = new WebAssembly.Module(readFileSync(p))
-  // 外部宿主直调库：不允许任何 import（出现即链接契约漂移）
   expect(WebAssembly.Module.imports(m)).toHaveLength(0)
   const inst = new WebAssembly.Instance(m, {})
   return inst.exports as unknown as MbExports
@@ -32,14 +26,12 @@ function boot(): MbExports {
 test('零 import 且导出 memory（视图直建）', () => {
   const ex = boot()
   expect(ex.memory).toBeInstanceOf(WebAssembly.Memory)
-  // 产物不带 shared 位（SAB/COI 已整体移除）：内存恒为普通 ArrayBuffer，无跨域隔离依赖
   expect(ex.memory.buffer).not.toBeInstanceOf(SharedArrayBuffer)
 })
 
 test('内存容量钉死（增长被拒，宿主视图不 detach）', () => {
   const ex = boot()
   const before = ex.memory.buffer
-  // min=max：运行期增长被拒（JS API 抛 RangeError），buffer 保持附着——宿主缓存视图的前提
   expect(() => ex.memory.grow(1)).toThrow(RangeError)
   expect(ex.memory.buffer).toBe(before)
 })
@@ -67,23 +59,15 @@ test('实例隔离：各实例独立内存', () => {
   expect(b.canary_get(0)).toBe(0)
 })
 
-// 网格容量三处同源：moon/grid.mbt（内核钉死）↔ app/game/grid-limits.ts（schema 镜像）
-// 改任何一侧漏另一侧，此处响亮失败——上次事故（关卡过 --verify 但运行时超容量）即两侧脱钩
+// 两侧脱钩会让关卡通过离线校验却在运行时超容量
 test('网格容量：内核导出与 grid-limits 镜像一致', () => {
   const ex = boot()
   expect(ex.fMaxNx()).toBe(GRID_MAX_NX)
   expect(ex.fMaxNy()).toBe(GRID_MAX_NY)
   const cells = GRID_MAX_NX * GRID_MAX_NY
   expect(ex.tSdfCap()).toBe(cells)
-  expect(ex.bTerrainFieldCap()).toBe(cells)
-  // marching squares 常规路径最坏 3 三角/格（三固角扇形化）= 9 顶点
-  expect(ex.bTerrainCap()).toBe(cells * 9)
-  // 顶点 stride：TS 镜像 VERTEX_STRIDE（render/batch.ts）——内核侧改布局此处响亮失败
-  expect(ex.bVertexStride()).toBe(6)
 })
 
-// 内核执行侧守卫的负向 canary：容量常量镜像之外，超限/非法参数必须在 init 处被拒
-//（守卫被误删时门面会放行，越界读写表现为静默错误物理——此处是唯一回归守护）
 test('内核守卫：超容量/非法参数 init 被拒', async () => {
   const ex = boot() as unknown as MbExports & {
     init: (...a: unknown[]) => number
@@ -92,7 +76,6 @@ test('内核守卫：超容量/非法参数 init 被拒', async () => {
   expect(ex.init(GRID_MAX_NX + 1, 36, ...params)).not.toBe(0)
   expect(ex.init(48, GRID_MAX_NY + 1, ...params)).not.toBe(0)
   expect(ex.init(2, 2, ...params)).not.toBe(0)
-  // margin 越界（> nx−2）与 cell 非正均被拒
   expect(ex.init(48, 36, 0.75, 2.0, 9, 3.4, 0.997, 0.99, 12, 47)).not.toBe(0)
   expect(ex.init(48, 36, 0, 2.0, 9, 3.4, 0.997, 0.99, 12, 0)).not.toBe(0)
   expect(ex.init(48, 36, 0.75, 2.0, 9, 3.4, 0.997, 0.99, 12, 0)).toBe(0)

@@ -1,0 +1,67 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "man-tian",
+  "name": "满天",
+  "tagline": "点亮整片天空",
+  "theme": "candy",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "48 - 8*ss((x-52)/8) - y"
+  },
+  "budget": {
+    "hot": 3,
+    "cold": 2
+  },
+  "spawn": {
+    "x": -5,
+    "y": 12,
+    "vx": 26
+  },
+  "goals": [
+    {
+      "x": 66,
+      "r": 10
+    }
+  ],
+  "ambient": {
+    "x": 1.2,
+    "y": 0
+  },
+  "balloonGate": true,
+  "balloons": [
+    {
+      "x": 24,
+      "y": 21,
+      "r": 4.6
+    },
+    {
+      "x": 38,
+      "y": 22,
+      "r": 4.6
+    },
+    {
+      "x": 52,
+      "y": 36,
+      "r": 4.6
+    }
+  ],
+  "feathers": [
+    {
+      "x": 46,
+      "y": 24
+    },
+    {
+      "x": 51.5,
+      "y": 30
+    }
+  ],
+  "par": 43,
+  "win": {
+    "title": "满天",
+    "text": "整片天空，都是你放飞的。"
+  }
+}

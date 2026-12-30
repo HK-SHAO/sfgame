@@ -1,28 +1,32 @@
-// 模拟 worker：LevelSimulation + 示踪 + 云 + 拖尾 + 风采样 + 落地判定整体迁入。
-// 主线程只发消息、收帧快照渲染；场/示踪逐 tick 拷贝随 frame 送出（协议见 worker-protocol.ts）。
-// 引擎实例跨关卡复用：fluid_init 全量复位已保证安全（engine-reuse.test 钉死），load 只重建模拟对象。
-// 消息处理在 wasm 引导完成前即可注册：load 恒为第一条消息，await 引擎就绪后按序消费（队列 FIFO 不丢消息）
 import engineUrl from '../wasm/sfengine.wasm?url'
 import { bootEngine, mainEngine, type EngineHandle } from '../wasm/engine.ts'
 import { LevelSimulation } from '../game/simulation.ts'
 import { levelFromJson } from '../game/level-format.ts'
 import { levelSeed } from '../game/seed.ts'
+import { totalPenaltySeconds } from '../game/timer.ts'
+import { SIM_DT } from '../core/loop.ts'
+import { buildWindProbes, isLanding, sampleWind } from '../core/wind.ts'
 import { Tracers, TRAIL_LEN } from './particles.ts'
 import { Clouds } from './clouds.ts'
 import { PLANE_TRAIL_FADE, PLANE_TRAIL_MAX_POINTS, PLANE_TRAIL_SAMPLE, Trail } from './trail.ts'
-import { buildWindProbes, isLanding, sampleWind } from '../core/wind.ts'
 import { FLUID_MARGIN } from './terrain.ts'
-import { totalPenaltySeconds } from '../game/timer.ts'
-import type { Source } from '../game/types.ts'
-import type { SimRequest, SimEvent, FrameSnapshot, PlaneTrailView, SimViews } from './worker-protocol.ts'
-import { TRACER_COUNT } from './worker-protocol.ts'
+import { packField, packTracers } from './frame-pack.ts'
+import {
+  TRACER_COUNT,
+  TRACER_TEX_W,
+  type FrameSnapshot,
+  type SimCue,
+  type SimEvent,
+  type SimRequest,
+  type SourceView,
+} from './worker-protocol.ts'
 
-// 落地音节流（墙钟）：连续落地不叠音（同原 controller 逻辑）
-const LAND_SOUND_MIN_INTERVAL = 150
+const LAND_MIN_GAP = 0.15
+// 高倍速一批多步时按墙钟穿插出帧，画面不因批量推进而掉帧
+const FRAME_GAP_MS = 14
+const TRACER_FLOATS = TRACER_COUNT * TRACER_TEX_W * 4
 
-// worker 全局 postMessage：DOM lib 把 self 按 Window 键入（签名带 targetOrigin），窄化为专用口
-const post = (msg: SimEvent, transfer?: Transferable[]) =>
-  (self as unknown as { postMessage(m: unknown, transfer?: Transferable[]): void }).postMessage(msg, transfer)
+type Body<T> = T extends unknown ? Omit<T, 'epoch'> : never
 
 let engine: EngineHandle
 let sim: LevelSimulation
@@ -30,259 +34,241 @@ let tracers: Tracers
 let clouds: Clouds
 let planeTrail: Trail
 let windProbes: { x: number; y: number }[]
-let lastPhase: 'playing' | 'won' = 'playing'
-let lastHudKey = ''
+let epoch = -1
+let lastHud = ''
 let lastLand = -Infinity
-let lastRevealed = true
+let lostSent = false
+let cues: SimCue[] = []
+let fieldPool: ArrayBuffer[] = []
+let tracerPool: ArrayBuffer[] = []
 const tmpAir = { x: 0, y: 0 }
-const windSample = { field: 0, rel: 0 }
+const wind = { field: 0, rel: 0 }
 
-// 复用 bootEngine 预建实例而非 createEngine 再建：内存 min=max 钉死 32MB/实例（moon.pkg），
-// worker 内多建一份即白耗；单实例无竞争，复用安全由 engine-reuse.test 钉死
+function post(msg: Body<SimEvent>, transfer: Transferable[] = []) {
+  ;(self as unknown as { postMessage(m: SimEvent, t: Transferable[]): void }).postMessage(
+    { ...msg, epoch } as SimEvent,
+    transfer,
+  )
+}
+
 const enginePromise = bootEngine(async () => {
   const res = await fetch(engineUrl)
   if (!res.ok) throw new Error(`wasm ${res.status}`)
   return new Uint8Array(await res.arrayBuffer())
 }).then((boot) => {
-  if (!boot.ok) throw new Error(`sim worker: wasm 加载失败：${boot.error}`)
+  if (!boot.ok) throw new Error(`WASM 引擎加载失败：${boot.error}`)
   return mainEngine()
 })
 
 self.addEventListener('message', (e: MessageEvent<SimRequest>) => {
-  void (async () => {
-    try {
-      engine = await enginePromise
-      switch (e.data.t) {
-        case 'load':
-          loadLevel(e.data)
-          break
-        case 'tick':
-          tick(e.data.dt)
-          break
-        case 'place':
-          place(e.data)
-          break
-        case 'remove':
-          remove(e.data.id)
-          break
-        case 'applySources':
-          applySources(e.data.list)
-          break
-        case 'restart':
-          restart()
-          break
-        case 'pause':
-          setPaused(e.data.v)
-          break
-      }
-    } catch (err) {
-      // 冒泡为未捕获异常 → 主线程 worker.onerror 停机（无回退路径，见 controller）
-      setTimeout(() => {
-        throw err
-      })
-    }
-  })()
+  void enginePromise
+    .then((h) => {
+      engine = h
+      handle(e.data)
+    })
+    .catch((err: unknown) => post({ t: 'fatal', message: err instanceof Error ? err.message : String(err) }))
 })
 
-function loadLevel(m: Extract<SimRequest, { t: 'load' }>) {
+function handle(m: SimRequest) {
+  if (m.t === 'load') {
+    epoch = m.epoch
+    load(m)
+    return
+  }
+  if (m.epoch !== epoch) return
+  switch (m.t) {
+    case 'step':
+      recycle(m.recycle)
+      step(m.n)
+      return
+    case 'place': {
+      const s = sim.placeSource(m.x, m.y, m.kind)
+      if (!s) {
+        post({ t: 'deny', kind: m.kind, clientX: m.clientX, clientY: m.clientY })
+        return
+      }
+      post({ t: 'placed', kind: m.kind, x: s.x, y: s.y })
+      postSources()
+      break
+    }
+    case 'remove':
+      if (!sim.removeSource(m.id)) return
+      post({ t: 'removed' })
+      postSources()
+      break
+    case 'sources':
+      if (sim.phase === 'won') sim.resumePlay()
+      sim.applySources(m.list)
+      postSources()
+      break
+    case 'restart':
+      sim.restart()
+      planeTrail.clear()
+      lastLand = -Infinity
+      lostSent = false
+      break
+    case 'pause':
+      sim.setPaused(m.v)
+      break
+  }
+  maybeHud()
+  postFrame(0, 0)
+}
+
+function load(m: Extract<SimRequest, { t: 'load' }>) {
   const level = levelFromJson(m.json, true)
   const world = level.world
-  sim = new LevelSimulation(level, engine, { unlimited: m.unlimited ?? false })
+  sim = new LevelSimulation(level, engine, { unlimited: m.unlimited })
+  sim.applySources(m.sources)
   tracers = new Tracers(
-    engine, TRACER_COUNT, world, sim.terrain, TRAIL_LEN, FLUID_MARGIN,
+    engine,
+    TRACER_COUNT,
+    world,
+    sim.terrain,
+    TRAIL_LEN,
+    FLUID_MARGIN,
     levelSeed(level.id, 0x85ebca6b),
   )
   clouds = new Clouds(levelSeed(level.id), world, sim.terrain)
   planeTrail = new Trail(PLANE_TRAIL_MAX_POINTS, PLANE_TRAIL_SAMPLE, PLANE_TRAIL_FADE)
   windProbes = buildWindProbes(world.w, world.h)
-  lastPhase = 'playing'
-  lastHudKey = ''
+  lastHud = ''
   lastLand = -Infinity
-  lastRevealed = sim.revealed
-  // 地形场独立副本可转移：sim 物理仍持有原场（转移会 detach 视图）
-  const field = new Float32Array(sim.terrain.field)
-  post({
-    t: 'ready',
-    terrain: {
-      nx: sim.terrain.nx,
-      ny: sim.terrain.ny,
-      cell: sim.terrain.cell,
-      originX: sim.terrain.originX,
-      originY: sim.terrain.originY,
-      field,
+  lostSent = false
+  cues = []
+  fieldPool = []
+  const t = sim.terrain
+  const field = t.field.slice()
+  post(
+    {
+      t: 'ready',
+      level: {
+        terrain: { nx: t.nx, ny: t.ny, cell: t.cell, origin: t.originX, field },
+        world,
+        goals: level.goals.map((g, i) => ({ x: g.x, r: g.r, anchorY: sim.goalAnchorY[i] })),
+        fixedSources: sim.fixedSources.map(sourceView),
+        fans: level.fans,
+        rings: level.rings,
+        feathers: level.feathers,
+      },
     },
-    world,
-    goals: level.goals.map((g, i) => ({ x: g.x, r: g.r, anchorY: sim.goalAnchorY[i] })),
-    fixedSources: sim.fixedSources.map(toSourceView),
-    fans: sim.fans,
-  }, [field.buffer])
+    [field.buffer],
+  )
   maybeHud()
+  postFrame(0, 0)
 }
 
-const toSourceView = (s: Source) => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, born: s.born, wallBorn: s.wallBorn })
+const sourceView = (s: SourceView): SourceView => ({ id: s.id, kind: s.kind, x: s.x, y: s.y })
 
-function tick(dt: number) {
-  const t0 = performance.now()
-  const frozen = sim.paused || sim.phase === 'won'
-  const visitedBefore = sim.visitedCount
-  if (!frozen) {
-    const p = sim.plane
-    const altBefore = sim.terrain.sample(p.x, p.y)
-    const vyBefore = p.vy
-
-    sim.step(dt)
-    tracers.step(dt, sim.sources)
-    clouds.step(dt, sim.fluid)
-    planeTrail.push(p.x, p.y, sim.time)
-
-    sampleWind(sim.fluid, windProbes, p, tmpAir, windSample)
-    post({ t: 'wind', field: windSample.field, rel: windSample.rel, px: p.x })
-    const altAfter = sim.terrain.sample(p.x, p.y)
-    if (isLanding(altBefore, altAfter, vyBefore)) {
-      const now = performance.now()
-      if (now - lastLand > LAND_SOUND_MIN_INTERVAL) {
-        lastLand = now
-        post({ t: 'land', intensity: Math.abs(vyBefore) })
-      }
-    }
-  }
-  if (sim.visitedCount > visitedBefore) {
-    post({ t: 'visited', won: sim.phase === 'won' })
-  }
-  if (sim.revealed !== lastRevealed) {
-    lastRevealed = sim.revealed
-    if (sim.revealed) post({ t: 'revealed' })
-  }
-  if (sim.phase !== lastPhase) {
-    lastPhase = sim.phase
-    post({ t: 'phase', phase: sim.phase, won: sim.phase === 'won' })
-  }
-  maybeHud()
-  const snapshot = buildSnapshot()
-  // 视图拷贝随帧送出，transfer 移交所有权免双份拷贝（worker 侧零拷贝切片后直接放手）；
-  // 拷贝成本计入 tickMs，governor 降级决策看到的是真实单 tick 耗时
-  const views = copyViews()
-  snapshot.tickMs = performance.now() - t0
-  post({ t: 'frame', snapshot, views }, Object.values(views).map((a) => a.buffer as ArrayBuffer))
-}
-
-function place(m: Extract<SimRequest, { t: 'place' }>) {
-  const source = sim.placeSource(m.x, m.y, m.kind)
-  if (source) {
-    post({ t: 'placed', kind: m.kind })
-    postSources()
+function step(n: number) {
+  let t0 = performance.now()
+  let done = 0
+  for (let i = 0; i < n; i++) {
+    stepOnce()
+    done++
+    const el = performance.now() - t0
+    if (i < n - 1 && el < FRAME_GAP_MS) continue
     maybeHud()
-  } else {
-    post({ t: 'deny', kind: m.kind, clientX: m.clientX, clientY: m.clientY })
+    postFrame(done, el / done)
+    done = 0
+    t0 = performance.now()
   }
 }
 
-function remove(id: number) {
-  if (sim.removeSource(id)) {
-    post({ t: 'removed' })
-    postSources()
-    maybeHud()
-  }
-}
-
-// 原 controller.applySources 的获胜态复位也随迁（sim 状态只在 worker）：
-// URL 恢复/重排时重开一局（胜负判定与气球归零，不抹玩家布源）
-function applySources(list: { x: number; y: number; kind: 'hot' | 'cold' }[]) {
+function stepOnce() {
+  if (sim.paused) return
   if (sim.phase === 'won') {
-    sim.resumePlay()
-    lastPhase = 'playing'
-    lastRevealed = sim.revealed
+    sim.stepAfterglow(SIM_DT)
+    tracers.step(SIM_DT, sim.sources)
+    clouds.step(SIM_DT, sim.fluid)
+    return
   }
-  sim.applySources(list)
-  postSources()
-  maybeHud()
+  const p = sim.plane
+  const altBefore = sim.terrain.sample(p.x, p.y)
+  const vyBefore = p.vy
+  const visitedBefore = sim.visited.slice()
+  const revealedBefore = sim.revealed
+
+  sim.step(SIM_DT)
+  tracers.step(SIM_DT, sim.sources)
+  clouds.step(SIM_DT, sim.fluid)
+  planeTrail.push(p.x, p.y, sim.time)
+  sampleWind(sim.fluid, windProbes, p, tmpAir, wind)
+
+  if (isLanding(altBefore, sim.terrain.sample(p.x, p.y), vyBefore) && sim.time - lastLand > LAND_MIN_GAP) {
+    lastLand = sim.time
+    cues.push({ k: 'land', speed: vyBefore })
+  }
+  for (const i of sim.poppedNow) cues.push({ k: 'pop', i })
+  for (const i of sim.ringNow) cues.push({ k: 'ring', i })
+  for (const i of sim.featherNow) cues.push({ k: 'feather', i, n: sim.featherCount })
+  if (sim.revealed && !revealedBefore) cues.push({ k: 'reveal' })
+  sim.visited.forEach((v, i) => {
+    if (v && !visitedBefore[i]) cues.push({ k: 'goal', i, won: (sim.phase as string) === 'won' })
+  })
+  if (sim.lost && !lostSent) {
+    lostSent = true
+    cues.push({ k: 'lost' })
+  }
 }
 
-function restart() {
-  sim.restart()
-  planeTrail.clear()
-  lastPhase = 'playing'
-  lastLand = -Infinity
-  lastRevealed = sim.revealed
-  maybeHud()
-}
-
-function setPaused(v: boolean) {
-  sim.setPaused(v)
-  maybeHud()
-}
-
-// hud 只发静态字段变化（phase/预算/源数/暂停）：时间与罚时随帧快照走（onStatus 渲染驱动）
+// 只在字段变化时发：时间与罚时随帧走
 function maybeHud() {
   const s = sim.hudState()
-  const key = `${s.phase}|${s.hotLeft}|${s.coldLeft}|${s.sources}|${s.paused}`
-  if (key !== lastHudKey) {
-    lastHudKey = key
-    post({ t: 'hud', state: s })
-  }
+  const key = `${s.phase}|${s.hotLeft}|${s.coldLeft}|${s.sources}|${s.feathers}|${s.paused}`
+  if (key === lastHud) return
+  lastHud = key
+  post({ t: 'hud', state: s })
 }
 
 function postSources() {
   post({ t: 'sources', list: sim.sources.map((s) => ({ x: s.x, y: s.y, kind: s.kind })) })
 }
 
-// 快照只发每帧动态标量与 JS 侧状态；场/示踪大数组走 copyViews 另行 transfer
-function buildSnapshot(): FrameSnapshot {
-  return {
-    clouds: {
-      count: clouds.count,
-      x: Float32Array.from(clouds.x),
-      y: Float32Array.from(clouds.y),
-      radius: Float32Array.from(clouds.radius),
-      alpha: Float32Array.from(clouds.alpha),
-      seed: Float32Array.from(clouds.seed),
-    },
-    planeTrail: buildPlaneTrailView(),
-    plane: { x: sim.plane.x, y: sim.plane.y, angle: sim.plane.angle },
-    sources: sim.sources.map(toSourceView),
-    visited: sim.visited.slice(),
-    balloons: sim.balloons.map((b) => ({ x: b.x + b.ox, y: b.y + b.oy, ax: b.x, ay: b.y, r: b.r, alive: b.alive, poppedAt: b.poppedAt })),
-    goalsRevealed: sim.revealed,
-    time: sim.time,
-    extra: totalPenaltySeconds(sim.sources.length, sim.groundedTime),
-    phase: sim.phase,
-    ambient: { x: engine.ambient.x, y: engine.ambient.y, t: engine.ambient.t },
-    tickMs: 0,
+function recycle(bufs: ArrayBuffer[]) {
+  const fieldBytes = sim.terrain.nx * sim.terrain.ny * 4
+  for (const b of bufs) {
+    if (b.byteLength === TRACER_FLOATS * 4) tracerPool.push(b)
+    else if (b.byteLength === fieldBytes) fieldPool.push(b)
   }
 }
 
-function buildPlaneTrailView(): PlaneTrailView {
-  const n = planeTrail.count
-  const tx = new Float32Array(n)
-  const ty = new Float32Array(n)
-  const tt = new Float32Array(n)
-  planeTrail.forEachPoint((x, y, t, k) => {
-    tx[k] = x
-    ty[k] = y
-    tt[k] = t
-  })
-  return { count: n, time: planeTrail.time, tx, ty, tt }
+function postFrame(steps: number, tickMs: number) {
+  const { nx, ny, mask } = sim.terrain
+  const field = new Uint8Array(fieldPool.pop() ?? new ArrayBuffer(nx * ny * 4))
+  packField(field, sim.fluid.fieldViews(), mask, engine.ambient)
+  const packed = new Float32Array(tracerPool.pop() ?? new ArrayBuffer(TRACER_FLOATS * 4))
+  packTracers(packed, tracers)
+  const out = cues
+  cues = []
+  post({ t: 'frame', steps, tickMs, snapshot: snapshot(), cues: out, field, tracers: packed }, [
+    field.buffer,
+    packed.buffer,
+  ])
 }
 
-// 兼容模式视图拷贝：与主线程 buildViews 同布局（导出地址同源），slice 出独立可转移副本
-function copyViews(): SimViews {
-  const mem = engine.memory.buffer
-  const ex = engine.ex
-  const n = sim.terrain.nx * sim.terrain.ny
-  const f = (off: number, len: number) => new Float32Array(mem, off, len).slice()
+function snapshot(): FrameSnapshot {
+  const p = sim.plane
+  const cloud = new Float32Array(clouds.count * 4)
+  for (let i = 0; i < clouds.count; i++) cloud.set([clouds.x[i], clouds.y[i], clouds.radius[i], clouds.alpha[i]], i * 4)
+  const trail = new Float32Array(planeTrail.count * 3)
+  planeTrail.forEachPoint((x, y, t, k) => {
+    trail[k * 3] = x
+    trail[k * 3 + 1] = y
+    trail[k * 3 + 2] = t
+  })
   return {
-    u: f(ex.fieldU(), n),
-    v: f(ex.fieldV(), n),
-    t: f(ex.fieldT(), n),
-    fxU: f(ex.fieldFxU(), n),
-    fxV: f(ex.fieldFxV(), n),
-    tracerX: f(ex.tXBuf(), TRACER_COUNT),
-    tracerY: f(ex.tYBuf(), TRACER_COUNT),
-    life: f(ex.tLifeBuf(), TRACER_COUNT),
-    maxLife: f(ex.tMaxLifeBuf(), TRACER_COUNT),
-    trailX: f(ex.tTrailXBuf(), TRACER_COUNT * TRAIL_LEN),
-    trailY: f(ex.tTrailYBuf(), TRACER_COUNT * TRAIL_LEN),
-    trailT: f(ex.tTrailTBuf(), TRACER_COUNT * TRAIL_LEN),
-    trailN: new Uint8Array(mem, ex.tTrailNBuf(), TRACER_COUNT).slice(),
+    time: sim.time,
+    extra: totalPenaltySeconds(sim.sources.length, sim.groundedTime),
+    phase: sim.phase,
+    plane: { x: p.x, y: p.y, vx: p.vx, vy: p.vy, angle: p.angle },
+    sources: sim.sources.map(sourceView),
+    visited: sim.visited.slice(),
+    feathers: sim.feathers.slice(),
+    balloons: sim.balloons.map((b) => ({ x: b.x + b.ox, y: b.y + b.oy, ax: b.x, ay: b.y, r: b.r, alive: b.alive })),
+    goalsRevealed: sim.revealed,
+    clouds: cloud,
+    planeTrail: trail,
+    wind: { ...wind },
   }
 }

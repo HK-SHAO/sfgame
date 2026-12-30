@@ -1,5 +1,4 @@
-// utf8 字节 → base64url（无 padding，+/→-_）；btoa 不支持中文，故经字节编码。
-// 字母表全为 URLSearchParams 直通字符，query 里全程零百分号转义
+// btoa 不收中文，故先转字节；字母表在 query 内无需转义
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
 export function toBase64Url(bytes: Uint8Array): string {
@@ -15,7 +14,6 @@ export function toBase64Url(bytes: Uint8Array): string {
   return out
 }
 
-// 宽松解码：字母表外字符跳过（对齐无 padding 的容错），返回解码字节
 export function fromBase64Url(s: string): Uint8Array {
   const out = new Uint8Array(Math.floor((s.length * 3) / 4))
   let bit = 0

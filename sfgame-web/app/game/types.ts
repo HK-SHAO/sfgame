@@ -23,20 +23,35 @@ interface AmbientDef {
 
 interface GoalDef {
   x: number
-  // 锚点 y（杆底落点，检测圆在其上 GOAL_LIFT 处）；缺省 = 该 x 处地表高度（贴地自动放）
+  // 杆底高度，抵达圆在其上 GOAL_LIFT 处；缺省贴地
   y?: number
   r: number
 }
 
-// 气球：锚定障碍（不是目标）。锚点固定，随当地风微摆；飞机撞入即爆并受反推；
-// balloonGate 开启时全部击破才揭示并判定 goals
+// 障碍而非目标：撞入即爆并反推飞机
 interface BalloonDef {
   x: number
   y: number
   r: number
 }
 
-// 关卡自带、玩家不可移除/撤销的热冷源（不占预算）；power 可选（默认 1，强度倍数）
+// 光羽：可选收集物，不影响过关，集齐一枚星
+export interface FeatherDef {
+  x: number
+  y: number
+}
+
+// 穿过即改沿 dir 以 power 飞出（弧度，y 向下）
+export interface RingDef {
+  x: number
+  y: number
+  dir: number
+  power: number
+}
+
+export const THEMES = ['dawn', 'ember', 'frost', 'night', 'candy', 'cosmos'] as const
+export type ThemeId = (typeof THEMES)[number]
+
 interface FixedSourceDef {
   x: number
   y: number
@@ -44,7 +59,7 @@ interface FixedSourceDef {
   power?: number
 }
 
-// 风扇：持续向 dir（弧度，0 = +x，y 向下）吹出气流；swing/period 可选 = 摇头风扇
+// 沿 dir 吹风（弧度，0 = +x，y 向下）；给出 swing/period 即摇头
 export interface FanDef {
   x: number
   y: number
@@ -54,9 +69,7 @@ export interface FanDef {
   period?: number
 }
 
-// 关卡协议 v1（JSON 可序列化的唯一事实来源，见 levels/*.json）；不内置参考解——玩家解法记录在本地（progress.ts，与关卡 hash 绑定）
 export interface LevelJson {
-  // 编辑器 schema 提示（可选字段），运行时不做版本强制（level-validate.ts）
   $schema?: string
   id: string
   name: string
@@ -65,7 +78,7 @@ export interface LevelJson {
   world: { w: number; h: number; cell: number }
   terrain: { sdf: string }
   budget: { hot: number; cold: number }
-  // 出生状态：可在世界外（如画布左外侧飞入）；vx/vy 为初速度
+  // 可在世界之外出生
   spawn: { x: number; y?: number; vx?: number; vy?: number }
   goals: GoalDef[]
   balloons?: BalloonDef[]
@@ -73,6 +86,12 @@ export interface LevelJson {
   ambient?: AmbientDef
   fixed?: FixedSourceDef[]
   fans?: FanDef[]
+  rings?: RingDef[]
+  feathers?: FeatherDef[]
+  // 时间星门槛：总耗时 ≤ par 秒
+  par?: number
+  theme?: ThemeId
+  hint?: string
 }
 
 export interface Source {
@@ -80,20 +99,20 @@ export interface Source {
   kind: SourceKind
   x: number
   y: number
-  born: number
-  // 墙钟出生时刻：渲染生长动画用（暂停/冻结时 sim 时钟不走，born 差值恒 0 会隐形）
-  wallBorn: number
-  // 仅固定源携带：注入强度倍数（玩家源无此字段，恒默认 1）
   power?: number
 }
 
-// 运行期关卡：从 LevelJson 单源派生（fixed/fans/balloons 必选化，$schema 仅编辑器提示故去掉），
-// terrain.sdf 字符串已编译为求值函数，原 JSON 挂 json 供哈希/回显
-export type LevelDef = Omit<LevelJson, '$schema' | 'terrain' | 'fixed' | 'fans' | 'balloons'> & {
+export type LevelDef = Omit<
+  LevelJson,
+  '$schema' | 'terrain' | 'fixed' | 'fans' | 'balloons' | 'rings' | 'feathers' | 'theme'
+> & {
   sdf: (x: number, y: number) => number
   fixed: FixedSourceDef[]
   fans: FanDef[]
   balloons: BalloonDef[]
+  rings: RingDef[]
+  feathers: FeatherDef[]
+  theme: ThemeId
   json: LevelJson
 }
 
@@ -104,5 +123,6 @@ export interface HudState {
   time: number
   extra: number
   sources: number
+  feathers: number
   paused: boolean
 }

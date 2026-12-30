@@ -1,6 +1,4 @@
-// 示踪粒子内核（assembly/tracers.ts 的 Moonbit 同构移植）：粒子状态全量驻留 wasm 内存，
-// 宿主每 tick 只写热源表并单次调用推进——风场采样直调流体（同包零跨界）、地形走宿主烘焙 SDF 场。
-// 粒子纯视觉不涉判定：PRNG 用确定性 mulberry32（宿主播种），与 AS 位级一致。
+// 示踪粒子只供观看，不参与判定；PRNG 由宿主播种，同一关逐位可复现
 
 ///|
 let t_count : Int = 400
@@ -22,16 +20,13 @@ let t_plume_life_min : Double = 0.9
 
 ///|
 let t_plume_life_span : Double = 1.2
-// 自然死亡转生羽流的概率：稳态羽流密度 ≈ 死亡率×概率×羽流寿命，与原强夺式注入同量级
 
 ///|
 let t_plume_chance : Double = 0.7
 
 ///|
 let t_plume_tries : Int = 4
-// 触地淡出时长：与宿主包络 FADE_OUT 同源（app/sim/particles.ts envelope）——
-// 尾迹可见度被 env 调制，同一常数保证粒子与尾迹同步溶散
-// 地形场容量 = 流体网格上限（grid.mbt 单点），超限 init 拒绝
+// 触地后粒子与尾迹在这段时间里同步散去
 
 ///|
 let t_fade_out : Double = 0.7
@@ -71,7 +66,6 @@ let trail_t : FixedArray[Float] = FixedArray::make(t_count * t_trail_len, 0.0)
 
 ///|
 let trail_n : FixedArray[Byte] = FixedArray::make(t_count, b'\x00')
-// 地形 SDF 场：宿主烘焙后原样上传（与流体掩码/飞机碰撞同源），格心值、双线性采样
 
 ///|
 let t_sdf : FixedArray[Float] = FixedArray::make(sdf_capacity, 0.0)
@@ -109,7 +103,7 @@ let ts : TState = TState::{
   src_now: 0,
 }
 
-// mulberry32：UInt 算术自然回绕、>> 为逻辑右移，与 JS/AS 的 imul + >>> 位级等价
+// UInt 自然回绕且 >> 为逻辑右移，与 JS 的 imul + >>> 等价
 
 ///|
 fn rnd() -> Double {
@@ -119,8 +113,6 @@ fn rnd() -> Double {
   z = z ^ (z + (z ^ (z >> 7)) * (z | 61U))
   (z ^ (z >> 14)).to_double() / 4294967296.0
 }
-
-// 双线性采样烘焙场：clamp 约定与流体 sample 同构（域外取边缘值 = 地形延展）
 
 ///|
 fn sdf_at(x : Double, y : Double) -> Double {
@@ -168,8 +160,7 @@ fn record_trail(i : Int) -> Unit {
   t_last_odo[i] = t_odo[i]
 }
 
-// 有热源时自然死亡按概率转生为羽流：粒子本已淡出完毕，无 alpha 突变；
-// 旧式强夺活粒子会让被夺者可见轨迹瞬消
+// 自然死亡后才转生为羽流：中途夺取会让可见轨迹瞬间消失
 
 ///|
 fn respawn(i : Int, scatter : Bool) -> Unit {
@@ -195,7 +186,6 @@ fn respawn(i : Int, scatter : Bool) -> Unit {
     }
   }
   for _ in 0..<t_respawn_tries {
-    // 拒绝采样：全场随机投点，落在离地表 ≥1.5 的空气区才出生（SDF 天然兼容任意地形）
     let x = 0.5 + rnd() * (ts.world_w - 1.0)
     let y = 2.0 + rnd() * (ts.world_h - 3.0)
     if sdf_at(x, y) < 1.5 {
@@ -210,7 +200,7 @@ fn respawn(i : Int, scatter : Bool) -> Unit {
       t_max_life[i]
     }
     reset_trail(i)
-    // 出生即记首段轨迹：左缘粒子出生即被风带走，延迟会墙边留空
+    // 出生即记首段轨迹，否则左缘会留空
     record_trail(i)
     return
   }
@@ -219,8 +209,6 @@ fn respawn(i : Int, scatter : Bool) -> Unit {
   t_life[i] = 0.1
   reset_trail(i)
 }
-
-// SDF 场须先由宿主写入 t_sdf 再调用；count/trailLen/场容量与编译期容量不符返回非 0（拒绝创建）
 
 ///|
 /// Initialize the tracer particle system (count, trail length, world bounds, SDF grid, PRNG seed).
@@ -242,7 +230,7 @@ pub fn tracers_init(
   if count != t_count || trail_len != t_trail_len {
     return 1
   }
-  // scell 非正/NaN（采样除零/NaN 场）拒绝；!(>0) 同时捕获 NaN（NaN 比较恒 false）
+  // !(> 0) 同时拦下 NaN
   if snx < 2 || sny < 2 || snx * sny > sdf_capacity || !(scell > 0.0) {
     return 2
   }
@@ -278,8 +266,7 @@ pub fn tracers_step(dt : Double, src_count : Int) -> Unit {
     sample_velocity(tx[i].to_double(), ty[i].to_double())
     let nx = tx[i].to_double() + (out_x() + (rnd() - 0.5) * 0.5) * dt
     let ny = ty[i].to_double() + (out_y() + (rnd() - 0.5) * 0.5) * dt
-    // 触地/出界 = 死亡路径归一：不提交本次位移（就地停驻），把剩余寿命压到淡出时长——
-    // 粒子与尾迹随宿主 env 包络同步溶散后走自然死亡，杜绝"全亮粒子+整条尾迹一帧瞬灭"
+    // 触地或出界：停在原地，把剩余寿命压到淡出时长，不整条瞬灭
     if sdf_at(nx, ny) < 0.4 ||
       ny < 1.0 - m ||
       nx < 1.0 - m ||

@@ -1,0 +1,156 @@
+import { LitElement, css, html, nothing } from 'lit'
+import { customElement, property, state } from 'lit/decorators.js'
+import type { LevelDef } from '../game/types.ts'
+import { levelNo } from '../game/levels.ts'
+import { base } from './shared-styles.ts'
+import { glass } from './glass.ts'
+
+const INTRO_MS = 2800
+const SAY_MS = 2000
+
+@customElement('sf-banner')
+export class SfBanner extends LitElement {
+  @property() hint = ''
+  @state() private level: LevelDef | null = null
+  @state() private note = ''
+  private introTimer = 0
+  private noteTimer = 0
+
+  intro(level: LevelDef) {
+    clearTimeout(this.introTimer)
+    this.note = ''
+    this.level = level
+    this.introTimer = window.setTimeout(() => (this.level = null), INTRO_MS)
+  }
+
+  say(text: string) {
+    clearTimeout(this.noteTimer)
+    this.note = text
+    this.noteTimer = window.setTimeout(() => (this.note = ''), SAY_MS)
+  }
+
+  override disconnectedCallback() {
+    clearTimeout(this.introTimer)
+    clearTimeout(this.noteTimer)
+    super.disconnectedCallback()
+  }
+
+  protected override render() {
+    const no = this.level ? levelNo(this.level.id) : 0
+    const line = this.note || (this.level ? '' : this.hint)
+    return html`
+      ${
+        this.level
+          ? html`<div class="intro">
+              ${no > 0 ? html`<span>第 ${no} 关</span>` : nothing}
+              <h2 class="title-font">
+                ${Array.from(this.level.name).map((c, i) => html`<i style=${`--i: ${i}`}>${c}</i>`)}
+              </h2>
+              <p>${this.level.tagline}</p>
+            </div>`
+          : nothing
+      }
+      <div class="low" role="status"><p ${glass('float')} class=${line ? 'on' : ''}>${line || html`&nbsp;`}</p></div>
+    `
+  }
+
+  static styles = [
+    base,
+    css`
+      :host {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        pointer-events: none;
+        opacity: var(--ui);
+      }
+
+      .intro {
+        position: absolute;
+        inset: 22% 0 auto;
+        text-align: center;
+        color: #fff;
+        text-shadow:
+          0 0 0.25rem rgb(8 18 32 / 0.7),
+          0 0.125rem 1.25rem rgb(8 18 32 / 0.75);
+        animation: pass ${INTRO_MS}ms both;
+      }
+
+      .intro span {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: 0.2em;
+      }
+
+      h2 {
+        display: flex;
+        justify-content: center;
+        gap: 0.12em;
+        font-size: 5rem;
+        line-height: 1.2;
+      }
+
+      h2 i {
+        font-style: normal;
+        animation: lift 900ms calc(var(--i) * 90ms) var(--glide) both;
+      }
+
+      .intro p {
+        font-size: 1.375rem;
+        font-weight: 600;
+        animation: lift 900ms 240ms var(--glide) both;
+      }
+
+      .low {
+        position: absolute;
+        inset: auto var(--s4) calc(6rem + var(--safe-b));
+        display: flex;
+        justify-content: center;
+      }
+
+      .low p {
+        padding: 0.625rem 1.375rem;
+        border-radius: 1.5rem;
+        font-size: 1.125rem;
+        font-weight: 600;
+        text-align: center;
+        --glass: 0;
+        opacity: 0;
+        transform: translateY(0.75rem);
+        transition:
+          --glass 360ms var(--ease),
+          opacity 360ms var(--ease),
+          transform 520ms var(--glide);
+      }
+
+      .low p.on {
+        --glass: 1;
+        opacity: 1;
+        transform: none;
+      }
+
+      @keyframes lift {
+        from {
+          opacity: 0;
+          transform: translateY(1.5rem);
+        }
+      }
+
+      @keyframes pass {
+        0%,
+        78% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+    `,
+  ]
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'sf-banner': SfBanner
+  }
+}

@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit'
 import { customElement, query } from 'lit/decorators.js'
+import { glass } from '../ui/glass.ts'
 import { iconGear } from '../ui/icons.ts'
 
 const INERTIA_DAMP = 6
@@ -27,21 +28,19 @@ export class SfDevPanel extends LitElement {
     :host {
       position: fixed;
       inset: 0;
-      margin: calc(var(--hud-h))
-        calc(var(--dev-gap) + env(safe-area-inset-right, 0px))
-        calc(var(--dev-gap) + env(safe-area-inset-bottom, 0px))
-        calc(var(--dev-gap) + env(safe-area-inset-left, 0px));
+      margin: calc(4.75rem + var(--safe-t)) calc(var(--dev-gap) + env(safe-area-inset-right, 0px))
+        calc(var(--dev-gap) + env(safe-area-inset-bottom, 0px)) calc(var(--dev-gap) + env(safe-area-inset-left, 0px));
       transition: margin 180ms ease-out;
       z-index: 9999;
       pointer-events: none;
       --dev-gap: 0.5625rem;
-      --dev-fg: #ffe9c9;
-      --dev-hairline: rgba(255, 233, 201, 0.18);
-      --dev-hover: rgba(255, 233, 201, 0.08);
-      --dev-input: rgba(0, 0, 0, 0.35);
-      --dev-accent-fg: #1d160e;
-      --dev-accent-bg: #ffe9c9;
-      --dev-error: #ffc9b6;
+      --dev-fg: var(--ink);
+      --dev-hairline: var(--line);
+      --dev-hover: var(--fill);
+      --dev-input: var(--fill-2);
+      --dev-accent-fg: #fff;
+      --dev-accent-bg: var(--accent);
+      --dev-error: var(--hot);
     }
 
     .panel {
@@ -53,14 +52,12 @@ export class SfDevPanel extends LitElement {
       max-height: 100%;
       display: flex;
       flex-direction: column;
-      gap: var(--sp-1);
+      gap: var(--s1);
       overflow-y: auto;
       scrollbar-width: thin;
-      scrollbar-color: rgba(255, 233, 201, 0.25) transparent;
-      padding: var(--sp-1) var(--sp-2);
-      border-radius: var(--r-md);
-      corner-shape: squircle;
-      background: rgba(20, 18, 14, 0.72);
+      scrollbar-color: var(--line) transparent;
+      padding: var(--s1) var(--s2);
+      border-radius: 1.25rem;
       color: var(--dev-fg);
       pointer-events: auto;
       user-select: none;
@@ -71,9 +68,9 @@ export class SfDevPanel extends LitElement {
       flex: none;
       display: flex;
       align-items: center;
-      gap: var(--sp-2);
-      padding: var(--sp-1);
-      font-size: 0.6875rem;
+      gap: var(--s2);
+      padding: var(--s1);
+      font-size: 0.8125rem;
       line-height: 1.5;
       cursor: grab;
       touch-action: none;
@@ -139,7 +136,7 @@ export class SfDevPanel extends LitElement {
 
   protected override render() {
     return html`
-      <div class="panel">
+      <div ${glass('panel')} class="panel">
         <div class="head">
           ${iconGear}
           <span>开发面板</span>
@@ -165,8 +162,7 @@ export class SfDevPanel extends LitElement {
     this.prevT = e.timeStamp
     try {
       this.panelEl.setPointerCapture(e.pointerId)
-    } catch {
-    }
+    } catch {}
     window.addEventListener('pointermove', this.onMove)
     window.addEventListener('pointerup', this.onUp)
     window.addEventListener('pointercancel', this.endDrag)

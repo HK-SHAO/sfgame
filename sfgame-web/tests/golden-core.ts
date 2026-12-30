@@ -1,5 +1,4 @@
-// golden 计算核心（engine-golden.test.ts 与 scripts/print-golden.ts 共用单一事实源）：
-// 场景定义 + 哈希原语 + 期望值。改物理后先人工确认，再用 print-golden 打印新值回填 golden 字段
+// 与 scripts/print-golden.ts 共用
 import { bakeTerrain } from '../app/sim/terrain.ts'
 import { createEngine, type EngineHandle } from '../app/wasm/engine.ts'
 
@@ -37,79 +36,116 @@ export interface FluidScenario {
 }
 
 export const FLUID_SCENARIOS: [string, FluidScenario][] = [
-  ['热源羽流（平地、无边距）', {
-    nx: 48, ny: 36, margin: 0,
-    sdf: (_x, y) => 45 - y,
-    ambient: [0, 0, 0],
-    drive: (e, dt) => {
-      for (let i = 0; i < 3; i++) e.ex.addHeat(36, 38, 16 * dt)
+  [
+    '热源羽流（平地、无边距）',
+    {
+      nx: 48,
+      ny: 36,
+      margin: 0,
+      sdf: (_x, y) => 45 - y,
+      ambient: [0, 0, 0],
+      drive: (e, dt) => {
+        for (let i = 0; i < 3; i++) e.ex.addHeat(36, 38, 16 * dt)
+      },
+      probes: [
+        [36, 32],
+        [20, 20],
+        [50, 10],
+        [5, 40],
+      ],
+      golden: { u: '01099ab0', v: '9238dc34', t: '11a53755', fx: 'fc27d7d542d919c5', probes: 'be13e19e' },
     },
-    probes: [[36, 32], [20, 20], [50, 10], [5, 40]],
-    golden: { u: '01099ab0', v: '9238dc34', t: '11a53755', fx: 'fc27d7d542d919c5', probes: 'be13e19e' },
-  }],
-  ['冷源 + 环境风 + 温度偏置', {
-    nx: 48, ny: 36, margin: 0,
-    sdf: (_x, y) => 45 - y,
-    ambient: [0.3, -0.2, 1.5],
-    drive: (e, dt) => {
-      e.ex.addHeat(36, 20, -16 * dt)
+  ],
+  [
+    '冷源 + 环境风 + 温度偏置',
+    {
+      nx: 48,
+      ny: 36,
+      margin: 0,
+      sdf: (_x, y) => 45 - y,
+      ambient: [0.3, -0.2, 1.5],
+      drive: (e, dt) => {
+        e.ex.addHeat(36, 20, -16 * dt)
+      },
+      probes: [
+        [36, 26],
+        [10, 30],
+        [60, 42],
+        [24, 5],
+      ],
+      golden: { u: 'bf2b58cd', v: 'd3db4776', t: 'e17c711c', fx: 'fc27d7d542d919c5', probes: '0b77afbc' },
     },
-    probes: [[36, 26], [10, 30], [60, 42], [24, 5]],
-    golden: { u: 'bf2b58cd', v: 'd3db4776', t: 'e17c711c', fx: 'fc27d7d542d919c5', probes: '0b77afbc' },
-  }],
-  ['风扇注入 + 边距 sponge', {
-    nx: 48, ny: 36, margin: 4,
-    sdf: (_x, y) => 42 - y,
-    ambient: [0.15, 0, 0],
-    drive: (e) => {
-      e.ex.addForce(30, 30, 1, -0.3, 0.9, 3.2)
+  ],
+  [
+    '风扇注入 + 边距 sponge',
+    {
+      nx: 48,
+      ny: 36,
+      margin: 4,
+      sdf: (_x, y) => 42 - y,
+      ambient: [0.15, 0, 0],
+      drive: (e) => {
+        e.ex.addForce(30, 30, 1, -0.3, 0.9, 3.2)
+      },
+      probes: [
+        [30, 30],
+        [8, 24],
+        [52, 40],
+        [2, 2],
+      ],
+      golden: { u: '67158994', v: '3da9b7b2', t: '42d919c5', fx: '6d3fca7542d919c5', probes: '5f975249' },
     },
-    probes: [[30, 30], [8, 24], [52, 40], [2, 2]],
-    golden: { u: '67158994', v: '3da9b7b2', t: '42d919c5', fx: '6d3fca7542d919c5', probes: '5f975249' },
-  }],
-  ['坡地固体 + 奇数 nx', {
-    nx: 47, ny: 36, margin: 0,
-    sdf: (x, y) => 40 - y + x * 0.25,
-    ambient: [0.25, 0, 0.8],
-    drive: (e, dt) => {
-      e.ex.addHeat(20, 30, 14 * dt)
-      e.ex.addHeat(50, 26, -10 * dt)
+  ],
+  [
+    '坡地固体 + 奇数 nx',
+    {
+      nx: 47,
+      ny: 36,
+      margin: 0,
+      sdf: (x, y) => 40 - y + x * 0.25,
+      ambient: [0.25, 0, 0.8],
+      drive: (e, dt) => {
+        e.ex.addHeat(20, 30, 14 * dt)
+        e.ex.addHeat(50, 26, -10 * dt)
+      },
+      probes: [
+        [20, 24],
+        [50, 20],
+        [35, 12],
+        [6, 33],
+      ],
+      golden: { u: 'fa09e9f0', v: '3bf64859', t: '8125d243', fx: '6011dd835a3b60ab', probes: '22c131ff' },
     },
-    probes: [[20, 24], [50, 20], [35, 12], [6, 33]],
-    golden: { u: 'fa09e9f0', v: '3bf64859', t: '8125d243', fx: '6011dd835a3b60ab', probes: '22c131ff' },
-  }],
+  ],
 ]
-
-// 期望值（测试断言用；print-golden 只打印计算值供人工比对）
-export interface BatchGolden {
-  mix: { count: number; hash: string }
-  terrain: { count: number; hash: string }
-}
-
-export const BATCH_GOLDEN: BatchGolden = {
-  // 2026-08-19 重基线：mix 场景移除 polylineFade 段（−42 顶点，WASM 回落路径整体删除）——渲染 tessellate 有意删除，动力学未动
-  mix: { count: 1503, hash: 'bbb54d3d' },
-  terrain: { count: 1302, hash: '3450fc3b' },
-}
 
 export const TRACER_GOLDEN = {
   init: { x: 'c352a93c', y: 'c0b2db93', life: '7e1a20a0' },
   after240: {
-    // 2026-08-14 重基线：触地/出界死亡路径归一（就地淡出替代即时重生）——行为有意变更
-    x: '80dd3721', y: 'fb2e147f', life: '22ae2c31', maxLife: '61f04489',
-    trailX: '9011b718', trailY: 'f9680000', trailT: 'b10403f5', trailN: '74db9626',
+    x: '80dd3721',
+    y: 'fb2e147f',
+    life: '22ae2c31',
+    maxLife: '61f04489',
+    trailX: '9011b718',
+    trailY: 'f9680000',
+    trailT: 'b10403f5',
+    trailN: '74db9626',
   },
   time: '56db1d74',
 }
 
-export function runFluidGolden(name: string, sc: FluidScenario): { u: string; v: string; t: string; fx: string; probes: string } {
-  void name
+export function runFluidGolden(sc: FluidScenario): { u: string; v: string; t: string; fx: string; probes: string } {
   const h = createEngine()
   const cell = 1.5
   if (h.ex.init(sc.nx, sc.ny, cell, 2.0, 9, 3.4, 0.996, 0.99, 12, sc.margin) !== 0) {
     throw new Error(`init 失败：${sc.nx}×${sc.ny}`)
   }
-  const terrain = bakeTerrain(sc.sdf, { w: (sc.nx - 2 * sc.margin) * cell, h: (sc.ny - sc.margin) * cell }, cell, sc.margin * cell)
+  const terrain = bakeTerrain(
+    sc.sdf,
+    { w: (sc.nx - 2 * sc.margin) * cell, h: (sc.ny - sc.margin) * cell },
+    cell,
+    sc.margin * cell,
+  )
   if (terrain.nx !== sc.nx || terrain.ny !== sc.ny) throw new Error('烘焙尺寸不符')
   new Uint8Array(h.memory.buffer, h.ex.solidBuf(), sc.nx * sc.ny).set(terrain.mask)
   h.ex.rebuildSolid()
@@ -125,55 +161,27 @@ export function runFluidGolden(name: string, sc: FluidScenario): { u: string; v:
     h.ex.sampleVelocity(px, py)
     probes.push(h.ex.outX(), h.ex.outY(), h.ex.sampleTemp(px, py))
   }
-  return { u: f32Hash(h, h.ex.fieldU(), n), v: f32Hash(h, h.ex.fieldV(), n), t: f32Hash(h, h.ex.fieldT(), n), fx, probes: hashDoubles(probes) }
-}
-
-export function runBatchGolden(): BatchGolden {
-  // 混合图元场景
-  let h = createEngine()
-  let ex = h.ex
-  ex.bReset()
-  ex.bTri(0, 0, 10, 0, 5, 8, 1, 0.2, 0.3, 0.8)
-  ex.bRect(2, 3, 12, 9, 0.1, 0.9, 0.5, 1)
-  ex.bRectVGrad(0, 0, 20, 10, 1, 1, 1, 1, 0.2, 0.3, 0.9, 0.5)
-  ex.bDisc(15, 15, 6, 4, 0.7, 24, 0.9, 0.8, 0.1, 0.9)
-  ex.bDiscGrad(30, 20, 8, 20, 1, 1, 0.6, 1, 1, 0.4, 0.2, 0)
-  ex.bStroke(0, 0, 25, 12, 2.5, 0.2, 0.2, 0.8, 1, true)
-  ex.bStroke(5, 20, 5, 40, 1.5, 0.8, 0.1, 0.1, 1, false)
-  ex.bRing(40, 30, 7, 5, 0.3, 28, 1.8, 0.1, 0.7, 0.4, 0.85)
-  ex.bArc(50, 10, 9, 0.5, 4.2, 16, 2.2, 0.9, 0.9, 0.2, 0.7)
-  ex.bDashRing(60, 40, 11, 3, 2, 1.6, 0.3, 0.6, 0.9, 0.95)
-  const mixCount = ex.bCount()
-  const mixHash = f32Hash(h, ex.bData(), mixCount * 6)
-
-  // 地形 marching squares
-  h = createEngine()
-  ex = h.ex
-  const nx = 24
-  const ny = 18
-  const cell = 2.0
-  if (ex.bTerrainField(nx, ny, 0, 0, cell, 0.55, 0.45, 0.3, 0.2, 0.16, 0.12, 8) !== 0) throw new Error('terrainField 失败')
-  const field = new Float32Array(h.memory.buffer, ex.bTerrainFieldBuf(), ex.bTerrainFieldCap())
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const x = (i + 0.5) * cell
-      const y = (j + 0.5) * cell
-      field[j * nx + i] = Math.min(20 - y, Math.sqrt((x - 24) ** 2 + (y - 16) ** 2) - 6)
-    }
-  }
-  ex.bReset()
-  const terrainCount = ex.bTerrainDraw(0, 0, nx - 1, ny - 1)
-  const terrainHash = f32Hash(h, ex.bTerrainData(), terrainCount * 6)
-
   return {
-    mix: { count: mixCount, hash: mixHash },
-    terrain: { count: terrainCount, hash: terrainHash },
+    u: f32Hash(h, h.ex.fieldU(), n),
+    v: f32Hash(h, h.ex.fieldV(), n),
+    t: f32Hash(h, h.ex.fieldT(), n),
+    fx,
+    probes: hashDoubles(probes),
   }
 }
 
 export function runTracerGolden(): {
   init: { x: string; y: string; life: string }
-  after240: { x: string; y: string; life: string; maxLife: string; trailX: string; trailY: string; trailT: string; trailN: string }
+  after240: {
+    x: string
+    y: string
+    life: string
+    maxLife: string
+    trailX: string
+    trailY: string
+    trailT: string
+    trailN: string
+  }
   time: string
 } {
   const h = createEngine()

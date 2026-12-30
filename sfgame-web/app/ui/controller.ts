@@ -1,129 +1,118 @@
-import { GameLoop, MAX_TICKS_PER_FRAME, SIM_DT } from '../core/loop.ts'
+import { GameLoop } from '../core/loop.ts'
 import { sfx } from '../core/sfx.ts'
 import { bgm } from '../core/bgm.ts'
 import { fb } from '../core/feedback.ts'
-import { governor } from '../core/governor.ts'
-import { terrainFromField } from '../sim/terrain.ts'
+import { Governor } from '../core/governor.ts'
+import { SimHost } from '../sim/sim-host.ts'
+import type { FrameSnapshot, LevelView, SimCue, SimEvent, SourceView } from '../sim/worker-protocol.ts'
 import type { PressVisual, SourceKind } from '../sim/types.ts'
-import type { HudState, LevelDef, Source, SourcePlacement } from '../game/types.ts'
+import type { HudState, LevelDef, SourcePlacement } from '../game/types.ts'
+import { GhostRecorder, sampleGhost, type GhostPath } from '../game/ghost.ts'
+import { SOURCE_HIT_RADIUS } from '../game/simulation.ts'
+import { Stage, type StageMode } from '../render/stage.ts'
 import { GestureInput } from './input.ts'
-import { Renderer, balloonColor, type RenderView } from '../render/render.ts'
-import { mainEngine, type EngineHandle } from '../wasm/engine.ts'
+import { collectGlass } from './glass.ts'
 import type { PerfRecorder } from '../dev/devtools.ts'
-import type { FrameSnapshot, SimEvent, SimRequest, SimViews } from '../sim/worker-protocol.ts'
-import { SOURCE_HIT_RADIUS, TRACER_COUNT } from '../sim/worker-protocol.ts'
 
 export interface ControllerEvents {
   onHud(state: HudState): void
   onDeny(kind: SourceKind, clientX: number, clientY: number): void
   onSources(sources: SourcePlacement[]): void
   onStatus(time: number, extra: number): void
-  onFatal(message?: string): void
+  onLost(): void
+  onFatal(message: string): void
 }
 
+const LOST_RESTART_MS = 1100
+const ATTRACT_REPLAY_MS = 4200
+const RESIZE_SETTLE_MS = 60
+
 export class GameController {
-  private renderer: Renderer
-  private engine: EngineHandle
-  private worker: Worker
+  private stage: Stage
+  private sim = new SimHost()
   private loop: GameLoop
   private input: GestureInput
   private events: ControllerEvents
   private host: HTMLElement
-  private ro: ResizeObserver | null = null
+  private ro: ResizeObserver
+  private governor: Governor
   private press: PressVisual | null = null
-  private devTools: PerfRecorder | null = null
-  private tickMs = 0
-  private pendingTicks = 0
-  private rate = 1
-  private fitW = 0
-  private fitH = 0
-  private fitDpr = 0
-  private ready = false
   private snapshot: FrameSnapshot | null = null
-  private staticView: {
-    world: { w: number; h: number }
-    terrain: ReturnType<typeof terrainFromField>
-    goals: RenderView['goals']
-    fixedSources: RenderView['fixedSources']
-    fans: RenderView['fans']
-    views: SimViews | null
-  } | null = null
+  private view: LevelView | null = null
+  private level: LevelDef | null = null
+  private mode: StageMode = 'attract'
   private paused = false
-  private suppressSources = false
-  private world: { w: number; h: number }
+  private rate = 1
+  private tickMs = 0
+  private lastDraw = 0
+  private sizeKey = ''
+  private timer = 0
+  private resizeTimer = 0
+  private recorder = new GhostRecorder()
+  private ghost: GhostPath | null = null
+  private started = false
+  private calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  private opaque = window.matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)')
+  private homeInset = 0
+  devTools: PerfRecorder | null = null
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    level: LevelDef,
-    events: ControllerEvents,
-    host?: HTMLElement,
-    devTools?: PerfRecorder | null,
-  ) {
+  constructor(canvas: HTMLCanvasElement, host: HTMLElement, events: ControllerEvents) {
     this.events = events
-    this.host = host ?? canvas.parentElement ?? canvas
-    this.world = level.world
-    this.devTools = devTools ?? null
-    this.engine = mainEngine()
-    this.renderer = new Renderer(
-      canvas,
-      this.engine,
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : undefined,
-    )
-    this.renderer.setWorld(level.world)
-    this.worker = new Worker(new URL('../sim/sim-worker.ts', import.meta.url), { type: 'module' })
-    this.worker.onmessage = this.onWorkerMessage
-    this.worker.onerror = (e) => {
-      console.error('模拟 worker 启动失败：', e.message)
-      this.loop.stop()
-      this.events.onFatal(e.message)
-    }
-    this.loop = new GameLoop({ tick: this.tick, render: this.render })
+    this.host = host
+    this.governor = new Governor(undefined, window.matchMedia('(pointer: coarse)').matches ? 1 : 0)
+    this.stage = new Stage(canvas, this.calm)
+    this.stage.setQuality(this.governor.quality)
+    this.sim.onEvent = this.onSim
+    this.loop = new GameLoop({
+      advance: (n) => {
+        if (this.view && !this.paused) this.sim.advance(n)
+      },
+      render: this.render,
+    })
     this.input = new GestureInput(canvas, {
-      toWorld: (cx, cy) => this.renderer.toWorld(cx, cy),
+      toWorld: (x, y) => this.stage.toWorld(x, y),
       hitSource: (w) => this.hitSource(w.x, w.y),
       sourceGrabbed: (s) => {
         fb.grab()
-        this.press = {
-          kind: 'remove',
-          x: s.x,
-          y: s.y,
-          start: performance.now(),
-          sourceId: s.id,
-        }
+        this.press = { kind: 'remove', x: s.x, y: s.y, start: performance.now(), sourceId: s.id }
       },
       sourceReleased: (s) => {
         this.press = null
-        this.send({ t: 'remove', id: s.id })
+        this.stage.removed(s.x, s.y)
+        this.sim.send({ t: 'remove', id: s.id })
       },
       pressStarted: (w) => {
-        this.press = { kind: 'place', x: w.x, y: w.y, start: performance.now() }
+        this.press = { kind: 'place', source: this.input.kind, x: w.x, y: w.y, start: performance.now() }
       },
-      longPressConfirmed: (w, cx, cy) => this.tryPlace(w.x, w.y, 'cold', cx, cy),
-      tap: (w, cx, cy) => this.tryPlace(w.x, w.y, 'hot', cx, cy),
+      place: (w, kind, cx, cy) => this.place(w.x, w.y, kind, cx, cy),
       pressCancelled: () => {
         this.press = null
       },
-      secondaryTap: (w, cx, cy) => this.tryPlace(w.x, w.y, 'cold', cx, cy),
       denyAt: (kind, cx, cy) => this.deny(kind, cx, cy),
     })
-    this.send({ t: 'load', json: level.json, unlimited: this.devTools !== null })
-  }
-
-  start() {
-    if ('ResizeObserver' in window) {
-      this.ro = new ResizeObserver(() => this.fit())
-      this.ro.observe(this.host)
-    }
-    this.fit()
+    this.ro = new ResizeObserver(() => {
+      if (this.sizeKey === '') return this.fit()
+      clearTimeout(this.resizeTimer)
+      this.resizeTimer = window.setTimeout(() => this.fit(), RESIZE_SETTLE_MS)
+    })
+    this.ro.observe(host)
     this.loop.start()
   }
 
-  get renderable(): boolean {
-    return this.renderer.available
-  }
-
-  get failReason(): string {
-    return this.renderer.failReason
+  load(level: LevelDef, sources: SourcePlacement[], mode: StageMode, ghost: GhostPath | null) {
+    clearTimeout(this.timer)
+    this.level = level
+    this.mode = mode
+    this.view = null
+    this.snapshot = null
+    this.press = null
+    this.ghost = ghost
+    this.recorder.clear()
+    this.stage.setGhost(null)
+    this.setPaused(false)
+    sfx.fadeOutWind()
+    this.placeStage()
+    this.sim.load(level.json, mode === 'play' && this.devTools !== null, sources)
   }
 
   setRate(rate: number) {
@@ -131,69 +120,44 @@ export class GameController {
     this.loop.setRate(rate)
   }
 
-  destroy() {
-    this.loop.stop()
-    this.worker.terminate()
-    this.worker.onmessage = null
-    this.worker.onerror = null
-    this.input.destroy()
-    this.ro?.disconnect()
-    this.ro = null
-    sfx.fadeOutWind()
-    bgm.setPaused(false)
-    this.renderer.dispose()
-  }
-
   restart() {
-    this.send({ t: 'restart' })
-    bgm.setPaused(false)
+    clearTimeout(this.timer)
     this.press = null
+    this.sim.send({ t: 'restart' })
   }
 
   resetAll() {
-    this.send({ t: 'applySources', list: [] })
-    this.send({ t: 'restart' })
-    bgm.setPaused(false)
-    this.press = null
+    this.sim.send({ t: 'sources', list: [] })
+    this.restart()
   }
 
   togglePause() {
-    this.send({ t: 'pause', v: !this.paused })
+    if (this.snapshot?.phase === 'playing') this.sim.send({ t: 'pause', v: !this.paused })
   }
 
-  placeDigitDown(n: 1 | 2) {
-    this.input.digitDown(n)
+  applySources(list: SourcePlacement[]) {
+    this.sim.send({ t: 'sources', list })
   }
 
-  placeDigitUp(n: 1 | 2) {
-    this.input.digitUp(n)
+  placeAtHover(kind: SourceKind) {
+    this.input.placeAtHover(kind)
   }
 
-  applySources(list: SourcePlacement[], silent = false) {
-    this.suppressSources = silent
-    this.send({ t: 'applySources', list })
+  setKind(kind: SourceKind) {
+    this.input.kind = kind
   }
 
-  private send(msg: SimRequest) {
-    this.worker.postMessage(msg)
+  takeRecording(): GhostPath {
+    return this.recorder.path()
   }
 
-  private pixelRatio(): number {
-    return governor.pixelRatio(window.devicePixelRatio || 1)
+  setGhost(ghost: GhostPath | null) {
+    this.ghost = ghost
   }
 
-  private fit = () => {
-    const rect = this.host.getBoundingClientRect()
-    const w = Math.round(rect.width)
-    const h = Math.round(rect.height)
-    if (w === 0 || h === 0) return
-    const dpr = this.pixelRatio()
-    if (w === this.fitW && h === this.fitH && dpr === this.fitDpr) return
-    this.fitW = w
-    this.fitH = h
-    this.fitDpr = dpr
-    this.renderer.resize(w, h, dpr)
-    this.render()
+  private place(x: number, y: number, kind: SourceKind, clientX: number, clientY: number) {
+    this.press = null
+    this.sim.send({ t: 'place', x, y, kind, clientX, clientY })
   }
 
   private deny(kind: SourceKind, clientX: number, clientY: number) {
@@ -201,161 +165,183 @@ export class GameController {
     this.events.onDeny(kind, clientX, clientY)
   }
 
-  private tryPlace(x: number, y: number, kind: SourceKind, clientX: number, clientY: number) {
-    this.press = null
-    this.send({ t: 'place', x, y, kind, clientX, clientY })
-  }
-
-  private hitSource(x: number, y: number): Source | null {
-    const sources = this.snapshot?.sources
-    if (!sources) return null
-    let best: Source | null = null
-    let bestDist = SOURCE_HIT_RADIUS
-    for (const s of sources) {
-      const dx = s.x - x
-      const dy = s.y - y
-      const d = Math.sqrt(dx * dx + dy * dy)
-      if (d < bestDist) {
-        bestDist = d
+  private hitSource(x: number, y: number): SourceView | null {
+    let best: SourceView | null = null
+    let nearest = SOURCE_HIT_RADIUS
+    for (const s of this.snapshot?.sources ?? []) {
+      const d = Math.hypot(s.x - x, s.y - y)
+      if (d < nearest) {
+        nearest = d
         best = s
       }
     }
     return best
   }
 
-  private tick = (dt: number) => {
-    if (!this.ready || this.pendingTicks >= MAX_TICKS_PER_FRAME) return
-    this.pendingTicks++
-    this.send({ t: 'tick', dt })
+  private setPaused(v: boolean) {
+    this.paused = v
+    bgm.setPaused(v)
+    if (v) sfx.fadeOutWind()
   }
 
-  private render = () => {
-    const t0 = performance.now()
-    try {
-      const snap = this.snapshot
-      const st = this.staticView
-      if (!snap || !st) {
-        this.renderer.drawBoot(this.world)
-        return
-      }
-      const view: RenderView = {
-        ...st,
-        time: snap.time,
-        plane: snap.plane,
-        sources: snap.sources,
-        visited: snap.visited,
-        balloons: snap.balloons,
-        goalsRevealed: snap.goalsRevealed,
-        clouds: snap.clouds,
-        planeTrail: snap.planeTrail,
-        ambient: snap.ambient,
-      }
-      this.renderer.draw({ view, press: this.press, now: performance.now() })
-      this.events.onStatus(snap.time, snap.extra)
-      this.devTools?.record({
-        tickMs: this.tickMs,
-        batchMs: performance.now() - t0,
-        vertices: this.renderer.lastVertexCount,
-        uploadBytes: this.renderer.lastUploadBytes,
-        tracers: TRACER_COUNT,
-        dpr: this.pixelRatio(),
-      })
-      const cost = performance.now() - t0
-      this.tickMs = 0
-      if (governor.record(cost, this.rate)) this.fit()
-    } catch (err) {
-      this.events.onFatal(err instanceof Error ? err.message : String(err))
-      this.destroy()
+  private fit() {
+    const { width, height } = this.host.getBoundingClientRect()
+    if (width < 2 || height < 2) return
+    const dpr = Math.min(window.devicePixelRatio || 1, this.governor.quality.dpr)
+    const key = `${width}x${height}@${dpr}`
+    if (key === this.sizeKey) return
+    this.sizeKey = key
+    this.stage.resize(Math.round(width), Math.round(height), dpr)
+    this.placeStage()
+    this.governor.ease()
+  }
+
+  setInset(bottom: number) {
+    this.homeInset = bottom
+    this.placeStage()
+  }
+
+  private placeStage() {
+    const { height } = this.host.getBoundingClientRect()
+    this.stage.setInset(this.mode === 'play' || height < 2 ? 0 : Math.min(0.62, this.homeInset / height))
+  }
+
+  private render = (dt: number) => {
+    if (!this.view || this.sizeKey === '') return
+    const now = performance.now()
+    const interval = now - this.lastDraw
+    this.lastDraw = now
+    const hover = this.mode === 'play' ? this.input.hoverPoint : null
+    if (hover) this.stage.setLook((hover.x / window.innerWidth) * 2 - 1, 1 - (hover.y / window.innerHeight) * 2)
+    this.updateGhost()
+    this.stage.setGlass(
+      collectGlass(this.host.getBoundingClientRect(), Math.min(0.05, interval / 1000), this.calm),
+      this.opaque.matches ? 1 : 0,
+    )
+    this.stage.draw(dt, this.paused ? 0 : this.rate, this.press, hover ? this.stage.toWorld(hover.x, hover.y) : null)
+    if (this.snapshot && this.mode === 'play') this.events.onStatus(this.snapshot.time, this.snapshot.extra)
+    this.devTools?.record({
+      tickMs: this.tickMs,
+      drawMs: performance.now() - now,
+      draws: this.stage.stats.draws,
+      triangles: this.stage.stats.triangles,
+      tier: this.governor.level,
+      dpr: this.governor.quality.dpr,
+    })
+    this.tickMs = 0
+    if (this.governor.record(interval)) {
+      this.stage.setQuality(this.governor.quality)
+      this.fit()
     }
   }
 
-  private onWorkerMessage = (e: MessageEvent<SimEvent>) => {
-    const m = e.data
-    switch (m.t) {
+  private updateGhost() {
+    const s = this.snapshot
+    const at = this.ghost && s && s.phase === 'playing' ? sampleGhost(this.ghost, s.time) : null
+    this.stage.setGhost(at && s && Math.hypot(at.x - s.plane.x, at.y - s.plane.y) > 2 ? at : null)
+  }
+
+  private onSim = (e: SimEvent) => {
+    switch (e.t) {
       case 'ready':
-        this.onReady(m)
+        this.view = e.level
+        this.stage.load(e.level, this.level!.id, this.level!.theme, this.mode)
+        this.governor.ease()
+        this.started = false
         break
-      case 'frame':
-        this.pendingTicks = Math.max(0, this.pendingTicks - 1)
-        this.tickMs += m.snapshot.tickMs
-        this.detectPops(m.snapshot)
-        if (this.staticView) this.staticView.views = m.views
-        this.snapshot = m.snapshot
+      case 'frame': {
+        this.tickMs += e.tickMs * e.steps
+        const back = this.stage.setFrame(e.snapshot, e.steps, e.field, e.tracers)
+        this.sim.recycle(...back)
+        if (this.snapshot && e.snapshot.time < this.snapshot.time) this.recorder.clear()
+        this.snapshot = e.snapshot
+        if (e.snapshot.phase === 'playing') this.recorder.push(e.snapshot.time, e.snapshot.plane)
+        if (this.mode === 'play' && !this.paused) this.playWind(e.snapshot, e.steps)
+        for (const c of e.cues) this.onCue(c)
+        if (!this.started) {
+          this.started = true
+          this.host.dispatchEvent(new CustomEvent('stageready', { bubbles: true, composed: true }))
+        }
         break
+      }
       case 'hud':
-        this.onHud(m.state)
-        break
-      case 'phase':
-        if (m.phase === 'won') sfx.fadeOutWind()
-        break
-      case 'visited':
-        if (m.won) fb.win()
-        else fb.reward()
-        break
-      case 'revealed':
-        fb.reveal()
+        if (e.state.paused !== this.paused) {
+          this.setPaused(e.state.paused)
+          fb.pause(this.paused)
+        }
+        if (this.mode === 'play') this.events.onHud(e.state)
         break
       case 'placed':
-        if (m.kind === 'hot') fb.placeHot()
+        this.stage.placed(e.x, e.y, e.kind === 'hot')
+        if (e.kind === 'hot') fb.placeHot()
         else fb.placeCold()
         break
       case 'removed':
         fb.remove()
         break
       case 'deny':
-        this.deny(m.kind, m.clientX, m.clientY)
-        break
-      case 'wind':
-        sfx.updateWind(m.field, m.rel, SIM_DT)
-        sfx.setPlanePan(m.px, this.world.w)
-        break
-      case 'land':
-        fb.land(m.intensity)
+        this.deny(e.kind, e.clientX, e.clientY)
         break
       case 'sources':
-        if (this.suppressSources) {
-          this.suppressSources = false
-          break
-        }
-        this.events.onSources(m.list)
+        if (this.mode === 'play') this.events.onSources(e.list)
+        break
+      case 'fatal':
+        this.loop.stop()
+        this.events.onFatal(e.message)
         break
     }
   }
 
-  // 气球爆检测：相邻帧快照 diff（alive true→false），掉帧连爆逐个命中；
-  // restart 反向翻转（false→true）不触发，首帧无旧快照跳过
-  private detectPops(snap: FrameSnapshot) {
-    const prev = this.snapshot
-    if (!prev || prev.balloons.length !== snap.balloons.length) return
-    for (let i = 0; i < snap.balloons.length; i++) {
-      const nb = snap.balloons[i]
-      if (!nb.alive && prev.balloons[i].alive) {
-        this.renderer.burst(nb.x, nb.y, nb.r, balloonColor(i))
-        fb.balloonPop()
+  private playWind(s: FrameSnapshot, steps: number) {
+    if (s.phase !== 'playing' || steps === 0) return
+    sfx.updateWind(s.wind.field, s.wind.rel, steps / 60)
+    sfx.setPlanePan(s.plane.x, this.view!.world.w)
+  }
+
+  private onCue(c: SimCue) {
+    const view = this.view!
+    const loud = this.mode === 'play'
+    switch (c.k) {
+      case 'goal': {
+        const g = view.goals[c.i]
+        this.stage.goal(g.x, g.anchorY - 2, c.won)
+        if (c.won) sfx.fadeOutWind()
+        if (loud) (c.won ? fb.win : fb.reward)()
+        if (c.won && !loud) this.later(ATTRACT_REPLAY_MS)
+        break
       }
+      case 'feather': {
+        const f = view.feathers[c.i]
+        this.stage.feather(f.x, f.y)
+        if (loud) fb.feather(c.n)
+        break
+      }
+      case 'ring': {
+        const r = view.rings[c.i]
+        this.stage.ring(c.i, r.x, r.y, r.dir)
+        if (loud) fb.ring()
+        break
+      }
+      case 'pop':
+        this.stage.popped(c.i)
+        if (loud) fb.balloonPop()
+        break
+      case 'reveal':
+        if (loud) fb.reveal()
+        break
+      case 'land':
+        if (c.speed > 0.6) this.stage.landed(c.speed)
+        if (loud) fb.land(c.speed)
+        break
+      case 'lost':
+        if (loud) this.events.onLost()
+        this.later(LOST_RESTART_MS)
+        break
     }
   }
 
-  private onReady(m: Extract<SimEvent, { t: 'ready' }>) {
-    const { nx, ny, cell, originX, field } = m.terrain
-    this.staticView = {
-      world: m.world,
-      terrain: terrainFromField(field, { nx, ny, origin: originX }, cell),
-      goals: m.goals,
-      fixedSources: m.fixedSources,
-      fans: m.fans,
-      views: null,
-    }
-    this.ready = true
-  }
-
-  private onHud(state: HudState) {
-    if (state.paused !== this.paused) {
-      this.paused = state.paused
-      if (this.paused) sfx.fadeOutWind()
-      bgm.setPaused(this.paused)
-      fb.pause(this.paused)
-    }
-    this.events.onHud(state)
+  private later(ms: number) {
+    clearTimeout(this.timer)
+    this.timer = window.setTimeout(() => this.restart(), ms)
   }
 }

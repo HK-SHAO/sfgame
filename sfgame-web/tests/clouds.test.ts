@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { CLOUD_COUNT, Clouds } from '../app/sim/clouds.ts'
 import type { FluidLike } from '../app/sim/fluid.ts'
 import type { TerrainLike } from '../app/sim/terrain.ts'
@@ -31,8 +31,12 @@ const fakeTerrain = (alt: () => number): TerrainLike => ({
   },
 })
 
-test('生成：图内均匀散布、互不贴生（P4：未生成邻居不参与间距判定）', () => {
-  const c = new Clouds(1, world, fakeTerrain(() => 100))
+test('生成：图内均匀散布、互不贴生（未生成邻居不参与间距判定）', () => {
+  const c = new Clouds(
+    1,
+    world,
+    fakeTerrain(() => 100),
+  )
   for (let i = 0; i < CLOUD_COUNT; i++) {
     expect(c.x[i]).toBeGreaterThan(0)
     expect(c.x[i]).toBeLessThan(world.w)
@@ -47,9 +51,14 @@ test('生成：图内均匀散布、互不贴生（P4：未生成邻居不参与
   }
 })
 
-test('生命周期：晴天凝结至全显，隐形后重生并重新凝结（P3/P5）', () => {
+test('生命周期：晴天凝结至全显，隐形后重生并重新凝结', () => {
   let dist = 100
-  const c = new Clouds(7, world, fakeTerrain(() => dist), 1)
+  const c = new Clouds(
+    7,
+    world,
+    fakeTerrain(() => dist),
+    1,
+  )
   for (let i = 0; i < 240; i++) c.step(1 / 60, fakeFluid())
   expect(c.alpha[0]).toBeGreaterThan(0.9)
   const x0 = c.x[0]
@@ -64,9 +73,14 @@ test('生命周期：晴天凝结至全显，隐形后重生并重新凝结（P3
   expect(c.x[0]).toBeLessThan(world.w)
 }, 10000)
 
-test('迟滞：地形余量内保持消散，越过余量才恢复（P2）', () => {
+test('迟滞：地形余量内保持消散，越过余量才恢复', () => {
   let dist = 100
-  const c = new Clouds(3, world, fakeTerrain(() => dist), 1)
+  const c = new Clouds(
+    3,
+    world,
+    fakeTerrain(() => dist),
+    1,
+  )
   for (let i = 0; i < 240; i++) c.step(1 / 60, fakeFluid())
   const a0 = c.alpha[0]
   dist = 2

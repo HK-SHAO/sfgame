@@ -1,5 +1,4 @@
-// 示踪粒子（纯视觉层）：数值内核在 moon/tracers.mbt（WASM，与流体同模块同内存——
-// 采样直调内核零跨界、地形采宿主烘焙的 SDF 场），本模块只是零拷贝视图门面。宿主每 tick 只写热源表并单次调用
+// moon/tracers.mbt 的零拷贝视图
 import type { EngineHandle } from '../wasm/engine.ts'
 import type { Terrain } from './terrain.ts'
 import type { WorldBounds } from './types.ts'
@@ -33,17 +32,22 @@ export class Tracers {
   ) {
     const ex = engine.ex
     const buf = engine.memory.buffer
-    // 地形场原样上传（与流体掩码/飞机碰撞同源）：init 内 scatter 重生即消费
     const sdfCap = ex.tSdfCap()
     if (terrain.nx * terrain.ny > sdfCap) throw new Error('地形场超出示踪内核编译容量')
     new Float32Array(buf, ex.tSdfBuf(), sdfCap).set(terrain.field)
-    // 种子由调用方派生（关卡 id）：同一关卡粒子场逐位可复现，重开/刷新画面一致
     const st = ex.tracersInit(
-      count, trailLen, world.w, world.h, margin,
-      terrain.nx, terrain.ny, terrain.cell, terrain.originX, terrain.originY,
+      count,
+      trailLen,
+      world.w,
+      world.h,
+      margin,
+      terrain.nx,
+      terrain.ny,
+      terrain.cell,
+      terrain.originX,
+      terrain.originY,
       seed >>> 0,
     )
-    // 容量不符/越界即抛：无声退化等于带病启动（同 createFluid 策略）
     if (st !== 0) throw new Error('示踪粒子内核初始化失败（count/trailLen/地形场与编译期容量不符）')
 
     this.ex = ex

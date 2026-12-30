@@ -1,7 +1,6 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { decodeStateCode, encodeStateCode, urlState } from '../app/game/state.ts'
 
-// node 无 window：urlState 写入只更新内存值（pushState 无操作），可直接驱动编解码
 test('关卡码往返：单 token，无摆法仅 lv', () => {
   urlState.set('lv', { id: 'fu-yao' })
   urlState.clear('s')
@@ -41,7 +40,6 @@ test('严格于语义：缺 lv / 坏 lv / s 段全垃圾一律拒绝', () => {
   expect(decodeStateCode(':1,2,h')).toBeNull()
   expect(decodeStateCode('fu-yao:garbage')).toBeNull()
   expect(decodeStateCode('fu-yao:')).toEqual({ lv: { id: 'fu-yao' }, sources: [] })
-  // 部分坏项沿用 list codec 的丢弃语义，好项保留
   expect(decodeStateCode('fu-yao:bad_1,2,h')).toEqual({
     lv: { id: 'fu-yao' },
     sources: [{ x: 1, y: 2, kind: 'hot' }],

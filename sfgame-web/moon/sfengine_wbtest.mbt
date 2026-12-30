@@ -1,6 +1,3 @@
-// 白盒：ffi 裸内存原语（包内可见 priv）。宿主侧寻址约定由 tests/engine-wasm.test.ts 端到端校验，
-// 此处只测 mem_fill/mem_copy 的字节语义
-
 ///|
 test "mem_fill / mem_copy 裸内存语义" {
   let a : FixedArray[Byte] = FixedArray::make(16, b'\x00')

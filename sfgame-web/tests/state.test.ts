@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { codecs } from '../app/core/url-state.ts'
 import { lvCodec, snapCoord, sourceItem } from '../app/game/state.ts'
 import { toBase64Url } from '../app/core/base64.ts'
@@ -37,12 +37,10 @@ test('源编解码：URL 精度往返稳定、负坐标无歧义、非法项丢�
 })
 
 test('lv 解码：超长内联载荷被拒（防恶意 URL 驱动无界工作量）', () => {
-  // 合法载荷往返稳定（双形态）
   expect(lvCodec.decode(lvCodec.encode({ id: 'luo-yu' }))).toEqual({ id: 'luo-yu' })
   const json = JSON.stringify({ id: 'cr' })
   const encoded = lvCodec.encode({ json })
   expect(lvCodec.decode(encoded)).toEqual({ json })
-  // 超限（> 16KB b64url）落 null：不进入 JSON 解析
   const big = toBase64Url(new TextEncoder().encode('{'.repeat(20_000)))
   expect(lvCodec.decode(big)).toBeNull()
 })

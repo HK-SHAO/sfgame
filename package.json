@@ -1,18 +1,17 @@
 {
   "name": "sfgame",
   "private": true,
-  "workspaces": [
-    "sfgame-web"
-  ],
+  "packageManager": "pnpm@12.31.0",
+  "engines": { "node": ">=26" },
   "scripts": {
-    "build": "bun run --cwd sfgame-web build",
-    "dev": "bun run --cwd sfgame-web dev",
-    "test": "bun run --cwd sfgame-web test",
-    "check": "bun run --cwd sfgame-web check",
-    "toy:preview": "bun run --cwd sfgame-web toy:preview",
-    "toy:update": "bun run --cwd sfgame-web toy:update"
+    "dev": "pnpm --filter sfgame-bili dev",
+    "build": "pnpm --filter sfgame-bili build",
+    "test": "pnpm --filter sfgame-bili test",
+    "verify": "pnpm --filter sfgame-bili verify",
+    "toy:preview": "pnpm --filter sfgame-bili toy:preview",
+    "toy:update": "pnpm --filter sfgame-bili toy:update"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "vite-plus": "catalog:"
   }
 }

@@ -1,255 +1,322 @@
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
+import type { HudState, LevelDef } from '../game/types.ts'
+import { STAR } from '../game/stars.ts'
 import { SOURCE_PENALTY, formatTime } from '../game/timer.ts'
+import { fb } from '../core/feedback.ts'
+import { ramp } from '../core/motion.ts'
 import { isToyHost } from '../toy/sdk.ts'
-import { boxReset, buttonReset } from './shared-styles.ts'
-import { iconShare } from './icons.ts'
+import { base, buttons } from './shared-styles.ts'
+import { glass } from './glass.ts'
+import { iconHome, iconNext, iconReset, iconShare, iconStar } from './icons.ts'
 import './share-sheet'
+
+export interface WinResult {
+  best: boolean
+  stars: number
+  gained: number
+}
+
+const STAR_AT_MS = 480
+const STAR_GAP_MS = 280
 
 @customElement('sf-win-overlay')
 export class SfWinOverlay extends LitElement {
-  @property({ attribute: false }) title = ''
-  @property({ attribute: false }) text = ''
-  @property({ attribute: false }) time = 0
-  @property({ attribute: false }) extra = 0
-  @property({ attribute: false }) sources = 0
+  @property({ attribute: false }) level!: LevelDef
+  @property({ attribute: false }) hud!: HudState
+  @property({ attribute: false }) result: WinResult = { best: false, stars: 0, gained: 0 }
   @property({ attribute: false }) bestTotal: number | undefined = undefined
-  @property({ attribute: false }) rank = -1
-  @property({ attribute: false }) hasNext = false
-  @property({ attribute: false }) levelId = ''
+  @property({ type: Boolean }) hasNext = false
+  @property({ type: Boolean }) shareable = false
   @state() private shareOpen = false
+  @state() private counted = 0
+  private timers: number[] = []
+  private raf = 0
 
-  private onMain = () =>
-    this.dispatchEvent(new CustomEvent(this.hasNext ? 'next' : 'replay'))
-  private onReplay = () => this.dispatchEvent(new CustomEvent('replay'))
-  private onBack = () => this.dispatchEvent(new CustomEvent('back'))
-  private onShareOpen = () => {
-    this.shareOpen = true
-  }
-  private onShareClose = () => {
-    this.shareOpen = false
+  private send(type: 'next' | 'replay' | 'back') {
+    this.dispatchEvent(new CustomEvent(type))
   }
 
-  private get canShare(): boolean {
-    return this.levelId !== '' && isToyHost()
+  protected override firstUpdated() {
+    let nth = 0
+    ;[STAR.clear, STAR.pace, STAR.feathers].forEach((bit, i) => {
+      if (!(this.result.stars & bit)) return
+      const n = nth++
+      this.timers.push(window.setTimeout(() => fb.star(n), STAR_AT_MS + i * STAR_GAP_MS))
+    })
+    const t0 = performance.now()
+    const tick = (now: number) => {
+      this.counted = ramp(now - t0, 200, 1200)
+      if (this.counted < 1) this.raf = requestAnimationFrame(tick)
+    }
+    this.raf = requestAnimationFrame(tick)
+  }
+
+  override disconnectedCallback() {
+    this.timers.forEach(clearTimeout)
+    cancelAnimationFrame(this.raf)
+    super.disconnectedCallback()
   }
 
   protected override render() {
-    const groundPenalty = this.extra - this.sources * SOURCE_PENALTY
-    const extraBreakdown =
-      this.extra > 0
-        ? groundPenalty > 0
-          ? `道具 +${this.sources * SOURCE_PENALTY}s · 贴地 +${groundPenalty.toFixed(1)}s`
-          : `道具 +${this.sources * SOURCE_PENALTY}s`
-        : ''
+    const { time, extra, sources } = this.hud
+    const { par, feathers, win } = this.level
+    const ground = Math.max(0, extra - sources * SOURCE_PENALTY)
+    const goals = [
+      { bit: STAR.clear, label: '到达旗帜' },
+      { bit: STAR.pace, label: par ? `${par} 秒内` : '不限时' },
+      { bit: STAR.feathers, label: feathers.length ? `光羽 ${this.hud.feathers}/${feathers.length}` : '没有光羽' },
+    ]
     return html`
-      <div class="overlay" role="dialog" aria-label="过关">
-        <div class="win-card">
-          <h2>${this.title}</h2>
-          <p class="desc">${this.text}</p>
-          <p class="stats">
-            <b class="total">合计 ${formatTime(this.time + this.extra)}</b>
-            ${this.bestTotal !== undefined
-              ? html`<span class="line record"
-                  >本关最佳 ${formatTime(this.bestTotal)}${this.rank === 0 ? ' · 新纪录' : ''}</span
-                >`
-              : nothing}
-            <span class="line">用时 ${formatTime(this.time)}</span>
-            ${extraBreakdown ? html`<span class="note">${extraBreakdown}</span>` : nothing}
-          </p>
-          <div class="actions">
-            <button class="primary next" @click=${this.onMain}>
-              ${this.hasNext ? '下一关' : '再玩一次'}
-            </button>
-            <div class="row">
-              ${this.hasNext ? html`<button class="ghost" @click=${this.onReplay}>再玩一次</button>` : nothing}
-              <button class="ghost" @click=${this.onBack}>选关</button>
-            </div>
-            ${this.canShare
-              ? html`<button class="ghost share" @click=${this.onShareOpen}>${iconShare}<span>分享</span></button>`
-              : nothing}
-          </div>
+      <section ${glass('panel')} role="dialog" aria-label="过关">
+        <ul>
+          ${goals.map(
+            (g, i) =>
+              html`<li
+                class=${this.result.stars & g.bit ? 'on' : ''}
+                style=${`--at: ${STAR_AT_MS + i * STAR_GAP_MS}ms`}
+              >
+                <i>${iconStar}${iconStar}</i><span>${g.label}</span>
+              </li>`,
+          )}
+        </ul>
+        <h2 class="title-font">${win.title}</h2>
+        <p class="text">${win.text}</p>
+        <p class="total">
+          <b>${((time + extra) * this.counted).toFixed(1)}</b> 秒 ${this.result.best ? html`<em>新纪录</em>` : nothing}
+        </p>
+        <p class="parts">
+          飞行 ${formatTime(time)} · 放源
+          +${sources * SOURCE_PENALTY}s${ground >= 0.05 ? ` · 贴地 +${ground.toFixed(1)}s` : ''}
+          ${this.bestTotal !== undefined && !this.result.best ? html` · 最好 ${formatTime(this.bestTotal)}` : nothing}
+        </p>
+        <button class="btn primary next" @click=${() => this.send(this.hasNext ? 'next' : 'replay')}>
+          ${this.hasNext ? html`下一关${iconNext}` : html`${iconReset}再飞一次`}
+        </button>
+        <div class="row">
+          ${this.hasNext ? html`<button class="btn" @click=${() => this.send('replay')}>${iconReset}再飞一次</button>` : nothing}
+          <button class="btn" @click=${() => this.send('back')}>${iconHome}主页</button>
+          ${
+            this.shareable && isToyHost()
+              ? html`<button class="btn" @click=${() => (this.shareOpen = true)}>${iconShare}分享</button>`
+              : nothing
+          }
         </div>
-        ${this.shareOpen
-          ? html`<sf-share-sheet .path=${`index.html?lv=${this.levelId}`} @close=${this.onShareClose}></sf-share-sheet>`
-          : nothing}
-      </div>
+      </section>
+      ${
+        this.shareOpen
+          ? html`<sf-share-sheet
+              .path=${`index.html?lv=${this.level.id}`}
+              @close=${() => (this.shareOpen = false)}
+            ></sf-share-sheet>`
+          : nothing
+      }
     `
   }
 
   static styles = [
-    boxReset,
-    buttonReset,
+    base,
+    buttons,
     css`
-      .overlay {
+      :host {
         position: absolute;
         inset: 0;
         z-index: 5;
         display: flex;
-        flex-direction: column;
-        padding: calc(var(--page-pad-y) + env(safe-area-inset-top, 0px))
-          calc(var(--page-pad-x) + env(safe-area-inset-right, 0px))
-          calc(var(--page-pad-y) + env(safe-area-inset-bottom, 0px))
-          calc(var(--page-pad-x) + env(safe-area-inset-left, 0px));
-        background: var(--scrim);
-        animation: fade 260ms ease-out;
+        padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b))
+          calc(var(--s4) + var(--safe-l));
       }
 
-    .win-card {
-      width: 100%;
-      max-width: var(--maxw-dialog);
-      margin: auto;
-      padding: var(--card-pad);
-      text-align: center;
-      background: var(--card);
-      backdrop-filter: var(--blur-glass);
-      -webkit-backdrop-filter: var(--blur-glass);
-      border: 1px solid rgba(255, 255, 255, 0.7);
-      border-radius: var(--r-xl);
-      corner-shape: squircle;
-      box-shadow: 0 1.5rem 3.75rem rgba(61, 52, 39, 0.22);
-      animation: pop 340ms cubic-bezier(0.3, 1.35, 0.5, 1);
-    }
-
-    h2 {
-      margin: 0 0 0.5rem;
-      font-size: 1.625rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .desc {
-      margin: 0 0 var(--sp-5-5);
-      font-size: 0.875rem;
-      line-height: 1.7;
-      color: var(--ink-soft);
-    }
-
-    .stats {
-      margin: 0 0 var(--sp-5-5);
-      padding: var(--sp-4);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--sp-2);
-      font-variant-numeric: tabular-nums;
-      color: var(--ink);
-      background: var(--card-warm);
-      border: 1px solid rgba(255, 255, 255, 0.55);
-      border-radius: var(--r-lg);
-      corner-shape: squircle;
-    }
-
-    .stats .total {
-      font-size: 1.375rem;
-      font-weight: 700;
-      letter-spacing: 0.01em;
-    }
-
-    .stats .line {
-      font-size: 0.875rem;
-      font-weight: 500;
-      color: var(--ink-soft);
-      white-space: nowrap;
-    }
-
-    .stats .note {
-      font-size: 0.75rem;
-      color: var(--ink-soft);
-      opacity: 0.75;
-      white-space: nowrap;
-    }
-
-    .stats .record {
-      color: var(--goal);
-      font-weight: 600;
-    }
-
-    .actions {
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-3);
-      width: 100%;
-      max-width: var(--maxw-actions);
-      margin: 0 auto;
-    }
-
-    .actions .next {
-      width: 100%;
-    }
-
-    .row {
-      display: flex;
-      gap: var(--sp-2-5);
-      justify-content: center;
-    }
-
-    .row button {
-      flex: 1;
-    }
-
-    button {
-      padding: var(--ctl-pad);
-      font-size: 0.875rem;
-      font-weight: 600;
-      border-radius: var(--r-lg);
-      corner-shape: squircle;
-      cursor: pointer;
-      color: inherit;
-      transition: transform 100ms ease-out, background 120ms ease-out;
-    }
-
-    button:active {
-      transform: scale(0.97);
-    }
-
-    .primary {
-      background: linear-gradient(180deg, #ff7a52, #ff5a3c);
-      color: #fff;
-      box-shadow: 0 6px 16px rgba(255, 90, 60, 0.35);
-    }
-
-    .primary:hover {
-      background: linear-gradient(180deg, #ff8a64, #ff6a4e);
-    }
-
-    .ghost {
-      background: var(--ink-wash);
-      color: var(--ink);
-    }
-
-    .ghost.share {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--sp-1-5);
-    }
-
-    .ghost.share svg {
-      width: var(--icon-sm);
-      height: var(--icon-sm);
-    }
-
-    @keyframes pop {
-      from {
-        opacity: 0;
-        transform: scale(0.88);
+      section {
+        width: min(25rem, 100%);
+        max-height: 100%;
+        margin: auto;
+        overflow-y: auto;
+        padding: var(--s5);
+        border-radius: 2.25rem;
+        text-align: center;
+        opacity: var(--ui);
+        animation: open 760ms 120ms var(--glide) backwards;
       }
-      to {
-        opacity: 1;
-        transform: scale(1);
-      }
-    }
 
-    @keyframes fade {
-      from {
+      @keyframes open {
+        from {
+          --glass: 0;
+          opacity: 0;
+          transform: translateY(2rem) scale(0.9);
+        }
+      }
+
+      ul {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        margin-bottom: var(--s3);
+      }
+
+      li {
+        display: grid;
+        justify-items: center;
+        gap: 0.375rem;
+        font-size: var(--t-sm);
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+
+      li:nth-child(2) {
+        translate: 0 -0.5rem;
+      }
+
+      li i {
+        position: relative;
+        color: var(--star-off);
+      }
+
+      li .icon {
+        width: 4rem;
+        height: 4rem;
+      }
+
+      li .icon:last-child {
+        position: absolute;
+        inset: 0;
+        color: var(--star);
         opacity: 0;
       }
-      to {
-        opacity: 1;
+
+      li.on .icon:last-child {
+        animation: pop 720ms var(--at) both;
       }
-    }
-  `,
+
+      @keyframes pop {
+        0% {
+          opacity: 0;
+          transform: scale(2) rotate(-40deg);
+        }
+        45% {
+          opacity: 1;
+          transform: scale(0.92) rotate(4deg);
+        }
+        70% {
+          opacity: 1;
+          transform: scale(1.05) rotate(-1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      h2 {
+        font-size: 2.375rem;
+        line-height: 1.25;
+      }
+
+      .text {
+        margin-top: var(--s1);
+        line-height: 1.6;
+        font-size: var(--t-md);
+        color: var(--ink-2);
+        text-wrap: balance;
+      }
+
+      .total {
+        margin-top: var(--s3);
+        font-weight: 600;
+      }
+
+      .total b {
+        font-size: 2.5rem;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .total em {
+        margin-left: var(--s2);
+        padding: 0.125rem 0.625rem;
+        border-radius: var(--r-pill);
+        background: var(--star);
+        color: #3b2300;
+        font-style: normal;
+        font-size: var(--t-sm);
+        font-weight: 700;
+      }
+
+      .parts {
+        font-size: var(--t-sm);
+        color: var(--ink-2);
+      }
+
+      .next {
+        width: 100%;
+        min-height: 3.75rem;
+        margin: var(--s4) 0 var(--s2);
+        font-size: 1.375rem;
+      }
+
+      .row {
+        display: flex;
+        gap: var(--s2);
+      }
+
+      .row .btn {
+        flex: 1;
+        padding: 0 var(--s2);
+      }
+
+      @media (max-height: 460px) {
+        section {
+          width: min(38rem, 100%);
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          column-gap: var(--s5);
+        }
+
+        ul,
+        .next,
+        .row {
+          grid-column: 2;
+        }
+
+        h2,
+        .text,
+        .total,
+        .parts {
+          grid-column: 1;
+        }
+
+        ul {
+          grid-row: 1 / 4;
+          align-self: center;
+        }
+
+        .next {
+          grid-row: 4;
+          margin: 0 0 var(--s2);
+          min-height: 3rem;
+        }
+
+        .row {
+          grid-row: 5;
+        }
+
+        li .icon {
+          width: 3rem;
+          height: 3rem;
+        }
+      }
+
+      @media (orientation: portrait) {
+        section {
+          margin-bottom: 0;
+        }
+      }
+
+      @media (min-width: 900px) and (min-height: 461px) {
+        section {
+          margin-right: 7%;
+        }
+      }
+    `,
   ]
 }
 

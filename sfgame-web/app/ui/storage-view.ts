@@ -2,8 +2,9 @@ import { LitElement, css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { name } from '../../package.json'
 import { isToyHost } from '../toy/sdk.ts'
-import { iconBack, iconDatabase } from './icons.ts'
-import { artBg, boxReset, buttonReset, card, pageShell } from './shared-styles.ts'
+import { iconDatabase, iconTrash } from './icons.ts'
+import { base, buttons } from './shared-styles.ts'
+import './page'
 
 const KEY_PREFIX = `${name}.`
 
@@ -35,9 +36,6 @@ export class SfStorage extends LitElement {
   private entries: StorageEntry[] = []
   private disarmTimer: ReturnType<typeof setTimeout> | null = null
 
-  private onBack = () => this.dispatchEvent(new CustomEvent('back'))
-  private onClearAll = () => this.arm('*')
-
   connectedCallback() {
     super.connectedCallback()
     this.entries = listEntries()
@@ -67,253 +65,128 @@ export class SfStorage extends LitElement {
 
   protected override render() {
     const total = this.entries.reduce((s, e) => s + e.bytes, 0)
+    const all = this.armed === '*'
     return html`
-      <main class="page">
-        <header class="bar">
-          <div class="bar-inner">
-            <button class="icon-btn" @click=${this.onBack} aria-label="返回">${iconBack}</button>
-            <div class="head-text">
-              <h1>存储管理</h1>
-            </div>
-          </div>
-        </header>
-
-        <section class="card">
-          ${this.entries.length === 0
-            ? html`<p class="empty">${iconDatabase}<span>暂无本地持久化数据</span></p>`
+      <sf-page label="存储管理" @back=${() => this.dispatchEvent(new CustomEvent('back'))}>
+        ${
+          this.entries.length === 0
+            ? html`<p class="empty">${iconDatabase}<span>本机还没有保存任何数据</span></p>`
             : this.entries.map(
                 (e) => html`
-                  <details class="entry">
-                    <summary class="entry-head">
-                      <code class="key">${e.key}</code>
-                      <span class="size">${formatBytes(e.bytes)}</span>
-                      <span class="expand-ctl" aria-hidden="true">
-                        <span class="expand-open">收起</span>
-                        <span class="expand-closed">展开</span>
-                      </span>
-                      <button
-                        class="del"
-                        @click=${(ev: Event) => {
-                          ev.preventDefault()
-                          ev.stopPropagation()
-                          this.arm(e.key)
-                        }}
-                      >
-                        ${this.armed === e.key ? '确认删除' : '删除'}
-                      </button>
-                    </summary>
-                    <pre class="raw">${e.raw}</pre>
-                  </details>
+                  <article>
+                    <details>
+                      <summary><code>${e.key}</code><small>${formatBytes(e.bytes)}</small></summary>
+                      <pre>${e.raw}</pre>
+                    </details>
+                    <button class="btn ${this.armed === e.key ? 'danger' : ''}" @click=${() => this.arm(e.key)}>
+                      ${this.armed === e.key ? '确认删除' : '删除'}
+                    </button>
+                  </article>
                 `,
-              )}
-        </section>
-
-        <div class="foot">
-          <button
-            class="clear ${this.armed === '*' ? 'armed' : ''}"
-            @click=${this.onClearAll}
-            ?disabled=${this.entries.length === 0}
-          >
-            ${this.armed === '*' ? '确认清空全部' : '清空全部数据'}
-          </button>
-          <p class="note">共 ${this.entries.length} 项 · ${formatBytes(total)}</p>
-          <p class="note">
-            ${isToyHost()
-              ? '本页数据仅存本设备浏览器；登录 B站后通关进度另有云存档，本页清除后下次进入自动恢复；排行榜成绩存于平台，不受本页影响。'
-              : '数据仅保存在本设备浏览器（localStorage），删除后不可恢复。'}
-          </p>
-        </div>
-      </main>
+              )
+        }
+        <button
+          class="btn all ${all ? 'danger' : ''}"
+          @click=${() => this.arm('*')}
+          ?disabled=${this.entries.length === 0}
+        >
+          ${iconTrash}${all ? '再点一次，清空全部' : '清空全部数据'}
+        </button>
+        <p class="note">
+          共 ${this.entries.length} 项 · ${formatBytes(total)}<br />
+          ${
+            isToyHost()
+              ? '这里只管本机数据。登录 B站后进度另有云存档，清除后下次进入会自动恢复；排行榜成绩存在平台，不受影响。'
+              : '数据只保存在这台设备的浏览器里，删除后不能恢复。'
+          }
+        </p>
+      </sf-page>
     `
   }
 
   static styles = [
-    boxReset,
-    buttonReset,
-    pageShell,
-    artBg,
-    card,
+    base,
+    buttons,
     css`
       :host {
         display: block;
         height: 100%;
-        color: var(--ink);
       }
 
-      .entry {
-        padding: var(--sp-3) var(--sp-4);
-        border-radius: var(--r-md);
-        corner-shape: squircle;
-      }
-
-      .entry + .entry {
-        border-top: 1px solid rgba(61, 52, 39, 0.06);
-      }
-
-      summary.entry-head {
-        list-style: none;
-        cursor: pointer;
-      }
-
-      summary::-webkit-details-marker {
-        display: none;
-      }
-
-      .entry-head {
+      article {
         display: flex;
-        align-items: center;
-        gap: var(--sp-2);
+        align-items: flex-start;
+        gap: var(--s2);
+        margin-bottom: var(--s2);
+        padding: var(--s2) var(--s2) var(--s2) var(--s4);
+        border-radius: 1.5rem;
+        background: var(--fill);
       }
 
-      .expand-ctl {
-        flex: none;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: var(--ink-soft);
-      }
-
-      .expand-open {
-        display: none;
-      }
-
-      details[open] .expand-open {
-        display: inline;
-      }
-
-      .expand-closed {
-        display: inline;
-      }
-
-      details[open] .expand-closed {
-        display: none;
-      }
-
-      .key {
+      details {
         flex: 1;
         min-width: 0;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.8125rem;
-        font-weight: 600;
+      }
+
+      summary {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        min-height: var(--tap);
+        cursor: pointer;
+      }
+
+      code {
         overflow: hidden;
         text-overflow: ellipsis;
+        font-family: var(--font-mono);
+      }
+
+      small {
+        margin-left: auto;
         white-space: nowrap;
+        color: var(--ink-2);
       }
 
-      .size {
-        flex: none;
-        font-size: 0.75rem;
-        font-variant-numeric: tabular-nums;
-        color: var(--ink-soft);
-      }
-
-      .del,
-      .clear {
-        color: var(--hot);
-        background: rgba(255, 90, 60, 0.08);
-        border: 1px solid rgba(255, 90, 60, 0.28);
-      }
-
-      .del:hover,
-      .clear:hover {
-        background: rgba(255, 90, 60, 0.14);
-      }
-
-      .del {
-        flex: none;
-        padding: var(--sp-1-5) var(--sp-3);
-        font-size: 0.75rem;
-        font-weight: 600;
-        border-radius: var(--r-pill);
-        cursor: pointer;
-        transition: transform 100ms ease-out, background 120ms ease-out;
-      }
-
-      .del:active {
-        transform: scale(0.95);
-      }
-
-      .raw {
-        margin: var(--sp-2) 0 0;
-        padding: var(--sp-2-5) var(--sp-3);
-        max-height: 10rem;
+      pre {
+        margin: 0 0 var(--s2);
+        max-height: 14rem;
         overflow: auto;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.6875rem;
-        line-height: 1.6;
         white-space: pre-wrap;
-        word-break: break-all;
-        color: var(--ink);
-        background: rgba(61, 52, 39, 0.05);
-        border-radius: var(--r-sm);
-        corner-shape: squircle;
+        overflow-wrap: anywhere;
+        font: var(--t-xs) / 1.5 var(--font-mono);
+        -webkit-user-select: text;
+        user-select: text;
       }
 
-    .empty {
-      display: flex;
-      align-items: center;
-      gap: var(--sp-2-5);
-      margin: 0;
-      padding: var(--sp-6) var(--sp-4);
-      font-size: 0.875rem;
-      color: var(--ink-soft);
-    }
+      .all {
+        width: 100%;
+        margin-top: var(--s3);
+      }
 
-    .empty svg {
-      width: 1.5rem;
-      height: 1.5rem;
-      flex: none;
-    }
+      .empty {
+        display: grid;
+        justify-items: center;
+        gap: var(--s3);
+        padding: var(--s6) var(--s4);
+        text-align: center;
+        color: var(--ink-2);
+      }
 
-    .foot {
-      max-width: var(--maxw-card);
-      margin: var(--sp-4) auto 0;
-      padding: var(--sp-4);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--sp-2-5);
-      background: var(--card);
-      backdrop-filter: var(--blur-glass);
-      -webkit-backdrop-filter: var(--blur-glass);
-      border: 1px solid rgba(255, 255, 255, 0.6);
-      border-radius: var(--r-xl);
-      corner-shape: squircle;
-      box-shadow: 0 0.5rem 1.375rem rgba(61, 52, 39, 0.07);
-    }
+      .empty .icon {
+        width: 2.75rem;
+        height: 2.75rem;
+        color: var(--accent-text);
+      }
 
-    .clear {
-      padding: var(--ctl-pad);
-      font-size: 0.875rem;
-      font-weight: 600;
-      border-radius: var(--r-lg);
-      corner-shape: squircle;
-      cursor: pointer;
-      transition: transform 100ms ease-out, background 120ms ease-out;
-    }
-
-    .clear.armed {
-      background: var(--hot);
-      border-color: var(--hot);
-      color: #fff;
-    }
-
-    .clear:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    .clear:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    .note {
-      margin: 0;
-      font-size: 0.75rem;
-      line-height: 1.6;
-      color: var(--ink-soft);
-      text-align: center;
-    }
-  `,
+      .note {
+        margin-top: var(--s3);
+        font-size: var(--t-sm);
+        line-height: 1.6;
+        text-align: center;
+        color: var(--ink-2);
+      }
+    `,
   ]
 }
 

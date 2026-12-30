@@ -1,4 +1,4 @@
-// 写读分离：set/clear 只写 URL、不回调订阅者；onChange 仅响应外部 URL 变化；写入经微任务批量 flush
+// set/clear 只写 URL、不回调订阅者；onChange 只响应外部变化
 export interface UrlStateCodec<T> {
   encode(value: T): string
   decode(raw: string | null): T
@@ -94,8 +94,7 @@ export class UrlState<D extends Record<string, UrlStateCodec<unknown>>> {
   constructor(def: D, source?: UrlStateSource) {
     this.def = def
     this.source =
-      source ??
-      createBrowserSource(typeof window === 'undefined' ? undefined : (window as unknown as UrlStateWindow))
+      source ?? createBrowserSource(typeof window === 'undefined' ? undefined : (window as unknown as UrlStateWindow))
     this.unsubscribe = this.source.onChange(() => this.sync())
     this.sync()
   }
@@ -104,7 +103,6 @@ export class UrlState<D extends Record<string, UrlStateCodec<unknown>>> {
     return this.values.get(key) as ReturnType<D[K]['decode']>
   }
 
-  // URL 中是否存在该参数（与解码值无关：decode 失败回落 def 后仍能区分"无参数"与"非法值"）
   has(key: KeyOf<D>): boolean {
     return this.source.getParams().has(key)
   }
@@ -124,7 +122,7 @@ export class UrlState<D extends Record<string, UrlStateCodec<unknown>>> {
     const codec = this.def[key]
     const cur = this.values.get(key)
     const fallback = codec.decode(null)
-    // C3 短路的前提是"URL 已无该参数"：值=fallback 也可能只是解码失败回落，URL 里仍残留脏参数
+    // 值等于缺省也可能是解码失败的回落，URL 里仍有脏参数
     const encodedSame = cur !== undefined && codec.encode(cur as never) === codec.encode(fallback as never)
     if (encodedSame && !this.source.getParams().has(key)) return
     this.values.set(key, fallback)
@@ -133,7 +131,7 @@ export class UrlState<D extends Record<string, UrlStateCodec<unknown>>> {
     this.scheduleWrite(opts)
   }
 
-  // 批模式：一次 flush 即一次 history 操作（快照级，无法按键拆分），模式由批内最后一次调用的 opts 决定
+  // 一次 flush 即一次 history 操作，模式取批内最后一次调用
   private scheduleWrite(opts?: UrlStateWriteOptions) {
     this.replaceMode = opts?.replace ?? false
     this.scheduleFlush()
@@ -204,7 +202,6 @@ export class UrlState<D extends Record<string, UrlStateCodec<unknown>>> {
     for (const key of this.removed) params.delete(key)
     this.dirty.clear()
     this.removed.clear()
-    // 我们自己的写入不应再次触发 sync（防御异常环境回环）
     this.applying = true
     try {
       if (replace) this.source.replaceState(params)
@@ -215,8 +212,6 @@ export class UrlState<D extends Record<string, UrlStateCodec<unknown>>> {
   }
 }
 
-// 浏览器面（可注入，与 getParams 等同一契约）：sf 标记与 bfcache 兜底在此落点，
-// 注入 stub 后 popstate/pageshow 行为与 history.state 标记可无头测试
 export interface UrlStateWindow {
   location: { pathname: string; search: string; hash: string }
   history: {
@@ -229,7 +224,6 @@ export interface UrlStateWindow {
 }
 
 export function createBrowserSource(win: UrlStateWindow | undefined): UrlStateSource {
-  // node/无头环境无 window：空状态 + 写无操作 + 无监听（与旧 typeof 守卫同语义）
   if (!win) {
     return {
       getParams: () => new URLSearchParams(),
@@ -241,8 +235,7 @@ export function createBrowserSource(win: UrlStateWindow | undefined): UrlStateSo
     }
   }
   const buildUrl = (params: URLSearchParams) => {
-    // toString 按 form-urlencoded 转义逗号；`,` 是 RFC 3986 sub-delims，query 内合法原样字符，
-    // 还原保分享 URL 零百分号；回读 URLSearchParams 对原样/%2C 两种形态解析同值
+    // 逗号在 query 内合法，还原后分享链接没有百分号
     const q = params.toString().replace(/%2C/g, ',')
     return (q ? `${win.location.pathname}?${q}` : win.location.pathname) + win.location.hash
   }
@@ -256,26 +249,23 @@ export function createBrowserSource(win: UrlStateWindow | undefined): UrlStateSo
     },
     pushState(params) {
       try {
-        // sf 标记 = 应用内导航条目：返回按钮据此区分"可回退上一应用页"与"直达/外部进入（回首页）"
+        // sf 标记区分应用内条目与外部直达，返回按钮据此决定去处
         win.history.pushState({ sf: true }, '', buildUrl(params))
-      } catch {
-      }
+      } catch {}
     },
     replaceState(params) {
       try {
-        // 保留当前条目标记：应用条目上 replace 不丢标记，文档条目（无标记）不被污染
         win.history.replaceState(
           win.history.state && (win.history.state as { sf?: boolean }).sf ? { sf: true } : null,
           '',
           buildUrl(params),
         )
-      } catch {
-      }
+      } catch {}
     },
     onChange(cb) {
       const fire = () => cb()
       win.addEventListener('popstate', fire)
-      // pageshow 兜 bfcache 恢复：某些 iOS 环境后退时 popstate 不可靠
+      // 部分 iOS 环境从 bfcache 返回时 popstate 不可靠
       win.addEventListener('pageshow', fire)
       return () => {
         win.removeEventListener('popstate', fire)

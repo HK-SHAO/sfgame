@@ -1,10 +1,10 @@
 name = "HK-SHAO/sfengine"
 
-version = "0.1.2"
+version = "0.2.0"
 
 preferred_target = "wasm"
 
-description = "Shaofeng numerical core: fluid, vertex batch and tracer kernels compiled to WASM for the game"
+description = "Shaofeng numerical core: fluid and tracer kernels compiled to WASM for the game"
 
 license = "Apache-2.0"
 

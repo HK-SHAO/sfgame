@@ -1,15 +1,12 @@
-// 拖尾淡出约定（2026-08 起）：存留 = 1 − 距写入时刻 / 淡出时长，随时间淡出不随路程。
-// 飞机拖尾与示踪粒子轨迹共用本函数（时间基均为 sim 时间）
+// 随时间淡出，不随路程；时间基为模拟时间
 export const fadeRetention = (t0: number, ts: number, fadeT: number): number => {
   const r = 1 - (t0 - ts) / fadeT
   return r < 0 ? 0 : r > 1 ? 1 : r
 }
 
-// 淡出时长：示踪粒子短轨迹 5s / 纸飞机拖尾 6s（视觉校准值）
 export const TRAIL_FADE_T = 5
 export const PLANE_TRAIL_FADE = 6
 
-// 飞机拖尾记录容量口径（sim-worker 建 Trail 与渲染 ribbon 纹理容量单源）
 const PLANE_TRAIL_MAX_SPEED = 30
 export const PLANE_TRAIL_SAMPLE = 0.3
 export const PLANE_TRAIL_MAX_POINTS = Math.ceil((PLANE_TRAIL_MAX_SPEED * PLANE_TRAIL_FADE) / PLANE_TRAIL_SAMPLE)
@@ -79,7 +76,6 @@ export class Trail {
     return this.count < this.maxPoints ? k : (this.head + k) % this.maxPoints
   }
 
-  // 顺序批量遍历（渲染每帧满环 600 点）：单次回绕换算，免每点 3 次取模（xAt/yAt/tAt 各重算 indexOf）
   forEachPoint(cb: (x: number, y: number, t: number, k: number) => void): void {
     const n = this.count
     const base = n < this.maxPoints ? 0 : this.head

@@ -1,13 +1,12 @@
 import { LitElement, css, html } from 'lit'
 import { customElement } from 'lit/decorators.js'
-import { author, version } from '../../package.json'
 
 export interface PerfSample {
   tickMs: number
-  batchMs: number
-  vertices: number
-  uploadBytes: number
-  tracers: number
+  drawMs: number
+  draws: number
+  triangles: number
+  tier: number
   dpr: number
 }
 
@@ -18,7 +17,7 @@ const FRAME_BUDGET_MS = 1000 / 60
 interface FrameSample {
   interval: number
   tick: number
-  batch: number
+  draw: number
 }
 
 @customElement('sf-perf')
@@ -31,11 +30,11 @@ export class SfPerf extends LitElement {
   private p95 = '—'
   private max = '—'
   private tick = '—'
-  private batch = '—'
+  private draw = '—'
   private load = '—'
-  private verts = '—'
-  private up = '—'
-  private tracers = '—'
+  private draws = '—'
+  private tris = '—'
+  private tier = '—'
   private dpr = '—'
 
   static styles = css`
@@ -49,8 +48,8 @@ export class SfPerf extends LitElement {
     .lines {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.0625rem var(--sp-3);
-      padding: var(--sp-1) var(--sp-2);
+      gap: 0.0625rem var(--s3);
+      padding: var(--s1) var(--s2);
       user-select: all;
     }
 
@@ -58,9 +57,9 @@ export class SfPerf extends LitElement {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      gap: var(--sp-1);
+      gap: var(--s1);
       min-width: 0;
-      font-size: 0.6875rem;
+      font-size: 0.8125rem;
       line-height: 1.5;
     }
 
@@ -76,7 +75,7 @@ export class SfPerf extends LitElement {
 
     .divider {
       height: 1px;
-      margin: var(--sp-1) 0 0.0625rem;
+      margin: var(--s1) 0 0.0625rem;
       background: var(--dev-hairline);
     }
   `
@@ -88,7 +87,7 @@ export class SfPerf extends LitElement {
       this.samples.push({
         interval: now - this.lastAt,
         tick: sample.tickMs,
-        batch: sample.batchMs,
+        draw: sample.drawMs,
       })
       if (this.samples.length > WINDOW) this.samples.shift()
     }
@@ -103,18 +102,10 @@ export class SfPerf extends LitElement {
   protected override render() {
     return html`
       <div class="lines">
-        ${this.cell('fps', this.fps)}
-        ${this.cell('p95', this.p95)}
-        ${this.cell('max', this.max)}
-        ${this.cell('tick', this.tick)}
-        ${this.cell('batch', this.batch)}
-        ${this.cell('load', this.load)}
-        ${this.cell('verts', this.verts)}
-        ${this.cell('up', this.up)}
-        ${this.cell('tracers', this.tracers)}
+        ${this.cell('fps', this.fps)} ${this.cell('p95', this.p95)} ${this.cell('max', this.max)}
+        ${this.cell('tick', this.tick)} ${this.cell('draw', this.draw)} ${this.cell('load', this.load)}
+        ${this.cell('calls', this.draws)} ${this.cell('tris', this.tris)} ${this.cell('tier', this.tier)}
         ${this.cell('dpr', this.dpr)}
-        ${this.cell('author', author.name)}
-        ${this.cell('version', version)}
       </div>
       <div class="divider"></div>
     `
@@ -130,20 +121,20 @@ export class SfPerf extends LitElement {
     this.p95 = `${p(0.95)}ms`
     this.max = `${sorted[sorted.length - 1].toFixed(1)}ms`
     let tickSum = 0
-    let batchSum = 0
+    let drawSum = 0
     for (const s of this.samples) {
       tickSum += s.tick
-      batchSum += s.batch
+      drawSum += s.draw
     }
     const tickAvg = tickSum / n
-    const batchAvg = batchSum / n
+    const drawAvg = drawSum / n
     this.tick = `${tickAvg.toFixed(2)}ms`
-    this.batch = `${batchAvg.toFixed(2)}ms`
-    this.load = `${Math.round(((tickAvg + batchAvg) / FRAME_BUDGET_MS) * 100)}%`
+    this.draw = `${drawAvg.toFixed(2)}ms`
+    this.load = `${Math.round(((tickAvg + drawAvg) / FRAME_BUDGET_MS) * 100)}%`
     const last = this.last
-    this.verts = last ? String(last.vertices) : '—'
-    this.up = last ? `${(last.uploadBytes / 1024 / 1024).toFixed(2)}MB` : '—'
-    this.tracers = last ? String(last.tracers) : '—'
+    this.draws = last ? String(last.draws) : '—'
+    this.tris = last ? `${(last.triangles / 1000).toFixed(0)}k` : '—'
+    this.tier = last ? String(last.tier) : '—'
     this.dpr = last ? last.dpr.toFixed(1) : '—'
     this.requestUpdate()
   }

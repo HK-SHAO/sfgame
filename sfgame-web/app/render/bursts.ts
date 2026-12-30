@@ -1,63 +1,76 @@
-// 气球爆裂彩纸：纯计算环形缓冲，无 DOM 依赖可无头测试。
-// 事件驱动生成（爆一个撒一把），固定容量零分配——高频连爆时最旧粒子被覆盖（视觉无损）
-const CAP = 256
-const GRAVITY = 3.2
+// 一次性粒子（纯计算环形缓冲）：彩纸、火花、冲击环。固定容量零分配，超量覆盖最旧
+const BURST_CAP = 640
+
+export const SHAPE = { dot: 0, chip: 1, ring: 2 } as const
+
+export interface Spray {
+  x: number
+  y: number
+  z?: number
+  n: number
+  shape: (typeof SHAPE)[keyof typeof SHAPE]
+  colors: readonly (readonly [number, number, number])[]
+  speed: [number, number]
+  size: [number, number]
+  life: [number, number]
+  gravity?: number
+  drag?: number
+  // 发射锥：朝向与半角（弧度，场景坐标 y 向上）；缺省全向
+  dir?: number
+  cone?: number
+}
 
 export class Bursts {
-  readonly x = new Float32Array(CAP)
-  readonly y = new Float32Array(CAP)
-  private vx = new Float32Array(CAP)
-  private vy = new Float32Array(CAP)
-  private age = new Float32Array(CAP)
-  private life = new Float32Array(CAP)
-  readonly cr = new Float32Array(CAP)
-  readonly cg = new Float32Array(CAP)
-  readonly cb = new Float32Array(CAP)
+  readonly position = new Float32Array(BURST_CAP * 3)
+  readonly color = new Float32Array(BURST_CAP * 3)
+  // x = 尺寸，y = 剩余比例，z = 形状，w = 自旋相位
+  readonly look = new Float32Array(BURST_CAP * 4)
+  private vel = new Float32Array(BURST_CAP * 3)
+  private life = new Float32Array(BURST_CAP)
+  private left = new Float32Array(BURST_CAP)
+  private gravity = new Float32Array(BURST_CAP)
+  private drag = new Float32Array(BURST_CAP)
   private cursor = 0
+  alive = 0
 
-  // 爆裂撒屑：沿周向随机飞出（气球皮炸开的形态），速度带随机、颜色取自气球
-  spawn(px: number, py: number, r: number, color: readonly [number, number, number]) {
-    const n = 14
-    for (let k = 0; k < n; k++) {
+  spawn(s: Spray, rand: () => number = Math.random) {
+    const between = ([a, b]: [number, number]) => a + (b - a) * rand()
+    for (let k = 0; k < s.n; k++) {
       const i = this.cursor
-      this.cursor = (this.cursor + 1) % CAP
-      const a = (Math.PI * 2 * (k + Math.random() * 0.6)) / n
-      const sp = 6 + Math.random() * 9
-      this.x[i] = px + Math.cos(a) * r * 0.5
-      this.y[i] = py + Math.sin(a) * r * 0.5
-      this.vx[i] = Math.cos(a) * sp
-      this.vy[i] = Math.sin(a) * sp - 2
-      this.age[i] = 0
-      this.life[i] = 0.45 + Math.random() * 0.35
-      this.cr[i] = color[0]
-      this.cg[i] = color[1]
-      this.cb[i] = color[2]
+      this.cursor = (i + 1) % BURST_CAP
+      const a =
+        s.dir === undefined ? (Math.PI * 2 * (k + rand() * 0.7)) / s.n : s.dir + (rand() * 2 - 1) * (s.cone ?? 0.4)
+      const sp = between(s.speed)
+      this.position.set([s.x, s.y, s.z ?? 0], i * 3)
+      this.vel.set([Math.cos(a) * sp, Math.sin(a) * sp, (rand() - 0.35) * sp * 0.7], i * 3)
+      this.color.set(s.colors[Math.floor(rand() * s.colors.length)], i * 3)
+      this.life[i] = this.left[i] = between(s.life)
+      this.gravity[i] = s.gravity ?? 0
+      this.drag[i] = s.drag ?? 1.5
+      this.look.set([between(s.size), 1, s.shape, rand() * 6.28], i * 4)
     }
   }
 
   step(dt: number) {
-    for (let i = 0; i < CAP; i++) {
-      if (this.age[i] >= this.life[i]) continue
-      this.age[i] += dt
-      this.vy[i] += GRAVITY * dt
-      this.x[i] += this.vx[i] * dt
-      this.y[i] += this.vy[i] * dt
+    this.alive = 0
+    for (let i = 0; i < BURST_CAP; i++) {
+      if (this.left[i] <= 0) continue
+      this.left[i] = Math.max(0, this.left[i] - dt)
+      if (this.left[i] > 0) this.alive++
+      const k = Math.max(0, 1 - this.drag[i] * dt)
+      const o = i * 3
+      this.vel[o] *= k
+      this.vel[o + 1] = this.vel[o + 1] * k - this.gravity[i] * dt
+      this.vel[o + 2] *= k
+      for (let c = 0; c < 3; c++) this.position[o + c] += this.vel[o + c] * dt
+      this.look[i * 4 + 1] = this.left[i] / this.life[i]
+      this.look[i * 4 + 3] += dt * 7
     }
   }
 
   clear() {
-    this.age.fill(1)
-    this.life.fill(0)
-    this.cursor = 0
-  }
-
-  // 存活比例 alpha（1 → 0）：渲染淡出与尺寸收缩共用；life=0（未生成/已清空）恒 0 免 0/0
-  retention(i: number): number {
-    const l = this.life[i]
-    return l > 0 ? Math.max(0, 1 - this.age[i] / l) : 0
-  }
-
-  get capacity() {
-    return CAP
+    this.left.fill(0)
+    for (let i = 0; i < BURST_CAP; i++) this.look[i * 4 + 1] = 0
+    this.alive = 0
   }
 }

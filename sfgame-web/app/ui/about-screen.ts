@@ -1,42 +1,15 @@
-import { LitElement, css, html } from 'lit'
+import { LitElement, html } from 'lit'
 import { customElement } from 'lit/decorators.js'
-import { iconBack } from './icons.ts'
-import { artBg, boxReset, pageShell } from './shared-styles.ts'
+import './page'
 import './about-card'
 
 @customElement('sf-about')
 export class SfAboutScreen extends LitElement {
-  private onBack = () => this.dispatchEvent(new CustomEvent('back'))
-
   protected override render() {
-    return html`
-      <main class="page">
-        <header class="bar">
-          <div class="bar-inner">
-            <button class="icon-btn" @click=${this.onBack} aria-label="返回">${iconBack}</button>
-            <div class="head-text">
-              <h1>关于</h1>
-            </div>
-          </div>
-        </header>
-
-        <sf-about-card></sf-about-card>
-      </main>
-    `
+    return html`<sf-page label="关于" @back=${() => this.dispatchEvent(new CustomEvent('back'))}
+      ><sf-about-card></sf-about-card
+    ></sf-page>`
   }
-
-  static styles = [
-    boxReset,
-    pageShell,
-    artBg,
-    css`
-      :host {
-        display: block;
-        height: 100%;
-        color: var(--ink);
-      }
-    `,
-  ]
 }
 
 declare global {

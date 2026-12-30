@@ -1,0 +1,60 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "ying-huo",
+  "name": "营火",
+  "tagline": "借一堆现成的火",
+  "theme": "ember",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "46 - 10*ss((x-30)/4) - 8*ss((x-52)/4) - y"
+  },
+  "budget": {
+    "hot": 1,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 22,
+    "vx": 24
+  },
+  "goals": [
+    {
+      "x": 66,
+      "r": 8.5
+    }
+  ],
+  "ambient": {
+    "x": 1.2,
+    "y": 0
+  },
+  "fixed": [
+    {
+      "x": 29,
+      "y": 45,
+      "kind": "hot"
+    }
+  ],
+  "feathers": [
+    {
+      "x": 23,
+      "y": 5.5
+    },
+    {
+      "x": 48,
+      "y": 4
+    },
+    {
+      "x": 53.5,
+      "y": 6.5
+    }
+  ],
+  "par": 40,
+  "win": {
+    "title": "营火",
+    "text": "有人先生了火，你只是借光。"
+  }
+}

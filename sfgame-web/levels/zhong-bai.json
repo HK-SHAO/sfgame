@@ -1,0 +1,59 @@
+{
+  "$schema": "./level.schema.json",
+  "id": "zhong-bai",
+  "name": "钟摆",
+  "tagline": "风有节拍，踩准那一下",
+  "theme": "ember",
+  "world": {
+    "w": 76,
+    "h": 56,
+    "cell": 1
+  },
+  "terrain": {
+    "sdf": "36 - 14*ss((x-28)/3) + 22*ss((x-42)/3) - y"
+  },
+  "budget": {
+    "hot": 2,
+    "cold": 1
+  },
+  "spawn": {
+    "x": -5,
+    "y": 18,
+    "vx": 22
+  },
+  "goals": [
+    {
+      "x": 60,
+      "r": 7
+    }
+  ],
+  "ambient": {
+    "x": 1.2,
+    "y": 0
+  },
+  "fans": [
+    {
+      "x": 35,
+      "y": 18,
+      "dir": -0.6,
+      "power": 18,
+      "swing": 1,
+      "period": 3
+    }
+  ],
+  "feathers": [
+    {
+      "x": 48.5,
+      "y": 22.5
+    },
+    {
+      "x": 54,
+      "y": 31.5
+    }
+  ],
+  "par": 30,
+  "win": {
+    "title": "钟摆",
+    "text": "嗒，嗒，嗒——就是现在。"
+  }
+}

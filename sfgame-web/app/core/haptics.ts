@@ -1,4 +1,4 @@
-// 震动反馈（Vibration API，仅 Android 可用；iOS 不支持 → 特性检测 no-op）；UI 导航不震（高频震动即噪音）
+// 仅 Android 可用；界面导航不震
 class Haptics {
   muted = false
 
@@ -7,8 +7,7 @@ class Haptics {
     if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return
     try {
       navigator.vibrate(pattern)
-    } catch {
-    }
+    } catch {}
   }
 
   tap() {

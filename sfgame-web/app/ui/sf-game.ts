@@ -1,114 +1,79 @@
 import { LitElement, css, html, type PropertyValues } from 'lit'
-import { customElement, property, query, state } from 'lit/decorators.js'
+import { customElement, property, query } from 'lit/decorators.js'
 import type { SourceKind } from '../sim/types.ts'
 import type { HudState, LevelDef, SourcePlacement } from '../game/types.ts'
+import type { GhostPath } from '../game/ghost.ts'
+import type { StageMode } from '../render/stage.ts'
 import type { PerfRecorder } from '../dev/devtools.ts'
 import { GameController } from './controller.ts'
-import { levelNo } from '../game/levels.ts'
-import './status-bar'
-import { boxReset, reduceMotion } from './shared-styles.ts'
+import type { UnsupportedReason } from './unsupported.ts'
+import { base } from './shared-styles.ts'
 
-const HUD_CHANGE = 'hudchange'
-const DENY = 'deny'
-const SRC_CHANGE = 'sourceschange'
-const UNSUPPORTED = 'unsupported'
 export interface UnsupportedDetail {
-  reason: 'webgl' | 'fatal'
-  message?: string
+  reason: UnsupportedReason
+  message: string
 }
+
 export interface DenyDetail {
   kind: SourceKind
-  clientX: number
-  clientY: number
+}
+
+export interface StatusDetail {
+  time: number
+  extra: number
 }
 
 @customElement('sf-game')
 export class SfGame extends LitElement {
   @property({ attribute: false }) level: LevelDef | null = null
-  @property({ attribute: false }) initialSources: SourcePlacement[] = []
+  @property({ attribute: false }) sources: SourcePlacement[] = []
+  @property({ attribute: false }) ghost: GhostPath | null = null
+  @property({ attribute: false }) mode: StageMode = 'attract'
   @property({ attribute: false }) rate = 1
+  @property({ attribute: false }) kind: SourceKind = 'hot'
+  @property({ type: Number }) inset = 0
   @property({ attribute: false }) devTools: PerfRecorder | null = null
 
-  @state() private statusTime = 0
-  @state() private statusPenalty = 0
-  private cachedNo = 0
-  private cachedName = ''
-
   @query('canvas') private canvas!: HTMLCanvasElement
-
   @query('.deny-ring') private denyRing!: HTMLDivElement
 
   private controller: GameController | null = null
 
-  private showDeny(clientX: number, clientY: number) {
-    const host = this.getBoundingClientRect()
-    this.denyRing.style.left = `${clientX - host.left}px`
-    this.denyRing.style.top = `${clientY - host.top}px`
-    this.denyRing.style.visibility = 'visible'
-    this.denyRing.animate(
-      [
-        { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0.85 },
-        { transform: 'translate(-50%, -50%) scale(1.15)', opacity: 0 },
-      ],
-      { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.4, 1)' },
-    ).onfinish = () => {
-      this.denyRing.style.visibility = 'hidden'
-    }
+  private emit<T>(type: string, detail: T) {
+    this.dispatchEvent(new CustomEvent<T>(type, { detail }))
   }
 
   protected override firstUpdated() {
-    if (!this.isConnected || !this.level) return
     try {
-      this.controller = new GameController(this.canvas, this.level, {
-        onHud: (s) => this.dispatchEvent(new CustomEvent<HudState>(HUD_CHANGE, { detail: s })),
-        onDeny: (kind, clientX, clientY) => {
-          this.showDeny(clientX, clientY)
-          this.dispatchEvent(new CustomEvent<DenyDetail>(DENY, { detail: { kind, clientX, clientY } }))
+      this.controller = new GameController(this.canvas, this, {
+        onHud: (s) => this.emit<HudState>('hudchange', s),
+        onDeny: (kind, x, y) => {
+          this.showDeny(x, y)
+          this.emit<DenyDetail>('deny', { kind })
         },
-        onSources: (s) =>
-          this.dispatchEvent(new CustomEvent<SourcePlacement[]>(SRC_CHANGE, { detail: s })),
-        onStatus: (time, extra) => {
-          this.statusTime = time
-          this.statusPenalty = extra
-        },
-        onFatal: (message) =>
-          this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal', message } })),
-      }, this, this.devTools)
+        onSources: (s) => this.emit<SourcePlacement[]>('sourceschange', s),
+        onStatus: (time, extra) => this.emit<StatusDetail>('status', { time, extra }),
+        onLost: () => this.emit('lost', null),
+        onFatal: (message) => this.emit<UnsupportedDetail>('unsupported', { reason: 'fatal', message }),
+      })
     } catch (err) {
-      console.error('游戏控制器初始化失败：', err)
       const message = err instanceof Error ? err.message : String(err)
-      this.dispatchEvent(new CustomEvent<UnsupportedDetail>(UNSUPPORTED, { detail: { reason: 'fatal', message } }))
-      return
-    }
-    if (!this.controller.renderable) {
-      this.dispatchEvent(
-        new CustomEvent<UnsupportedDetail>(UNSUPPORTED, {
-          detail: { reason: 'webgl', message: this.controller.failReason },
-        }),
-      )
-      return
-    }
-    void this.updateComplete.then(() => {
-      this.controller?.applySources(this.initialSources, true)
-      this.controller?.start()
-    })
-  }
-
-  protected override willUpdate(changed: PropertyValues) {
-    if (changed.has('level')) {
-      this.cachedNo = levelNo(this.level?.id ?? '')
-      this.cachedName = this.level?.name ?? ''
+      this.emit<UnsupportedDetail>('unsupported', { reason: 'webgl', message })
     }
   }
 
-  protected override updated(changed: PropertyValues) {
-    if (changed.has('rate')) this.controller?.setRate(this.rate)
-  }
-
-  override disconnectedCallback() {
-    this.controller?.destroy()
-    this.controller = null
-    super.disconnectedCallback()
+  protected override updated(changed: PropertyValues<this>) {
+    const c = this.controller
+    if (!c) return
+    c.devTools = this.devTools
+    if (changed.has('rate')) c.setRate(this.rate)
+    if (changed.has('kind')) c.setKind(this.kind)
+    if (changed.has('inset')) c.setInset(this.inset)
+    if (this.level && (changed.has('level') || changed.has('mode'))) {
+      c.load(this.level, this.sources, this.mode, this.ghost)
+    } else if (changed.has('ghost')) {
+      c.setGhost(this.ghost)
+    }
   }
 
   restart() {
@@ -123,40 +88,49 @@ export class SfGame extends LitElement {
     this.controller?.togglePause()
   }
 
-  placeDigitDown(n: 1 | 2) {
-    this.controller?.placeDigitDown(n)
-  }
-
-  placeDigitUp(n: 1 | 2) {
-    this.controller?.placeDigitUp(n)
+  placeAtHover(kind: SourceKind) {
+    this.controller?.placeAtHover(kind)
   }
 
   applySources(list: SourcePlacement[]) {
     this.controller?.applySources(list)
   }
 
+  takeRecording(): GhostPath | undefined {
+    return this.controller?.takeRecording()
+  }
+
+  private showDeny(clientX: number, clientY: number) {
+    const host = this.getBoundingClientRect()
+    this.denyRing.style.left = `${clientX - host.left}px`
+    this.denyRing.style.top = `${clientY - host.top}px`
+    this.denyRing.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.35)', opacity: 0.95 },
+        { transform: 'translate(-50%, -50%) scale(1.25)', opacity: 0 },
+      ],
+      { duration: 340, easing: 'cubic-bezier(0.2, 0.8, 0.4, 1)' },
+    )
+  }
+
   protected override render() {
     return html`
-      <canvas role="img" aria-label="烧风：放置热源与冷源，用风把纸飞机送达目标"></canvas>
+      <canvas
+        class=${this.mode}
+        role="img"
+        aria-label=${this.mode === 'play' ? '放置热源与冷源，用风把纸飞机送达旗帜' : '风中飞行的纸飞机'}
+      ></canvas>
       <div class="deny-ring" aria-hidden="true"></div>
-      <sf-status
-        .levelNo=${this.cachedNo}
-        .levelName=${this.cachedName}
-        .time=${this.statusTime}
-        .penalty=${this.statusPenalty}
-      ></sf-status>
     `
   }
 
   static styles = [
-    boxReset,
-    reduceMotion,
+    base,
     css`
       :host {
         display: block;
-        width: 100%;
-        height: 100%;
-        color: var(--ink);
+        position: absolute;
+        inset: 0;
       }
 
       canvas {
@@ -167,20 +141,24 @@ export class SfGame extends LitElement {
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
-        background: var(--bg-top);
+      }
+
+      canvas.play {
+        cursor: crosshair;
+      }
+
+      canvas.attract {
+        pointer-events: none;
       }
 
       .deny-ring {
         position: absolute;
-        left: 0;
-        top: 0;
-        width: 2.75rem;
-        height: 2.75rem;
+        width: 3.25rem;
+        height: 3.25rem;
         border-radius: 50%;
-        border: 2px solid var(--hot);
+        border: 0.1875rem solid var(--hot);
         pointer-events: none;
-        visibility: hidden;
-        transform: translate(-50%, -50%);
+        opacity: 0;
       }
     `,
   ]

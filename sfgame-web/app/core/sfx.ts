@@ -99,6 +99,9 @@ class Sfx {
   private planeWind: WindVoice | null = null
   muted = store.get('muted') === '1'
 
+  get context() {
+    return this.ctx
+  }
   unlock() {
     if (!this.ctx) {
       const Ctor =
@@ -132,7 +135,7 @@ class Sfx {
         )
         document.addEventListener('visibilitychange', () => {
           if (!this.ctx) return
-          if (document.hidden) void this.ctx.suspend()
+          if (document.hidden) void this.ctx.suspend().catch(() => {})
           // iOS 被打断后停在 'interrupted' 且不会自行恢复
           else if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {})
         })

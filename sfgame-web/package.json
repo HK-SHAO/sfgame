@@ -16,7 +16,7 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "node scripts/build-wasm.ts && vp build && node scripts/check-dist.ts",
+    "build": "node scripts/build-wasm.ts && node scripts/build-audio.ts && vp build && node scripts/check-dist.ts",
     "preview": "vp preview",
     "check": "vp check",
     "test": "node scripts/build-wasm.ts && pnpm test:moon && vp test && pnpm test:jsc",

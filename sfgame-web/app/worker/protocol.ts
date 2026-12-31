@@ -90,7 +90,7 @@ export type SimRequest = { epoch: number } & (
   | { t: 'remove'; id: number }
   | { t: 'sources'; list: SourcePlacement[] }
   | { t: 'restart' }
-  | { t: 'pause'; v: boolean }
+  | { t: 'togglePause' }
 )
 
 export type SimEvent = { epoch: number } & (

@@ -70,6 +70,7 @@ export class SfTitleScreen extends LitElement {
 
   protected override firstUpdated() {
     this.ro.observe(this.deck)
+    this.ro.observe(this.deck.parentElement!)
     this.ro.observe(this)
   }
 
@@ -702,6 +703,51 @@ export class SfTitleScreen extends LitElement {
         .chapters button {
           font-size: var(--t-xs);
           gap: var(--s1);
+        }
+      }
+      :host([tight]) main {
+        gap: var(--s2);
+      }
+      :host([tight]) .deck {
+        row-gap: var(--s1);
+      }
+      :host([tight]) h1 span {
+        display: none;
+      }
+      :host([tight]) .logo {
+        height: 3.25rem;
+      }
+      @media (max-width: 459px) {
+        :host([tight]) h1 {
+          display: none;
+        }
+      }
+      @media (min-width: 460px) and (max-height: 460px) {
+        :host([narrow]) .links > * {
+          padding-inline: var(--s1);
+          font-size: var(--t-xs);
+        }
+        :host([narrow]) .deck {
+          grid-template-columns: 9rem minmax(0, 1fr);
+          column-gap: var(--s2);
+        }
+        :host([narrow]) .lead {
+          padding-left: 0;
+        }
+        :host([narrow]) .cta {
+          font-size: var(--t-md);
+          padding-inline: var(--s1);
+          gap: var(--s1);
+        }
+        :host([narrow]) .chapters button {
+          font-size: var(--t-xs);
+          gap: var(--s1);
+        }
+        :host([tight]) sf-level-route {
+          margin-top: var(--s2);
+        }
+        :host([tight]) .lead {
+          padding-block: var(--s1);
         }
       }
     `,

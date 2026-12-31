@@ -1,9 +1,9 @@
 Shaofeng third-party notices · 烧风使用的第三方作品
 
 Background music · 背景音乐
-“风息” (bgm-main.ogg) may be distributed only with Shaofeng.
+“风息” (bgm-main.ogg) and its AAC copy may be distributed only with Shaofeng.
 Apache-2.0 does not cover this recording. No standalone license is granted.
-《风息》仅可随《烧风》游戏分发，不适用 Apache-2.0 许可，未单独授权。
+《风息》及其 AAC 兼容版本仅可随《烧风》游戏分发，不适用 Apache-2.0 许可，未单独授权。
 
 ==== 液态玻璃 · https://github.com/bilalgursen/liquid-glass ====
 

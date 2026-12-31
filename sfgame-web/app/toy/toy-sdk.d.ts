@@ -38,7 +38,33 @@ declare namespace ToySDK {
     favorited?: boolean
   }
 
+  interface PlayerState {
+    playing: boolean
+    muted: boolean
+  }
+
+  interface Container {
+    viewport: { width: number; height: number }
+    orientation: 'portrait' | 'landscape'
+    immersive: boolean
+    safeArea: { top: number; right: number; bottom: number; left: number }
+  }
+
+  interface Mode {
+    immersive?: boolean
+    orientation?: 'portrait' | 'landscape' | 'auto'
+  }
+
   interface Toy {
+    getPlayerState?(): Promise<PlayerState>
+    onPlayerChange?(listener: (state: PlayerState) => void): () => void
+    getContainerState?(): Promise<Container>
+    onContainerChange?(listener: (state: Container) => void): () => void
+    onPageClose?(listener: () => void): () => void
+    setContainerMode?(mode: Mode): Promise<void>
+    saveMediaToAlbum?(image: { type: 'image'; base64Data: string }): Promise<void>
+    saveImageToAlbum?(image: { base64Data: string }): Promise<void>
+    getRankInfo?(filter: Board & { limit: number }): Promise<{ list: RankItem[]; total: number }>
     getCloudStorage(keys: string[]): Promise<Record<string, string>>
     setCloudStorage(values: Record<string, string>): Promise<void>
     submitScore(entry: { board: number; score: number }): Promise<unknown>
@@ -50,7 +76,7 @@ declare namespace ToySDK {
     getAuthorRelation(): Promise<Result<{ isFollowing: boolean }>>
     getVideoUserActions(request: { aids: number[] }): Promise<Batch<Action>>
     navigate(target: { type: 'space' | 'video'; id: string }): Promise<void>
-    isSupport(feature: 'share'): Promise<boolean>
+    isSupport(feature: 'share' | 'saveMediaToAlbum' | 'saveImageToAlbum' | 'setContainerMode'): Promise<boolean>
     share(link: { path: string }): Promise<void>
     getQrCode(link: { path: string; size: number }): Promise<{ base64: string }>
   }

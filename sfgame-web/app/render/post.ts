@@ -174,12 +174,31 @@ void main() {
     this.quad.frustumCulled = false
   }
 
+  private sampleCounts: number[] = []
+  private hdr = true
+
+  detect(renderer: WebGLRenderer) {
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    this.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
+    if (!this.hdr) {
+      this.glass.useBytes()
+      for (const rt of [this.main, ...this.mips, ...this.ups]) rt.texture.type = UnsignedByteType
+    }
+    // 支持半浮点渲染不等于支持半浮点多重采样。颜色和深度必须选择同一档。
+    const counts = (format: number): number[] =>
+      Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) ?? [])
+    const depth = counts(gl.DEPTH_COMPONENT24)
+    this.sampleCounts = counts(this.hdr ? gl.RGBA16F : gl.RGBA8).filter((n) => depth.includes(n))
+  }
+
   configure(samples: number, bloom: boolean) {
+    samples = Math.max(0, ...this.sampleCounts.filter((n) => n <= samples))
     this.bloom = bloom
     if (this.main.samples === samples) return
     this.main.dispose()
     const { width, height } = this.main
     this.main = target(samples, true)
+    if (!this.hdr) this.main.texture.type = UnsignedByteType
     this.main.setSize(width, height)
   }
 

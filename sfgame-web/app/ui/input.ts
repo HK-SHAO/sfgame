@@ -40,6 +40,8 @@ export class GestureInput {
     el.addEventListener('pointermove', this.onMove)
     el.addEventListener('pointerup', this.onUp)
     el.addEventListener('pointercancel', this.onCancel)
+    el.addEventListener('lostpointercapture', this.onCancel)
+    window.addEventListener('blur', this.onBlur)
     el.addEventListener('pointerenter', this.onEnter)
     el.addEventListener('pointerleave', this.onLeave)
     el.addEventListener('contextmenu', this.onContextMenu)
@@ -57,6 +59,8 @@ export class GestureInput {
     this.el.removeEventListener('pointermove', this.onMove)
     this.el.removeEventListener('pointerup', this.onUp)
     this.el.removeEventListener('pointercancel', this.onCancel)
+    this.el.removeEventListener('lostpointercapture', this.onCancel)
+    window.removeEventListener('blur', this.onBlur)
     this.el.removeEventListener('pointerenter', this.onEnter)
     this.el.removeEventListener('pointerleave', this.onLeave)
     this.el.removeEventListener('contextmenu', this.onContextMenu)
@@ -85,13 +89,17 @@ export class GestureInput {
   private onContextMenu = (e: Event) => {
     e.preventDefault()
     const me = e as PointerEvent
-    if (me.pointerType === 'touch' || (me.pointerType === undefined && Date.now() - this.touchLongAt < LONG_PRESS_MS))
+    if (
+      this.pointers.size ||
+      me.pointerType === 'touch' ||
+      (me.pointerType === undefined && Date.now() - this.touchLongAt < LONG_PRESS_MS)
+    )
       return
     this.placeAt({ x: me.clientX, y: me.clientY }, this.other)
   }
 
   private onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return
+    if (e.button !== 0 || this.pointers.size) return
     const w = this.handlers.toWorld(e.clientX, e.clientY)
     if (!w) {
       this.handlers.denyAt(this.kind, e.clientX, e.clientY)
@@ -165,6 +173,11 @@ export class GestureInput {
 
   private trackHover(e: PointerEvent) {
     this.hover = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY }
+  }
+
+  private onBlur = () => {
+    this.hover = null
+    this.cancel()
   }
 
   private onLeave = () => {

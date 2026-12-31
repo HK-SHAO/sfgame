@@ -8,6 +8,12 @@ const bgmUrl = import.meta.glob<string>('../../assets/bgm-main.ogg', {
   import: 'default',
 })['../../assets/bgm-main.ogg']
 
+const iosUrl = import.meta.glob<string>('../../.cache/bgm-ios.m4a', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})['../../.cache/bgm-ios.m4a']
+
 const BGM_VOLUME = 0.05
 // HTMLMediaElement.playbackRate 的支持范围
 const RATE_MIN = 0.0625
@@ -29,7 +35,9 @@ function describe() {
 class Bgm {
   private el: HTMLAudioElement | null = null
   private failed = false
+  private gain: GainNode | null = null
   private paused = false
+  private hostPlaying = false
   private level = new Glide()
   private pace = new Glide(1)
   private rate = 1
@@ -37,11 +45,16 @@ class Bgm {
   muted = false
 
   // 幂等：在用户手势里反复调用，直到浏览器放行
-  start() {
+  start(ctx: AudioContext | null) {
     if (!bgmUrl) return
     if (!this.el && !this.failed) {
       try {
-        this.el = new Audio(bgmUrl)
+        const audio = new Audio()
+        audio.preload = 'none'
+        const useAac =
+          iosUrl && !audio.canPlayType('audio/ogg; codecs="opus"') && audio.canPlayType('audio/mp4; codecs="mp4a.40.2"')
+        audio.src = useAac ? iosUrl : bgmUrl
+        this.el = audio
       } catch {
         this.failed = true
         return
@@ -50,8 +63,25 @@ class Bgm {
       const el = this.el
       el.loop = true
       el.preload = 'none'
-      el.volume = 0
+      try {
+        el.volume = 0
+      } catch {}
+      // iOS 可能忽略媒体元素音量，用已解锁的音频上下文控制同一条音轨。
+      if (el.volume !== 0 && ctx) {
+        try {
+          const gain = ctx.createGain()
+          gain.gain.setValueAtTime(0, ctx.currentTime)
+          gain.connect(ctx.destination)
+          ctx.createMediaElementSource(el).connect(gain)
+          this.gain = gain
+        } catch {}
+      }
       el.addEventListener('error', () => {
+        if (iosUrl && !el.src.endsWith('.m4a') && el.error?.code === 4) {
+          el.src = iosUrl
+          this.drive()
+          return
+        }
         this.failed = true
         this.el = null
       })
@@ -65,6 +95,12 @@ class Bgm {
 
   updateMetadata() {
     if (this.el && bgmUrl) describe()
+  }
+
+  setHostPlaying(playing: boolean) {
+    if (this.hostPlaying === playing) return
+    this.hostPlaying = playing
+    this.drive()
   }
 
   setPaused(p: boolean) {
@@ -83,13 +119,13 @@ class Bgm {
   }
 
   private get audible() {
-    return !this.muted && !this.paused && !document.hidden
+    return !this.muted && !this.hostPlaying && !this.paused && !document.hidden
   }
 
   private drive() {
     if (!this.el) return
     // 被拒（尚无手势）时静默，下次手势会重试
-    if (this.audible) void this.el.play().catch(() => {})
+    if (this.audible && this.el.paused) void this.el.play().catch(() => {})
     if (this.timer === 0) this.timer = window.setInterval(this.tick, TICK_MS)
   }
 
@@ -99,9 +135,15 @@ class Bgm {
     const v = this.level.step(to, TICK_MS / 1000, FADE)
     const r = this.pace.step(this.rate, TICK_MS / 1000, FADE)
     if (el) {
-      // iOS 的 volume 只读：赋值无效但不报错，此时退化为直接起停
-      el.volume = Math.min(1, Math.max(0, v)) * BGM_VOLUME
-      el.playbackRate = Math.min(RATE_MAX, Math.max(RATE_MIN, r))
+      const volume = Math.min(1, Math.max(0, v)) * BGM_VOLUME
+      if (this.gain) this.gain.gain.setTargetAtTime(volume, this.gain.context.currentTime, 0.02)
+      else
+        try {
+          el.volume = volume
+        } catch {}
+      try {
+        el.playbackRate = Math.min(RATE_MAX, Math.max(RATE_MIN, r))
+      } catch {}
       if (to === 0 && v < 0.01) el.pause()
     }
     if (el && !(this.level.settled(to) && this.pace.settled(this.rate))) return

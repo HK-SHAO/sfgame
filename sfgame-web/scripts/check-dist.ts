@@ -31,6 +31,13 @@ if (
 ) {
   throw new Error('Unexpected or missing background recording')
 }
+const aac = files.filter((f) => f.endsWith('.m4a'))
+const fallback = join(root, '../.cache/bgm-ios.m4a')
+if (
+  aac.length !== (existsSync(recording) && existsSync(fallback) ? 1 : 0) ||
+  (aac.length > 0 && !readFileSync(fallback).equals(readFileSync(join(root, aac[0]))))
+)
+  throw new Error('Unexpected or missing AAC fallback')
 const scripts = files.filter((f) => f.endsWith('.js'))
 if (scripts.length !== 2 || !scripts.some((f) => f.includes('sim-worker-')))
   throw new Error('Expected one app bundle and one simulation worker')

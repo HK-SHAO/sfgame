@@ -2,7 +2,8 @@ import { t } from './messages.ts'
 import { LitElement, css, html } from 'lit'
 import { customElement, state } from 'lit/decorators.js'
 import { TOY_BOARDS, formatBoardScore, type ToyBoardDef } from '../toy/rank.ts'
-import { isToyHost, toyQuery, toySdk } from '../toy/sdk.ts'
+import { isToyHost } from '../toy/sdk.ts'
+import { leaderboardReader } from '../toy/leaderboard.ts'
 import { iconPlay, iconTrophy, iconUser } from './icons.ts'
 import { TOY_URL } from './promo.ts'
 import { base, buttons, rows, segments } from './shared-styles.ts'
@@ -12,11 +13,10 @@ type Period = 'all' | 'month' | 'week' | 'day'
 
 const PERIODS: Period[] = ['all', 'month', 'week', 'day']
 
-const LIST_LIMIT = 50
-
 interface Shown {
   key: ToyBoardDef['key']
-  items: ToySDK.RankItem[] | null
+  items: ToySDK.RankItem[]
+  total: number | null
   mine: ToySDK.MyRankResp | null
 }
 
@@ -28,12 +28,17 @@ export class SfRank extends LitElement {
   @state() private loading = true
   private gen = 0
 
+  private read = leaderboardReader()
+  private timer = 0
   override connectedCallback() {
     super.connectedCallback()
-    void toySdk().then((sdk) => {
-      if (sdk) this.reload()
-      else this.loading = false
-    })
+    if (isToyHost()) this.reload(true)
+  }
+  override disconnectedCallback() {
+    this.gen++
+    clearTimeout(this.timer)
+    this.read = leaderboardReader()
+    super.disconnectedCallback()
   }
 
   private get board() {
@@ -52,19 +57,23 @@ export class SfRank extends LitElement {
     this.reload()
   }
 
-  private reload() {
+  private reload(immediate = false) {
     const gen = ++this.gen
     this.loading = true
-    const { key } = this.board
-    const req = { board: this.board.board, period: this.period }
-    void Promise.all([
-      toyQuery((t) => t.getRankList({ ...req, limit: LIST_LIMIT })),
-      toyQuery((t) => t.getMyRank(req)),
-    ]).then(([items, mine]) => {
-      if (gen !== this.gen) return
-      this.shown = { key, items, mine }
-      this.loading = false
-    })
+    this.shown = null
+    const { key, board } = this.board
+    const period = this.period
+    clearTimeout(this.timer)
+    this.timer = window.setTimeout(
+      () => {
+        void this.read({ board, period }).then((result) => {
+          if (gen !== this.gen) return
+          this.shown = result ? { key, ...result } : null
+          this.loading = false
+        })
+      },
+      immediate ? 0 : 140,
+    )
   }
 
   protected override render() {
@@ -98,7 +107,7 @@ export class SfRank extends LitElement {
       <nav class="when" aria-label=${t.period} style=${`--at: ${when}`}>
         ${PERIODS.map((p) => html`<button aria-pressed=${p === this.period} @click=${() => this.pickPeriod(p)}>${t[p]}</button>`)}
       </nav>
-      <p class="rule">${this.board.desc}</p>
+      <p class="rule">${this.board.desc}${this.shown?.total ? html` <b>${t.players(this.shown.total)}</b>` : ''}</p>
       <div class="list ${this.loading ? 'busy' : ''}" aria-busy=${this.loading}>${this.renderList()}</div>
     `
   }
@@ -109,11 +118,7 @@ export class SfRank extends LitElement {
       return html`<div class="empty">
         ${iconTrophy}
         <p>${this.loading ? t.loadingRanks : t.failedRanks}</p>
-      </div>`
-    if (shown.items === null)
-      return html`<div class="empty">
-        ${iconTrophy}
-        <p>${t.failedRanks}</p>
+        ${this.loading ? '' : html`<button class="btn" @click=${() => this.reload(true)}>${t.refresh}</button>`}
       </div>`
     return html`
       ${this.renderMine(shown)}
@@ -135,7 +140,7 @@ export class SfRank extends LitElement {
       return html`<p class="row mine">
         <b>${mine.rank}</b><span class="text">${t.myRank}</span><em>${formatBoardScore(key, mine.score)}</em>
       </p>`
-    const need = t.rankNeed(key === 'progress' ? 0 : key === 'half' ? 10 : 20)
+    const need = t.rankNeed(key === 'stars' || key === 'progress' ? 0 : this.board.levelCount)
     return html`<p class="row mine">
       ${iconUser}<span class="text">${mine ? t.unranked : t.signIn}<small>${need}</small></span>
     </p>`
@@ -163,6 +168,17 @@ export class SfRank extends LitElement {
         height: 100%;
       }
 
+      .rule b {
+        white-space: nowrap;
+      }
+      .seg button {
+        font-size: var(--t-sm);
+      }
+      @media (max-width: 400px) {
+        .seg button {
+          font-size: var(--t-xs);
+        }
+      }
       .when {
         display: flex;
         justify-content: center;

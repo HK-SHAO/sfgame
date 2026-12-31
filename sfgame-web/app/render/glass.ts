@@ -8,6 +8,7 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   HalfFloatType,
+  UnsignedByteType,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
@@ -214,6 +215,9 @@ export class Glass {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>
   private a = target()
   private b = target()
+  useBytes() {
+    this.a.texture.type = this.b.texture.type = UnsignedByteType
+  }
   private panes: InstancedInterleavedBuffer
   private shrink: ShaderMaterial
   private blur: ShaderMaterial

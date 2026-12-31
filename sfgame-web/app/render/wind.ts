@@ -250,6 +250,12 @@ void main() {
     this.lastTime = -1
   }
 
+  releaseTextures() {
+    this.lines.dispose()
+    this.trail.dispose()
+    this.old.dispose()
+  }
+
   setTracers(data: Uint16Array): Uint16Array {
     const old = this.lines.image.data as Uint16Array
     this.lines.image.data = data as never

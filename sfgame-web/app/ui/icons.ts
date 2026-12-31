@@ -16,6 +16,10 @@ const icon = (inner: TemplateResult) =>
 
 const line = (inner: TemplateResult) => icon(svg`<g fill="none">${inner}</g>`)
 
+export const iconExpand = line(svg`<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>`)
+export const iconShrink = line(svg`<path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>`)
+export const iconRotate = line(svg`<rect x="2" y="7" width="20" height="12" rx="2.5"/><path d="M18 12v2M8 3h8"/>`)
+export const iconSave = line(svg`<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>`)
 export const iconFlame = icon(
   svg`<path stroke="none" fill-rule="evenodd" d="M12.9 1.6c.5 3.3 6.6 6.300 6.600 12.700a7.500 7.500 0 0 1-15 .2c0-2.900 1.300-5.100 3.100-6.900.2 1.600.9 2.700 1.900 3.300.1-3.600 1.200-6.900 3.400-9.300ZM12.100 12.300c-1.500 1.700-2.700 2.900-2.700 4.700a2.700 2.700 0 0 0 5.400 0c0-1.800-1.300-3-2.700-4.700Z"/>`,
 )

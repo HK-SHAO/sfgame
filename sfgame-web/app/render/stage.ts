@@ -2,7 +2,10 @@
 import {
   DirectionalLight,
   HemisphereLight,
+  InstancedMesh,
   MathUtils,
+  Mesh,
+  Points,
   NoToneMapping,
   PCFShadowMap,
   Raycaster,
@@ -11,6 +14,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import type { GlassSheet } from '../core/glass.ts'
+import { NO_INSETS } from '../core/viewport.ts'
 import type { Quality } from '../core/governor.ts'
 import { Glide, pulse, smoother } from '../core/motion.ts'
 import { fnv1a } from '../core/seed.ts'
@@ -94,6 +98,7 @@ export class Stage {
       stencil: false,
       powerPreference: 'high-performance',
     })
+    this.post.detect(this.renderer)
     this.renderer.toneMapping = NoToneMapping
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
@@ -123,6 +128,32 @@ export class Stage {
     return this.renderer.domElement
   }
 
+  // 在旧上下文失效时解绑 Three 的释放回调，避免恢复后的 resize 删除旧句柄。
+  releaseGpu() {
+    this.post.dispose()
+    this.key.shadow.dispose()
+    this.key.shadow.map = null
+    this.wind.releaseTextures()
+    air.uField.value.dispose()
+    air.uSolid.value.dispose()
+    this.scene.traverse((part) => {
+      if (!(part instanceof Mesh || part instanceof Points)) return
+      if (part instanceof InstancedMesh) part.dispose()
+      part.geometry.dispose()
+      if (Array.isArray(part.material)) {
+        for (const material of part.material) material.dispose()
+      } else part.material.dispose()
+    })
+  }
+
+  restored() {
+    this.fade.age = this.fade.span
+    this.post.wipe = 1
+    this.renderer.info.autoReset = false
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = PCFShadowMap
+  }
+
   setQuality(q: Quality) {
     if (this.view) this.dissolve(QUALITY_FADE_S, true)
     this.post.configure(q.samples, q.bloom)
@@ -136,13 +167,13 @@ export class Stage {
     }
   }
 
-  resize(w: number, h: number, dpr: number) {
+  resize(w: number, h: number, dpr: number, safe = NO_INSETS) {
     if (this.renderer.info.render.frame > 0 && this.fade.age >= this.fade.span) this.dissolve(0.24, true)
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
     this.post.resize(w, h, dpr)
     this.particles.uPixel.value = (h * dpr) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)))
-    this.camera.resize(w, h, this.world)
+    this.camera.resize(w, h, this.world, safe)
   }
 
   // 主页实景与正式开局是同一关时不重建场景，镜头从眼前画面直接飞入
@@ -277,7 +308,7 @@ export class Stage {
 
   toWorld(clientX: number, clientY: number): Vec2 | null {
     const r = this.canvas.getBoundingClientRect()
-    if (r.width === 0) return null
+    if (!r.width || !r.height) return null
     const p = new Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2)
     this.ray.setFromCamera(p, this.camera.cam)
     const { origin, direction } = this.ray.ray
@@ -327,7 +358,7 @@ export class Stage {
   }
 
   dispose() {
-    this.post.dispose()
+    this.releaseGpu()
     this.renderer.dispose()
   }
 }

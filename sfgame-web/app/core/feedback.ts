@@ -10,7 +10,7 @@ bgm.muted = sfx.muted
 let unlockArmed = false
 const unlockAudio = () => {
   sfx.unlock()
-  bgm.start()
+  bgm.start(sfx.context)
 }
 
 export const fb = {
@@ -18,6 +18,7 @@ export const fb = {
     if (unlockArmed) return
     unlockArmed = true
     document.addEventListener('pointerdown', unlockAudio)
+    document.addEventListener('pointerup', unlockAudio)
     document.addEventListener('keydown', unlockAudio)
   },
 

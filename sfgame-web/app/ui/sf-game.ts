@@ -1,3 +1,4 @@
+import { NO_INSETS } from '../core/viewport.ts'
 import { t } from './messages.ts'
 import { LitElement, css, html, type PropertyValues } from 'lit'
 import { customElement, property, query } from 'lit/decorators.js'
@@ -21,6 +22,7 @@ export interface DenyDetail {
 
 @customElement('sf-game')
 export class SfGame extends LitElement {
+  @property({ attribute: false }) safe = NO_INSETS
   @property({ attribute: false }) level: LevelDef | null = null
   @property({ attribute: false }) sources: SourcePlacement[] = []
   @property({ attribute: false }) ghost: GhostPath | null = null
@@ -62,6 +64,7 @@ export class SfGame extends LitElement {
     const c = this.controller
     if (!c) return
     c.devTools = this.devTools
+    if (changed.has('safe')) c.setSafe(this.safe)
     if (changed.has('rate')) c.setRate(this.rate)
     if (changed.has('kind')) c.setKind(this.kind)
     if (changed.has('inset')) c.setInset(this.inset)
@@ -84,6 +87,10 @@ export class SfGame extends LitElement {
 
   resetAll() {
     this.controller?.resetAll()
+  }
+
+  suspend() {
+    this.controller?.suspend()
   }
 
   togglePause() {

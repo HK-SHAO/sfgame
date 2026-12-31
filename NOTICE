@@ -12,8 +12,9 @@ in the browser distribution). Bilibili hosts the optional Toy SDK.
 
 The background recording “风息” (sfgame-web/assets/bgm-main.ogg) may be
 distributed as part of Shaofeng. It is excluded from the Apache-2.0
-license. No standalone music license is granted.
-背景音乐《风息》仅可随《烧风》游戏分发，不适用 Apache-2.0 许可，未单独授权。
+license. No standalone music license is granted. The same terms apply
+to the optional AAC copy for mobile playback.
+背景音乐《风息》及其 AAC 兼容版本仅可随《烧风》游戏分发，不适用 Apache-2.0 许可，未单独授权。
 
 MoonBit core library (moonbitlang/core), Apache-2.0
 This product includes software developed at

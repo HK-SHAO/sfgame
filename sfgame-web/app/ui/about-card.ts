@@ -202,6 +202,7 @@ export class SfAboutCard extends LitElement {
       }
 
       .logo {
+        height: clamp(4rem, 10vh, 6rem);
         height: clamp(4rem, 10dvh, 6rem);
         fill: var(--ink);
       }
@@ -358,6 +359,26 @@ export class SfAboutCard extends LitElement {
           align-self: start;
           justify-content: flex-start;
           padding-left: var(--s2);
+        }
+      }
+
+      @media (max-height: 600px) and (min-width: 860px) {
+        .identity {
+          padding-top: 0;
+          gap: var(--s4);
+        }
+
+        .logo {
+          height: 4rem;
+        }
+
+        section ul {
+          padding-block: var(--s3);
+        }
+
+        .lead {
+          line-height: var(--leading);
+          text-wrap: pretty;
         }
       }
 

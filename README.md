@@ -51,6 +51,14 @@ Serve the contents of `sfgame-web/dist/` over HTTP or HTTPS. Keep its relative p
 
 A standalone deployment stores progress, ghost paths, preferences and unlocks in the browser. A shared URL contains a level ID or encoded custom JSON and may include source positions. Anyone with that link can read them. The game loads the Bilibili SDK on paths containing `/toy/` or with the `?toy` flag. Avoid those on standalone sites. Platform features include cloud progress, leaderboards, engagement checks and QR sharing. Profile display requires a player action.
 
+## Mobile and Toy
+
+The game accounts for cutouts, gesture bars, browser controls and Toy overlays. Rotation updates the camera and touch coordinates together. On [supported hosts](https://www.bilibili.com/opus/1241171666570051585), open **More** to toggle full screen or lock landscape orientation. Choose **Auto-rotate** to release the lock. The music fades out while a host video plays with sound.
+
+Boards 1–4 track levels cleared, time for the first 10 levels, time for the first 20 and total stars, respectively. Cloud saves cover built-in levels only. Sharing and saving a QR code require a tap. If clipboard access fails, select the link in the dialog.
+
+For full releases, put FFmpeg with an AAC encoder on PATH. The build generates a roughly 2.1 MB AAC copy for devices without Ogg/Opus playback. The same music terms apply to both formats. Without FFmpeg the build includes only the original track. Source archives omit both.
+
 ## Explore the code
 
 [Lit](https://lit.dev/) renders the interface. Three.js draws the scene and glass. A worker advances the [MoonBit engine](sfgame-web/moon/README.md) in fixed 1/60-second steps. Speed and visual quality do not change the physics step.

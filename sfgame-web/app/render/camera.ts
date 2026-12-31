@@ -1,5 +1,6 @@
 // 运镜：目标可以突变，机位、朝向与视窗平移始终 C² 连续
 import { PerspectiveCamera, Vector3 } from 'three'
+import { NO_INSETS } from '../core/viewport.ts'
 import { Glide } from '../core/motion.ts'
 import { FOV, frameWorld, PITCH, placeCamera, type Framing } from './rig.ts'
 
@@ -15,6 +16,7 @@ export class Camera {
   readonly cam = new PerspectiveCamera(FOV, 1, 8, 760)
   readonly look = { x: new Glide(), y: new Glide() }
   private calm: boolean
+  private safe = NO_INSETS
   private w = 1
   private h = 1
   private framing: Framing = { target: new Vector3(38, -28, 0), distance: 150 }
@@ -32,7 +34,8 @@ export class Camera {
     this.calm = calm
   }
 
-  resize(w: number, h: number, world: { w: number; h: number }) {
+  resize(w: number, h: number, world: { w: number; h: number }, safe = NO_INSETS) {
+    this.safe = safe
     this.w = w
     this.h = h
     this.cam.aspect = w / h
@@ -64,8 +67,14 @@ export class Camera {
 
   private frame(world: { w: number; h: number }) {
     // 取景按无偏移投影求解，否则偏移会被求解器抵消
+    const width = Math.max(1, this.w - this.safe.left - this.safe.right)
+    const height = Math.max(1, this.h - this.safe.top - this.safe.bottom)
+    this.cam.aspect = width / height
     this.cam.clearViewOffset()
     this.framing = frameWorld(this.cam, world)
+    this.framing.distance *= this.h / height
+    this.cam.aspect = this.w / this.h
+    this.cam.updateProjectionMatrix()
   }
 
   step(dt: number, shot: Shot) {
@@ -84,7 +93,9 @@ export class Camera {
     const sway = this.sway.step(live * (shot.home ? 1 : 0.05 + 0.3 * close), dt, 2.4)
     const pitch = this.at.pitch.step(PITCH + (shot.home ? 0.02 : 0), dt, omega)
     const yaw = this.at.yaw.step(0, dt, omega)
-    this.cam.setViewOffset(this.w, this.h, 0, (this.h * this.inset.step(this.insetTo, dt, 4.6)) / 2, this.w, this.h)
+    const { left, right, top, bottom } = this.safe
+    const covered = Math.max(bottom, this.h * this.inset.step(this.insetTo, dt, 4.6))
+    this.cam.setViewOffset(this.w, this.h, (right - left) / 2, (covered - top) / 2, this.w, this.h)
     placeCamera(
       this.cam,
       this.target.set(x, y, 0),

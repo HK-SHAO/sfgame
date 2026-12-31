@@ -1,3 +1,4 @@
+import { NO_INSETS } from '../core/viewport.ts'
 import { GameLoop } from '../core/loop.ts'
 import { sfx } from '../core/sfx.ts'
 import { bgm } from '../core/bgm.ts'
@@ -47,6 +48,11 @@ export class GameController {
   private sizeKey = ''
   private timer = 0
   private resized = true
+  private safe = NO_INSETS
+  private suspended = false
+  private lostContext = false
+  private restartRemaining = 0
+  private restartAt = 0
   private recorder = new GhostRecorder()
   private ghost: GhostPath | null = null
   private started = false
@@ -83,7 +89,7 @@ export class GameController {
       onError: (error) => events.onFatal(error instanceof Error ? error.message : String(error)),
     })
     this.input = new GestureInput(canvas, {
-      toWorld: (x, y) => this.stage.toWorld(x, y),
+      toWorld: (x, y) => (this.suspended ? null : this.stage.toWorld(x, y)),
       hitSource: (w) => this.hitSource(w.x, w.y),
       sourceGrabbed: (s) => {
         fb.grab()
@@ -105,10 +111,68 @@ export class GameController {
     })
     this.ro = new ResizeObserver(() => (this.resized = true))
     this.ro.observe(host)
+    document.addEventListener('visibilitychange', this.visibility)
+    window.addEventListener('pagehide', this.suspend)
+    window.addEventListener('pageshow', this.visibility)
+    window.addEventListener('resize', this.resize)
+    canvas.addEventListener('webglcontextlost', this.onLoss)
+    canvas.addEventListener('webglcontextrestored', this.onRestore)
+    this.visibility()
+  }
+
+  setSafe(insets: typeof NO_INSETS) {
+    this.safe = insets
+    this.resized = true
+  }
+
+  private resize = () => {
+    this.resized = true
+  }
+
+  private onLoss = (e: Event) => {
+    e.preventDefault()
+    this.lostContext = true
+    this.suspend()
+    this.stage.releaseGpu()
+  }
+
+  private onRestore = () => {
+    this.lostContext = false
+    this.stage.restored()
+    this.visibility()
+  }
+
+  suspend = () => {
+    this.suspended = true
+    this.input.cancel()
+    this.loop.stop()
+    if (this.timer) {
+      this.restartRemaining = Math.max(1, this.restartAt - performance.now())
+      clearTimeout(this.timer)
+      this.timer = 0
+    }
+    sfx.fadeOutWind()
+    bgm.setPaused(true)
+  }
+
+  private visibility = () => {
+    if (document.hidden || this.lostContext) return this.suspend()
+    this.suspended = false
+    if (this.restartRemaining) this.later(this.restartRemaining)
+    this.resized = true
+    this.lastDraw = performance.now()
+    this.governor.ease()
+    bgm.setPaused(this.paused)
     this.loop.start()
   }
 
   dispose() {
+    document.removeEventListener('visibilitychange', this.visibility)
+    window.removeEventListener('pagehide', this.suspend)
+    window.removeEventListener('pageshow', this.visibility)
+    window.removeEventListener('resize', this.resize)
+    this.stage.canvas.removeEventListener('webglcontextlost', this.onLoss)
+    this.stage.canvas.removeEventListener('webglcontextrestored', this.onRestore)
     clearTimeout(this.timer)
     this.ro.disconnect()
     this.loop.stop()
@@ -120,7 +184,7 @@ export class GameController {
   }
 
   load(level: LevelDef, sources: SourcePlacement[], mode: StageMode, ghost: GhostPath | null) {
-    clearTimeout(this.timer)
+    this.cancelRestart()
     this.input.cancel()
     this.level = level
     this.mode = mode
@@ -142,7 +206,7 @@ export class GameController {
   }
 
   restart() {
-    clearTimeout(this.timer)
+    this.cancelRestart()
     this.input.cancel()
     this.sim.send({ t: 'restart' })
   }
@@ -153,7 +217,7 @@ export class GameController {
   }
 
   togglePause() {
-    if (this.snapshot?.phase === 'playing') this.sim.send({ t: 'pause', v: !this.paused })
+    if (this.mode === 'play') this.sim.send({ t: 'togglePause' })
   }
 
   applySources(list: SourcePlacement[]) {
@@ -201,7 +265,7 @@ export class GameController {
 
   private setPaused(v: boolean) {
     this.paused = v
-    bgm.setPaused(v)
+    bgm.setPaused(v || this.suspended)
     if (v) sfx.fadeOutWind()
   }
 
@@ -210,10 +274,11 @@ export class GameController {
     const { width, height } = this.host.getBoundingClientRect()
     if (width < 2 || height < 2) return
     const dpr = Math.min(window.devicePixelRatio || 1, this.governor.quality.dpr)
-    const key = `${width}x${height}@${dpr}`
+    const key = `${width}x${height}@${dpr}/${Object.values(this.safe).join(',')}`
     if (key === this.sizeKey) return
     this.sizeKey = key
-    this.stage.resize(Math.round(width), Math.round(height), dpr)
+    this.input.cancel()
+    this.stage.resize(Math.round(width), Math.round(height), dpr, this.safe)
     this.placeStage()
     this.governor.ease()
   }
@@ -230,7 +295,7 @@ export class GameController {
 
   private render = (dt: number) => {
     if (this.resized) this.fit()
-    if (!this.view || this.sizeKey === '') return
+    if (!this.view || !this.snapshot || this.sizeKey === '') return
     const now = performance.now()
     const interval = now - this.lastDraw
     this.lastDraw = now
@@ -245,6 +310,10 @@ export class GameController {
       hover: hover && this.stage.toWorld(hover.x, hover.y),
       ghost: this.ghostNow(),
     })
+    if (!this.started) {
+      this.started = true
+      this.host.dispatchEvent(new CustomEvent('stageready', { bubbles: true, composed: true }))
+    }
     this.reportTime()
     this.devTools?.record({
       tickMs: this.tickMs,
@@ -287,12 +356,8 @@ export class GameController {
         if (this.snapshot && e.snapshot.time < this.snapshot.time) this.recorder.clear()
         this.snapshot = e.snapshot
         if (e.snapshot.phase === 'playing') this.recorder.push(e.snapshot.time, e.snapshot.plane)
-        if (this.mode === 'play' && !this.paused) this.playWind(e.snapshot, e.steps)
+        if (this.mode === 'play' && !this.paused && !this.suspended) this.playWind(e.snapshot, e.steps)
         for (const c of e.cues) this.onCue(c)
-        if (!this.started) {
-          this.started = true
-          this.host.dispatchEvent(new CustomEvent('stageready', { bubbles: true, composed: true }))
-        }
         break
       }
       case 'hud':
@@ -332,7 +397,7 @@ export class GameController {
   private onCue(c: SimCue) {
     this.stage.cue(c)
     if (c.k === 'goal' && c.won) {
-      clearTimeout(this.timer)
+      this.cancelRestart()
       this.input.cancel()
       sfx.fadeOutWind()
       if (this.mode === 'attract') this.later(ATTRACT_REPLAY_MS)
@@ -360,8 +425,19 @@ export class GameController {
     }
   }
 
-  private later(ms: number) {
+  private cancelRestart() {
     clearTimeout(this.timer)
+    this.timer = 0
+    this.restartRemaining = 0
+  }
+
+  private later(ms: number) {
+    this.cancelRestart()
+    if (this.suspended) {
+      this.restartRemaining = ms
+      return
+    }
+    this.restartAt = performance.now() + ms
     this.timer = window.setTimeout(() => this.restart(), ms)
   }
 }

@@ -21,8 +21,8 @@ test('时间↔分数：厘秒取负双向往返，越界钳在平台量程内',
   expect(SCORE_MAX).toBe(16777215)
 })
 
-test('榜位定义钉死：3 榜位 1/2/3，进度榜在先', () => {
-  expect(TOY_BOARDS.map((b) => b.board)).toEqual([1, 2, 3])
+test('保留原有三个榜位，第 4 榜统计星星', () => {
+  expect(TOY_BOARDS.map((b) => b.board)).toEqual([1, 2, 3, 4])
   expect(TOY_BOARDS[0].key).toBe('progress')
   expect(TOY_BOARDS[1].levelCount).toBe(10)
   expect(TOY_BOARDS[2].levelCount).toBe(20)

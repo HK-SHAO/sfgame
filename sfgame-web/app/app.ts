@@ -1,3 +1,5 @@
+import { watchPlayerAudio } from './toy/container.ts'
+import { bindViewport, defaultDisplay } from './ui/viewport.ts'
 import { t } from './ui/messages.ts'
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
@@ -18,7 +20,7 @@ import {
 import { progress } from './game/progress.ts'
 import { starsFor } from './game/stars.ts'
 import type { GhostPath } from './game/ghost.ts'
-import { onNewRecord, onNewStars, pullCloudProgress, pullUnlocks } from './toy/sync.ts'
+import { onNewRecord, pullCloudProgress } from './toy/sync.ts'
 import type { DenyDetail, SfGame, UnsupportedDetail } from './ui/sf-game.ts'
 import type { SfHud } from './ui/hud.ts'
 import type { SfBanner } from './ui/banner.ts'
@@ -69,6 +71,9 @@ export class SfApp extends LitElement {
   @state() private leaving: Screen | null = null
   @state() private kind: SourceKind = 'hot'
   @state() private inset = 0
+  @state() private display = defaultDisplay
+  private stopWatchingPlayer?: () => void
+  private viewport?: ReturnType<typeof bindViewport>
   private leaveTimer = 0
   @state() private initialSources: SourcePlacement[] = []
   @state() private hud: HudState = defaultHud(FIRST_LEVEL)
@@ -134,8 +139,14 @@ export class SfApp extends LitElement {
     super.connectedCallback()
     this.bindUrlState()
     this.bindKeys()
+    this.viewport = bindViewport(
+      (display) => {
+        this.display = display
+      },
+      () => this.gameEl?.suspend(),
+    )
+    this.stopWatchingPlayer = watchPlayerAudio((playing) => bgm.setHostPlaying(playing))
     void pullCloudProgress()
-    void pullUnlocks()
   }
 
   override disconnectedCallback() {
@@ -143,6 +154,9 @@ export class SfApp extends LitElement {
     this.disposeUrlState()
     this.disposeKeys?.()
     this.disposeKeys = null
+    this.stopWatchingPlayer?.()
+    this.viewport?.dispose()
+    this.viewport = undefined
     this.devTools?.destroy()
     this.devTools = null
     super.disconnectedCallback()
@@ -301,6 +315,11 @@ export class SfApp extends LitElement {
     if (this.hasSfHistory()) window.history.forward()
   }
 
+  private async toggleDisplay(rotate: boolean) {
+    const ok = await this.viewport?.toggle(rotate)
+    if (!ok) this.bannerEl?.say(t.displayFailed)
+  }
+
   private onChapter(e: CustomEvent<Chapter>) {
     this.chapter = e.detail
     fb.uiClick()
@@ -347,8 +366,7 @@ export class SfApp extends LitElement {
       : { best: false, gained: 0 }
     this.win = { ...out, stars }
     if (this.dev || !this.builtin) return
-    if (out.best) onNewRecord()
-    else if (out.gained) void onNewStars()
+    if (out.best || out.gained) void onNewRecord(out.best, !!out.gained)
   }
 
   private onTime(e: CustomEvent<number>) {
@@ -394,6 +412,7 @@ export class SfApp extends LitElement {
     const playing = this.screen === 'game'
     return html`
       <sf-game
+        .safe=${this.display.safe}
         .level=${playing ? this.activeLevel : this.chapter.showcase.level}
         .sources=${playing ? this.initialSources : this.chapter.showcase.sources}
         .mode=${playing ? 'play' : 'attract'}
@@ -441,6 +460,8 @@ export class SfApp extends LitElement {
         return html`<sf-rank @back=${this.goBack}></sf-rank>`
       default:
         return html`<sf-title-screen
+          ?tight=${this.display.tight}
+          ?narrow=${this.display.narrow}
           .dev=${this.dev}
           .chapter=${this.chapter}
           @chapter=${this.onChapter}
@@ -460,11 +481,15 @@ export class SfApp extends LitElement {
     return html`
       <main class="game">
         <sf-hud
+          ?stack=${this.display.stack}
           ?inert=${won}
           .hud=${this.hud}
           .level=${level}
           .kind=${this.kind}
           .muted=${this.muted}
+          .display=${this.display}
+          @expand=${() => this.toggleDisplay(false)}
+          @rotate=${() => this.toggleDisplay(true)}
           .rate=${this.rate}
           @kind=${(e: CustomEvent<SourceKind>) => this.pickKind(e.detail)}
           @back=${this.actions.back}

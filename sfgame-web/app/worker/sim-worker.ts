@@ -112,8 +112,9 @@ function handle(m: SimRequest) {
       lastLand = -Infinity
       lostSent = false
       break
-    case 'pause':
-      sim.setPaused(m.v)
+    case 'togglePause':
+      if (sim.phase !== 'playing') return
+      sim.setPaused(!sim.paused)
       break
   }
   maybeHud()

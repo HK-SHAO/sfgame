@@ -1,3 +1,4 @@
+import { defaultDisplay } from './viewport.ts'
 import { t } from './messages.ts'
 import { LitElement, css, html, nothing } from 'lit'
 import { customElement, property, query, state } from 'lit/decorators.js'
@@ -9,6 +10,9 @@ import { levelNo } from '../game/levels.ts'
 import { base } from './shared-styles.ts'
 import { glass } from './glass.ts'
 import {
+  iconExpand,
+  iconShrink,
+  iconRotate,
   iconFast,
   iconFeather,
   iconFlame,
@@ -75,6 +79,7 @@ export class SfHud extends LitElement {
     if (this.clock) this.clock.seconds = value
   }
 
+  @property({ attribute: false }) display = defaultDisplay
   @property({ type: Boolean }) muted = false
   @property({ type: Number }) rate = 1
   @property({ type: Boolean, reflect: true }) menu = false
@@ -206,6 +211,20 @@ export class SfHud extends LitElement {
         <button role="menuitem" @click=${() => this.dispatchEvent(new Event('sound'))}>
           ${this.muted ? iconSoundOn : iconSoundOff}${this.muted ? t.unmute : t.mute}
         </button>
+        ${
+          this.display.canExpand
+            ? html`<button role="menuitem" @click=${() => this.send('expand')}>
+                ${this.display.fullscreen ? iconShrink : iconExpand}${this.display.fullscreen ? t.shrink : t.expand}
+              </button>`
+            : nothing
+        }
+        ${
+          this.display.canRotate
+            ? html`<button role="menuitem" @click=${() => this.send('rotate')}>
+                ${iconRotate}${this.display.landscapeLock ? t.autoRotate : t.rotate}
+              </button>`
+            : nothing
+        }
         <button role="menuitem" @click=${() => this.send('share')}>${iconShare}${t.shareLayout}</button>
         <button role="menuitem" @click=${() => this.send('fullreset')} ?disabled=${this.hud.sources === 0}>
           ${iconTrash}${t.clear}
@@ -332,6 +351,10 @@ export class SfHud extends LitElement {
         transition: opacity 260ms var(--ease);
       }
 
+      .bar button > * {
+        pointer-events: none;
+      }
+
       .bar button:active {
         opacity: 0.55;
       }
@@ -439,7 +462,8 @@ export class SfHud extends LitElement {
         scrollbar-width: thin;
         right: calc(var(--s3) + var(--safe-r));
         display: grid;
-        min-width: 13.5rem;
+        min-width: min(14.5rem, 100% - var(--safe-l) - var(--safe-r) - 2 * var(--s3));
+        max-width: calc(100% - var(--safe-l) - var(--safe-r) - 2 * var(--s3));
         padding: var(--s2);
         border-radius: 1.75rem;
         transform-origin: calc(100% - 2rem) -1.5rem;
@@ -561,6 +585,24 @@ export class SfHud extends LitElement {
         }
       }
 
+      @media (max-height: 460px) {
+        .score,
+        .dock {
+          opacity: var(--glass);
+          transition:
+            --glass 200ms var(--ease),
+            --accent 420ms var(--ease);
+        }
+        :host([menu]) :is(.dock, .score) {
+          --glass: 0;
+          pointer-events: none;
+        }
+        .menu {
+          top: calc(var(--safe-t) + 2 * var(--s3) + var(--hud-height));
+          max-height: calc(100% - var(--safe-t) - var(--safe-b) - var(--hud-height) - 3 * var(--s3));
+        }
+      }
+
       @media (max-width: 360px) {
         .bar button {
           min-width: var(--tap);
@@ -576,6 +618,15 @@ export class SfHud extends LitElement {
         .where p b {
           font-size: var(--t-md);
         }
+      }
+      :host([stack]) header {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      :host([stack]) .score {
+        order: 1;
+        grid-column: 1 / -1;
+        justify-self: center;
+        min-height: 2.75rem;
       }
       @media (max-width: 700px) {
         header {

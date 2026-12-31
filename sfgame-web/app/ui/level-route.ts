@@ -198,6 +198,9 @@ export class SfLevelRoute extends LitElement {
         margin-top: 0.375rem;
         font: 700 1.25rem / 1.25 var(--font-title);
         white-space: nowrap;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       :host(:lang(en)) b {
